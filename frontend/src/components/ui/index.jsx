@@ -277,6 +277,8 @@ export function statusTone(status) {
     NEW: 'info',
     CONTACTED: 'info',
     VISIT_SCHEDULED: 'warning',
+    VISITED: 'info',
+    BOOKED: 'warning',
     CONVERTED: 'success',
     LOST: 'neutral',
 

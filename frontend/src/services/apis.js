@@ -17,18 +17,30 @@ const mutate = async (method, url, body, ...keys) =>
 
 export const propertyApi = {
   list: () => getList('/properties', undefined, 'properties'),
+  cards: () => getList('/properties/cards', undefined, 'properties'),
   get: (id) => get(`/properties/${id}`, undefined, 'property'),
   create: (body) => mutate('post', '/properties', body, 'property'),
   update: (id, body) => mutate('put', `/properties/${id}`, body, 'property'),
   deactivate: (id) => mutate('patch', `/properties/${id}/deactivate`, {}, 'property'),
 }
 
+export const idCheckApi = {
+  status: () => get('/id-check/status'),
+  pan: (body) => mutate('post', '/id-check/pan', body),
+  startAadhaar: (body) => mutate('post', '/id-check/aadhaar', body),
+  aadhaarResult: (id) => get(`/id-check/aadhaar/${id}`),
+}
+
 export const roomApi = {
+  map: (params) => get('/rooms/map', params),
+  addFloor: (body) => mutate('post', '/rooms/floors', body),
+  removeFloor: (propertyId, floor) => apiClient.delete(`/rooms/floors/${propertyId}/${floor}`).then((r) => pickData(unwrap(r))),
   list: (params) => getList('/rooms', params, 'rooms'),
   get: (id) => get(`/rooms/${id}`, undefined, 'room'),
   create: (body) => mutate('post', '/rooms', body, 'room'),
   update: (id, body) => mutate('put', `/rooms/${id}`, body, 'room'),
   deactivate: (id) => apiClient.delete(`/rooms/${id}`).then(unwrap),
+  remove: (id) => apiClient.delete(`/rooms/${id}/permanent`).then((r) => pickData(unwrap(r))),
 }
 
 export const bedApi = {
@@ -38,10 +50,12 @@ export const bedApi = {
   create: (roomId, body) => mutate('post', `/beds/room/${roomId}`, body, 'bed'),
   update: (id, body) => mutate('put', `/beds/${id}`, body, 'bed'),
   deactivate: (id) => apiClient.delete(`/beds/${id}`).then(unwrap),
+  remove: (id) => apiClient.delete(`/beds/${id}/permanent`).then((r) => pickData(unwrap(r))),
 }
 
 export const tenantApi = {
   list: (params) => getList('/tenants', params, 'tenants'),
+  cards: (params) => getList('/tenants/cards', params, 'tenants'),
   get: (id) => get(`/tenants/${id}`, undefined, 'tenant'),
   create: (body) => mutate('post', '/tenants', body, 'tenant'),
   update: (id, body) => mutate('put', `/tenants/${id}`, body, 'tenant'),
@@ -60,28 +74,33 @@ export const allocationApi = {
 }
 
 export const bookingApi = {
-  list: async (params) => {
-    const payload = unwrap(await apiClient.get('/bookings', { params }))
-    const data = payload.data || payload
-    return {
-      ...data,
-      bookings: asArray(data, 'bookings'),
-    }
-  },
-  get: async (id) => {
-    const payload = unwrap(await apiClient.get(`/bookings/${id}`))
-    return payload.data || payload
-  },
-  create: async (body) => {
-    const payload = unwrap(await apiClient.post('/bookings', body))
-    return payload.data || payload
-  },
-  update: (id, body) => apiClient.patch(`/bookings/${id}`, body).then((r) => r.data.data || r.data),
-  confirm: (id) => apiClient.patch(`/bookings/${id}/confirm`).then((r) => r.data.data || r.data),
-  cancel: (id, body) => apiClient.patch(`/bookings/${id}/cancel`, body).then((r) => r.data.data || r.data),
-  complete: (id) => apiClient.patch(`/bookings/${id}/complete`).then((r) => r.data.data || r.data),
-  expire: () => apiClient.post('/bookings/expire').then((r) => r.data.data || r.data),
-  remove: (id) => apiClient.delete(`/bookings/${id}`).then((r) => r.data),
+  list: (params) => get('/bookings', params),
+  beds: (params) => get('/bookings/beds', params),
+  // What you may do with bookings, per property.
+  access: () => get('/bookings/access'),
+  upi: (propertyId) => get('/bookings/upi', { propertyId }),
+  saveDetails: (id, body) => mutate('put', `/bookings/${id}/details`, body),
+  upload: (id, kind, file) => upload(`/bookings/${id}/documents`, kind, file),
+  removeDocument: (id, docId) => apiClient.delete(`/bookings/${id}/documents/${docId}`).then((r) => pickData(unwrap(r))),
+  fileUrl: (id, docId) => `${apiClient.defaults.baseURL}/bookings/${id}/documents/${docId}/file`,
+  get: (id) => get(`/bookings/${id}`),
+  create: (body) => mutate('post', '/bookings', body),
+  update: (id, body) => mutate('patch', `/bookings/${id}`, body),
+  addReceipt: (id, body) => mutate('post', `/bookings/${id}/receipts`, body),
+  confirm: (id) => mutate('patch', `/bookings/${id}/confirm`, {}),
+  cancel: (id, body) => mutate('patch', `/bookings/${id}/cancel`, body),
+  moveIn: (id, body) => mutate('post', `/bookings/${id}/move-in`, body),
+  remove: (id) => apiClient.delete(`/bookings/${id}`).then((r) => pickData(unwrap(r))),
+}
+
+export const agreementApi = {
+  ending: (params) => get('/agreements/ending', params),
+}
+
+export const onboardingApi = {
+  incomplete: (params) => get('/onboarding', params),
+  get: (tenantId) => get(`/onboarding/${tenantId}`),
+  collectDeposit: (tenantId, body) => mutate('post', `/onboarding/${tenantId}/deposit-payments`, body),
 }
 
 export const rentApi = {
@@ -94,6 +113,7 @@ export const rentApi = {
 }
 
 export const paymentApi = {
+  collectable: (params) => get('/payments/collectable', params),
   list: (params) => getList('/payments', params, 'payments'),
   get: (id) => get(`/payments/${id}`, undefined, 'payment'),
   create: (body) => mutate('post', '/payments', body, 'payment'),
@@ -125,6 +145,7 @@ export const paymentSettingsApi = {
 
 export const expenseApi = {
   list: (params) => getList('/expenses', params, 'expenses'),
+  summary: (params) => get('/expenses/summary', params),
   get: (id) => get(`/expenses/${id}`, undefined, 'expense'),
   create: (body) => mutate('post', '/expenses', body, 'expense'),
   update: (id, body) => mutate('put', `/expenses/${id}`, body, 'expense'),
@@ -188,6 +209,8 @@ export const announcementApi = {
 }
 
 export const managerApi = {
+  cards: () => get('/managers/cards'),
+  activity: (id) => get(`/managers/${id}/activity`),
   invite: (body) => apiClient.post('/managers/invitations', body).then((r) => r.data.data || r.data),
   getInvitation: (token) =>
     apiClient.get(`/managers/invitations/${token}`).then((r) => r.data.data || r.data),
@@ -252,6 +275,7 @@ export const notificationApi = {
 }
 
 export const dashboardApi = {
+  home: (params) => get('/dashboard/home', params),
   overview: async (params) => {
     const payload = unwrap(await apiClient.get('/dashboard/overview', { params }))
     return payload.data || payload
@@ -259,6 +283,7 @@ export const dashboardApi = {
 }
 
 export const reportApi = {
+  summary: (params) => get('/reports/summary', params),
   occupancy: async (params) => asArray(unwrap(await apiClient.get('/reports/occupancy', { params })).data),
   rent: async (params) => asArray(unwrap(await apiClient.get('/reports/rent', { params })).data),
   payments: async (params) => asArray(unwrap(await apiClient.get('/reports/payments', { params })).data),
@@ -349,6 +374,7 @@ export const documentApi = {
   summary: () => get('/documents/summary'),
   get: (id) => get(`/documents/${id}`),
   countersign: (id, body) => mutate('post', `/documents/${id}/countersign`, body),
+  signInPerson: (id, body) => mutate('post', `/documents/${id}/sign-in-person`, body),
   cancel: (id, reason) => mutate('post', `/documents/${id}/cancel`, { reason }),
 }
 
@@ -368,6 +394,11 @@ export const enquiryApi = {
   get: (id) => get(`/enquiries/${id}`),
   create: (body) => mutate('post', '/enquiries', body),
   update: (id, body) => mutate('patch', `/enquiries/${id}`, body),
+  referrals: (params) => get('/enquiries/referrals', params),
+  applyReferral: (id) => mutate('post', `/enquiries/${id}/referral/apply`, {}),
+  payReferral: (id, body) => mutate('post', `/enquiries/${id}/referral/pay`, body),
+  addVisit: (id, body) => mutate('post', `/enquiries/${id}/visits`, body),
+  updateVisit: (id, visitId, body) => mutate('patch', `/enquiries/${id}/visits/${visitId}`, body),
 }
 
 export const listingApi = {
@@ -377,6 +408,7 @@ export const listingApi = {
 
 // Signed-in resident (tenant portal).
 export const residentApi = {
+  dashboard: () => get('/me/dashboard'),
   tenancy: () => get('/me/tenancy'),
   giveNotice: (body) => mutate('post', '/me/notice', body),
   withdrawNotice: () => mutate('post', '/me/notice/withdraw', {}),

@@ -21,6 +21,7 @@ const HOW = {
   LOGIN: 'Signed in to The Hostel Yard',
   LINK: 'Opened their private link',
   OTP: 'Verified with a code sent to their phone',
+  IN_PERSON: 'Signed in person on a staff device, after photo and ID were taken',
 }
 
 const ROLE = { TENANT: 'Resident (Licensee)', OWNER: 'Owner (Licensor)' }
@@ -58,11 +59,11 @@ export function AuditTrail({ doc }) {
     <section className="mt-8 break-inside-avoid rounded-xl border border-line bg-ink-50/60 p-4 text-xs leading-5 text-ink-700">
       <p className="mb-2 font-semibold uppercase tracking-[0.12em] text-ink-500">Electronic signature record</p>
       <p>Document fingerprint (SHA-256): <span className="break-all font-mono">{doc.hash}</span>{doc.integrityOk === false ? <strong className="ml-1 text-danger">The text no longer matches this fingerprint.</strong> : null}</p>
-      <p>Created {formatDateTime(doc.createdAt)}{doc.sentAt ? ` · sent for signing ${formatDateTime(doc.sentAt)}` : ''}{doc.completedAt ? ` · completed ${formatDateTime(doc.completedAt)}` : ''}</p>
+      <p>Created {formatDateTime(doc.createdAt)}{doc.sentAt ? ` · ready for signing ${formatDateTime(doc.sentAt)}` : ''}{doc.completedAt ? ` · completed ${formatDateTime(doc.completedAt)}` : ''}</p>
       {(doc.signatures || []).map((s) => (
         <p key={s.role + s.signedAt} className="mt-1">
           <strong>{s.name}</strong> ({ROLE[s.role] || s.role}) signed on {formatDateTime(s.signedAt)} · {HOW[s.verifiedBy] || s.verifiedBy}
-          {s.phoneLast4 ? ` · phone ending ${s.phoneLast4}` : ''}{s.ip ? ` · IP ${s.ip}` : ''}{s.userAgent ? ` · ${device(s.userAgent)}` : ''}. They ticked: “{s.consent}”
+          {s.witnessName ? ` · watched by ${s.witnessName}` : ''}{s.phoneLast4 ? ` · phone ending ${s.phoneLast4}` : ''}{s.ip ? ` · IP ${s.ip}` : ''}{s.userAgent ? ` · ${device(s.userAgent)}` : ''}. They ticked: “{s.consent}”
         </p>
       ))}
     </section>

@@ -1,6 +1,8 @@
 import axios from 'axios'
 import { API_URL } from '../config/api'
 import { asArray } from '../utils/collections'
+import { isApp } from '../native/platform'
+import { getToken, saveToken } from '../native/session'
 
 export { asArray }
 
@@ -16,12 +18,24 @@ export class ApiError extends Error {
 
 export const apiClient = axios.create({
   baseURL: API_URL,
-  withCredentials: true,
+  // The browser signs in with a cookie; the phone apps with a token.
+  withCredentials: !isApp,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
+    ...(isApp ? { 'X-Client': 'app' } : {}),
   },
 })
+
+if (isApp) {
+  apiClient.interceptors.request.use(async (config) => {
+    const token = await getToken()
+    // Only our own server is ever given the token.
+    const url = String(config.url || '')
+    if (token && (!/^[a-z]+:/i.test(url) || url.startsWith(`${API_URL}/`))) config.headers.Authorization = `Bearer ${token}`
+    return config
+  })
+}
 
 let onUnauthorized = null
 
@@ -41,6 +55,7 @@ apiClient.interceptors.response.use(
     if (status === 401 && typeof onUnauthorized === 'function') {
       const url = String(error.config?.url || '')
       if (!url.includes('/auth/login')) {
+        if (isApp) saveToken(null).catch(() => {})
         onUnauthorized()
       }
     }

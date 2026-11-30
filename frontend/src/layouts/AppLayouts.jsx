@@ -23,6 +23,7 @@ import {
   CreditCard,
   FileText,
   Globe,
+  Headphones,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -53,11 +54,13 @@ import {
   notificationApi,
   propertyApi,
   dashboardApi,
+  residentApi,
 } from '../services/apis'
 import { initials, nameOf } from '../utils/format'
 import { asArray, asNumber } from '../utils/collections'
 import { Button } from '../components/ui'
 import { ErrorBoundary } from '../app/ErrorBoundary'
+import { todayIndia } from '../utils/dates'
 
 /* =========================================================
    BRAND
@@ -354,6 +357,96 @@ function PropertySelector({
    SIDEBAR
 ========================================================= */
 
+const FOLDED_KEY = 'thy-nav-open'
+const readOpen = () => {
+  try {
+    return JSON.parse(localStorage.getItem(FOLDED_KEY)) || {}
+  } catch {
+    return {}
+  }
+}
+
+function NavGroup({ group, children }) {
+  const { pathname } = useLocation()
+  const here = group.items.some((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
+  // The first groups start open; the rest open when asked or when you are inside them.
+  const [chosen, setChosen] = useState(() => readOpen()[group.id])
+  const open = chosen ?? (here || ['overview', 'money', 'front', 'people'].includes(group.id))
+  const toggle = () => {
+    setChosen(!open)
+    try {
+      localStorage.setItem(FOLDED_KEY, JSON.stringify({ ...readOpen(), [group.id]: !open }))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  if (group.id === 'overview') return <div className="mb-3 space-y-0.5">{children}</div>
+
+  return (
+    <div className="mb-2">
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500 hover:text-ink-950">
+        {group.label}
+        <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+      </button>
+      {open ? <div className="space-y-0.5">{children}</div> : null}
+    </div>
+  )
+}
+
+// Whom a resident can ring, always within reach.
+function SupportCard() {
+  const home = useQuery({ queryKey: ['resident-home'], queryFn: residentApi.dashboard })
+  const contact = home.data?.contact
+  if (!contact) return null
+  return (
+    <a href={`tel:${contact.phone}`} className="mx-4 mb-3 flex items-center gap-3 rounded-xl border border-brand/20 bg-brand-soft p-3">
+      <Headphones size={26} className="shrink-0 text-brand" aria-hidden="true" />
+      <span className="min-w-0">
+        <span className="block text-xs text-ink-600">Support · {contact.role}</span>
+        <span className="block truncate text-sm font-bold text-ink-950">{contact.phone}</span>
+      </span>
+    </a>
+  )
+}
+
+/* =========================================================
+   BOTTOM BAR (phones)
+========================================================= */
+
+function BottomBar({ items, onMore }) {
+  const cell = (active) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? 'text-brand' : 'text-ink-600'}`
+  return (
+    <nav aria-label="Quick menu" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+      {items.map(({ to, label, Icon }) => (
+        <NavLink key={to} to={to} end={to === '/tenant' || to === '/dashboard'} className={({ isActive }) => cell(isActive)}>
+          <Icon size={21} aria-hidden="true" />
+          {label}
+        </NavLink>
+      ))}
+      <button type="button" onClick={onMore} className={cell(false)}>
+        <Menu size={21} aria-hidden="true" />
+        <span className="text-[11px] font-semibold">Menu</span>
+      </button>
+    </nav>
+  )
+}
+
+// The four places used most, among those this person may open.
+const STAFF_TABS = [
+  { to: '/dashboard', label: 'Home', Icon: LayoutDashboard },
+  { to: '/bookings', label: 'Bookings', Icon: CalendarDays },
+  { to: '/tenants', label: 'Tenants', Icon: Users },
+  { to: '/rooms', label: 'Rooms', Icon: BedDouble },
+  { to: '/payments', label: 'Payments', Icon: CreditCard },
+  { to: '/complaints', label: 'Issues', Icon: MessageSquareWarning },
+]
+const TENANT_TABS = [
+  { to: '/tenant', label: 'Home', Icon: LayoutDashboard },
+  { to: '/tenant/payments', label: 'Pay', Icon: CreditCard },
+  { to: '/tenant/food', label: 'Food', Icon: UtensilsCrossed },
+  { to: '/tenant/complaints', label: 'Help', Icon: MessageSquareWarning },
+]
+
 function Sidebar({
   user,
   groups,
@@ -367,12 +460,13 @@ function Sidebar({
   navigate,
   onNavigate,
   tenant = false,
+  counts = {},
 }) {
   return (
     <div className="flex h-full flex-col bg-card">
       {/* Brand */}
-      <div className="border-b border-line px-5 py-5">
-        <Brand />
+      <div className="flex h-[72px] shrink-0 items-center border-b border-line px-5">
+        <Link to="/" aria-label="The Hostel Yard home"><FullLogo className="h-11 w-auto" /></Link>
       </div>
 
       {!tenant ? (
@@ -386,25 +480,7 @@ function Sidebar({
             onRetry={onRetryProperties}
           />
         </div>
-      ) : (
-        <div className="px-4 py-5">
-          <div className="rounded-2xl border border-line bg-ink-50 p-4">
-            <div className="flex items-center gap-3">
-              <UserAvatar user={user} dark />
-
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink-950">
-                  {user?.name}
-                </p>
-
-                <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-400">
-                  Resident
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      ) : null}
 
       {/* Navigation */}
       <nav
@@ -413,12 +489,7 @@ function Sidebar({
       >
         {!tenant ? (
           groups.map((group) => (
-            <div key={group.id} className="mb-5 last:mb-0">
-              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-400">
-                {group.label}
-              </p>
-
-              <div className="space-y-0.5">
+            <NavGroup key={group.id} group={group}>
                 {group.items.map((item) => (
                   <NavLink
                     key={item.to}
@@ -436,6 +507,8 @@ function Sidebar({
                           {item.label}
                         </span>
 
+                        {counts[item.to] ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${isActive ? 'bg-white text-brand' : 'bg-brand-soft text-brand'}`} aria-label={`${counts[item.to]} waiting`}>{counts[item.to]}</span> : null}
+
                         {isActive ? (
                           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
                         ) : null}
@@ -443,16 +516,11 @@ function Sidebar({
                     )}
                   </NavLink>
                 ))}
-              </div>
-            </div>
+            </NavGroup>
           ))
         ) : (
           <>
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-400">
-              Resident portal
-            </p>
-
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {TENANT_NAV.map((item) => (
                 <NavLink
                   key={item.to}
@@ -482,6 +550,8 @@ function Sidebar({
           </>
         )}
       </nav>
+
+      {tenant ? <SupportCard onNavigate={onNavigate} /> : null}
 
       {/* User / Sign out */}
       <div className="border-t border-line p-4">
@@ -597,6 +667,22 @@ export function DashboardLayout() {
     refetchInterval: 60000,
   })
 
+  // Small numbers beside menu items where something is waiting.
+  const waitingQuery = useQuery({
+    queryKey: ['dashboard', 'home', '', todayIndia().slice(0, 7)],
+    queryFn: () => dashboardApi.home({ month: todayIndia().slice(0, 7) }),
+    staleTime: 60000,
+    retry: false,
+  })
+  const waiting = waitingQuery.data
+  const counts = {
+    '/payments': waiting?.collection?.waiting.count,
+    '/complaints': waiting?.complaints?.open,
+    '/enquiries': waiting?.bookings?.newEnquiries,
+    '/bookings': waiting?.bookings?.open,
+    '/agreements-ending': waiting?.agreements ? waiting.agreements.ended + waiting.agreements.thisMonth : 0,
+  }
+
   const groups = NAV_GROUPS
     .map((group) => ({
       ...group,
@@ -624,6 +710,7 @@ export function DashboardLayout() {
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] border-r border-line bg-card glass-strong lg:block">
         <Sidebar
+          counts={counts}
           user={user}
           groups={groups}
           properties={properties}
@@ -657,8 +744,9 @@ export function DashboardLayout() {
             onClick={() => setOpen(false)}
           />
 
-          <div className="relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
+          <div className="safe-top relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
             <Sidebar
+              counts={counts}
               user={user}
               groups={groups}
               properties={properties}
@@ -688,7 +776,7 @@ export function DashboardLayout() {
       <div className="lg:pl-[264px]">
         <DemoBanner />
         {/* Header */}
-        <header className="sticky top-0 z-20 border-b border-line bg-card">
+        <header className="safe-top sticky top-0 z-20 border-b border-line bg-card">
           <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">
             <button
               type="button"
@@ -728,11 +816,8 @@ export function DashboardLayout() {
                     {user?.name}
                   </p>
 
-                  <p className="truncate text-xs text-ink-400">
-                    {nameOf(
-                      selectedProperty,
-                      'All properties'
-                    )}
+                  <p className="truncate text-xs text-ink-500">
+                    {selectedProperty ? nameOf(selectedProperty) : String(user?.role || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
                   </p>
                 </div>
               </Link>
@@ -741,9 +826,9 @@ export function DashboardLayout() {
         </header>
 
         {/* Main content */}
-        <main className="px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+        <main className="px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
           <nav
-            className="mb-6 flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs"
+            className={`mb-4 hidden items-center gap-2 overflow-x-auto whitespace-nowrap text-xs ${location.pathname === '/dashboard' ? '' : 'sm:flex'}`}
             aria-label="Breadcrumb"
           >
             <Link
@@ -780,6 +865,8 @@ export function DashboardLayout() {
           </ErrorBoundary>
         </main>
       </div>
+
+      <BottomBar items={STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 4)} onMore={() => setOpen(true)} />
     </div>
   )
 }
@@ -830,7 +917,7 @@ export function TenantLayout() {
             onClick={() => setOpen(false)}
           />
 
-          <div className="relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
+          <div className="safe-top relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
             <Sidebar
               user={user}
               groups={[]}
@@ -852,9 +939,9 @@ export function TenantLayout() {
       <div className="lg:pl-[264px]">
         <DemoBanner />
         {/* Header */}
-        <header className="sticky top-0 z-20 border-b border-line bg-card">
-          <div className="flex h-[72px] items-center justify-between px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+        <header className="safe-top sticky top-0 z-20 border-b border-line bg-card">
+          <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 className={[
@@ -876,32 +963,33 @@ export function TenantLayout() {
                 )}
               </button>
 
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-400">
-                  Resident portal
-                </p>
-
-                <p className="mt-0.5 hidden text-sm font-bold text-ink-950 sm:block">
-                  Welcome back, {user?.name}
-                </p>
-              </div>
+              <Link to="/tenant" className="lg:hidden" aria-label="The Hostel Yard home"><FullLogo className="h-8 w-auto sm:h-10" /></Link>
             </div>
 
-            <ThemeToggle />
-              <NotificationButton
-              to="/tenant/notifications"
-              count={unreadQuery.data}
-            />
+            <div className="ml-auto flex items-center gap-3">
+              <ThemeToggle />
+              <NotificationButton to="/tenant/notifications" count={unreadQuery.data} />
+              <div className="hidden h-8 w-px bg-line sm:block" />
+              <Link to="/tenant/profile" className="hidden items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-ink-50 sm:flex">
+                <UserAvatar user={user} />
+                <div className="max-w-[190px] text-left">
+                  <p className="truncate text-sm font-semibold text-ink-950">{user?.name}</p>
+                  <p className="text-xs text-ink-500">Resident</p>
+                </div>
+              </Link>
+            </div>
           </div>
         </header>
 
         {/* Content */}
-        <main className="px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+        <main className="px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
+
+      <BottomBar items={TENANT_TABS} onMore={() => setOpen(true)} />
     </div>
   )
 }
@@ -912,7 +1000,7 @@ export function TenantLayout() {
 
 export function AuthLayout() {
   return (
-    <div className="min-h-screen bg-transparent lg:grid lg:grid-cols-2">
+    <div className="safe-top min-h-screen bg-transparent lg:grid lg:grid-cols-2">
       {/* Premium brand panel */}
       <section className="relative hidden overflow-hidden bg-gradient-to-br from-rose-100 via-indigo-100 to-teal-100 dark:from-[#2a1230] dark:via-[#141c45] dark:to-[#0c3340] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
         {/* Decorative grid */}

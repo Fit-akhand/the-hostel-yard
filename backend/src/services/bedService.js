@@ -183,6 +183,7 @@ export const getBedsByRoom = async ({
 
   const filter = {
     organization: user.organization,
+    deletedAt: null,
     room: roomId,
   }
 
@@ -226,6 +227,7 @@ export const getBedById = async ({
   const bed = await Bed.findOne({
     _id: bedId,
     organization: user.organization,
+    deletedAt: null,
   })
     .populate(
       'room',
@@ -315,6 +317,7 @@ export const updateBed = async ({
   const bed = await Bed.findOne({
     _id: bedId,
     organization: user.organization,
+    deletedAt: null,
   })
 
   if (!bed) {
@@ -418,6 +421,7 @@ export const deactivateBed = async ({
   const bed = await Bed.findOne({
     _id: bedId,
     organization: user.organization,
+    deletedAt: null,
   })
 
   if (!bed) {
@@ -509,6 +513,7 @@ export const getBedsByProperty = async ({
 
   const filter = {
     organization: user.organization,
+    deletedAt: null,
     property: propertyId,
   }
 

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Eye, Pencil, Printer } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { foodMenuApi, propertyApi } from '../../services/apis'
-import { Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, TableSkeleton, Textarea } from '../../components/ui'
+import { Button, Card, EmptyState, ErrorState, Field, PageHeader, Select, TableSkeleton } from '../../components/ui'
+import { MenuPoster } from '../../components/food/MenuPoster'
+import { printArea } from '../../utils/print'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
@@ -10,6 +13,7 @@ import { toast } from '../../store/toastStore'
 import { formatDateTime } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { DAYS, MEALS, toGrid, fromGrid } from '../../utils/menu'
+import { STANDARD_MENU } from '../../utils/standardMenu'
 
 export function FoodMenuPage() {
   const qc = useQueryClient()
@@ -22,6 +26,9 @@ export function FoodMenuPage() {
   const query = useQuery({ queryKey: ['food-menu', propertyId], queryFn: () => foodMenuApi.get(propertyId), enabled: Boolean(propertyId), refetchOnWindowFocus: false })
   const [form, setForm] = useState(null)
   const [notify, setNotify] = useState(false)
+  const [editing, setEditing] = useState(true)
+  // Which row to mark: today's day in India.
+  const todayKey = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' }).format(new Date()).slice(0, 3).toUpperCase()
   const editable = can(user, PERMISSIONS.MANAGE_FOOD_MENU)
 
   useEffect(() => {
@@ -43,11 +50,12 @@ export function FoodMenuPage() {
 
   const toggleMeal = (id) => setForm((f) => ({ ...f, meals: MEALS.map((m) => m.id).filter((m) => (m === id ? !f.meals.includes(m) : f.meals.includes(m))) }))
   const setCell = (day, meal, value) => setForm((f) => ({ ...f, grid: { ...f.grid, [`${day}:${meal}`]: value } }))
-  const copyToAll = (meal) => setForm((f) => {
-    const first = f.grid[`MON:${meal}`] || ''
-    return { ...f, grid: { ...f.grid, ...Object.fromEntries(DAYS.map((d) => [`${d.id}:${meal}`, first])) } }
-  })
-  const shown = form ? MEALS.filter((m) => form.meals.includes(m.id)) : []
+  // Fills the form only; nothing changes for residents until it is saved.
+  const useStandard = () => {
+    if (Object.values(form.grid).some((v) => v.trim()) && !window.confirm('Replace what is on screen with the standard weekly menu?')) return
+    setForm((f) => ({ ...f, meals: STANDARD_MENU.meals, grid: toGrid(STANDARD_MENU.entries) }))
+    toast.success('Standard menu filled in. Press “Save menu” to publish it.')
+  }
 
   if (properties.data && !list.length) return <EmptyState title="Add a property first" />
 
@@ -56,7 +64,18 @@ export function FoodMenuPage() {
       <PageHeader
         title="Food menu"
         description="A weekly menu for each property. Residents see it in their app."
-        actions={editable ? <Button loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>Save menu</Button> : null}
+        actions={
+          <>
+            <Button variant="secondary" disabled={!form} onClick={() => { setEditing(false); setTimeout(printArea, 100) }}><Printer size={16} /> Print or save</Button>
+            {editable ? (
+              <>
+                <Button variant="secondary" disabled={!form} onClick={useStandard}>Use standard weekly menu</Button>
+                <Button variant="secondary" disabled={!form} onClick={() => setEditing((v) => !v)}>{editing ? <><Eye size={16} /> Preview</> : <><Pencil size={16} /> Edit text</>}</Button>
+                <Button loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
+              </>
+            ) : null}
+          </>
+        }
       />
       <Card className="grid gap-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -84,41 +103,27 @@ export function FoodMenuPage() {
       {query.isError ? <div className="mt-5"><ErrorState message={query.error.message} onRetry={query.refetch} /></div> : null}
 
       {form ? (
-        <>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {shown.map((m) => (
-              <Card key={m.id} className="grid gap-2 p-4">
-                <Field label={`${m.label} time`}>
-                  <Input value={form.timings[m.id] || ''} disabled={!editable} maxLength={40} placeholder={m.hint} onChange={(e) => setForm({ ...form, timings: { ...form.timings, [m.id]: e.target.value } })} />
-                </Field>
-                {editable ? <button type="button" className="w-fit text-xs text-brand hover:underline" onClick={() => copyToAll(m.id)}>Copy Monday to all days</button> : null}
-              </Card>
-            ))}
-          </div>
-          <div className="mt-5 grid gap-4">
-            {DAYS.map((day) => (
-              <Card key={day.id} className="p-4">
-                <h2 className="mb-3 font-display text-lg text-ink-950">{day.label}</h2>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {shown.map((m) => (
-                    <Field key={m.id} label={m.label}>
-                      <Textarea rows={2} value={form.grid[`${day.id}:${m.id}`] || ''} disabled={!editable} maxLength={200} placeholder="e.g. Poha, tea" onChange={(e) => setCell(day.id, m.id, e.target.value)} />
-                    </Field>
-                  ))}
-                </div>
-              </Card>
-            ))}
-          </div>
-          <Card className="mt-5 grid gap-3 p-5">
-            <Field label="Note for residents"><Input value={form.note} disabled={!editable} maxLength={300} placeholder="e.g. Special dinner on Sunday" onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
-            {editable ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> Tell residents in the app that the menu changed</label>
-                <Button loading={save.isPending} disabled={!form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
-              </div>
-            ) : null}
-          </Card>
-        </>
+        <div className="mt-5 grid gap-4">
+          {editable ? <p className="text-sm text-ink-600">Type straight into the menu below. Join dishes with “+” and each goes on its own line.</p> : null}
+          <MenuPoster
+            meals={form.meals}
+            grid={form.grid}
+            timings={form.timings}
+            note={form.note}
+            today={todayKey}
+            propertyName={list.find((p) => p._id === propertyId)?.name}
+            editable={editable && editing}
+            onChange={setCell}
+            onTime={(meal, value) => setForm((f) => ({ ...f, timings: { ...f.timings, [meal]: value } }))}
+            onNote={(note) => setForm((f) => ({ ...f, note }))}
+          />
+          {editable ? (
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> Tell residents in the app that the menu changed</label>
+              <Button loading={save.isPending} disabled={!form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
+            </Card>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )

@@ -12,6 +12,7 @@ import PropertyManagerAssignment from '../../models/PropertyManagerAssignment.js
 import StaffAssignment from '../../models/StaffAssignment.js'
 
 import { PERMISSIONS } from '../../constants/permissions.js'
+import { currentMonth, dayRange, monthRange } from '../../utils/moneyDates.js'
 
 const createError = (message, statusCode = 400) => {
   const error = new Error(message)
@@ -187,30 +188,6 @@ const getPropertyIds = async ({
 
 /*
 |--------------------------------------------------------------------------
-| DATE HELPERS
-|--------------------------------------------------------------------------
-*/
-
-const getMonthRange = () => {
-  const now = new Date()
-
-  const start = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    1
-  )
-
-  const end = new Date(
-    now.getFullYear(),
-    now.getMonth() + 1,
-    1
-  )
-
-  return { start, end }
-}
-
-/*
-|--------------------------------------------------------------------------
 | DASHBOARD OVERVIEW
 |--------------------------------------------------------------------------
 */
@@ -356,6 +333,7 @@ export const getDashboardOverview = async ({
     const roomCount =
       await Room.countDocuments({
         organization: user.organization,
+        deletedAt: null,
         property: {
           $in: roomProperties,
         },
@@ -366,6 +344,7 @@ export const getDashboardOverview = async ({
         {
           $match: {
             organization: user.organization,
+            deletedAt: null,
             property: {
               $in: roomProperties,
             },
@@ -437,6 +416,7 @@ export const getDashboardOverview = async ({
         {
           $match: {
             organization: user.organization,
+            status: { $ne: 'CANCELLED' },
             property: {
               $in: dueProperties,
             },
@@ -487,6 +467,11 @@ export const getDashboardOverview = async ({
         dueStats.find(
           (item) => item._id === 'PAID'
         )?.amount || 0,
+
+      overdue:
+        dueStats.find(
+          (item) => item._id === 'OVERDUE'
+        )?.amount || 0,
       outstanding:
         totalDue - totalPaid,
     }
@@ -532,7 +517,26 @@ export const getDashboardOverview = async ({
         },
       ])
 
+    // Money received this month, by the date it was paid.
+    const { start, end } = monthRange()
+    const [received] = await Payment.aggregate([
+      {
+        $match: {
+          organization: user.organization,
+          property: { $in: paymentProperties },
+          status: 'VERIFIED',
+          paymentDate: { $gte: start, $lt: end },
+        },
+      },
+      { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } },
+    ])
+
     payments = {
+      thisMonth: {
+        amount: received?.amount || 0,
+        count: received?.count || 0,
+      },
+
       pending:
         paymentStats.find(
           (item) => item._id === 'PENDING'
@@ -577,7 +581,7 @@ export const getDashboardOverview = async ({
 
   if (expenseProperties.length) {
     const { start, end } =
-      getMonthRange()
+      monthRange()
 
     const expenseStats =
       await Expense.aggregate([
@@ -607,11 +611,24 @@ export const getDashboardOverview = async ({
         },
       ])
 
-    expenses =
-      expenseStats[0] || {
-        total: 0,
-        count: 0,
-      }
+    const today = dayRange()
+    const [spentToday] = await Expense.aggregate([
+      {
+        $match: {
+          organization: user.organization,
+          property: { $in: expenseProperties },
+          status: 'ACTIVE',
+          expenseDate: { $gte: today.start, $lt: today.end },
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$amount' } } },
+    ])
+
+    expenses = {
+      total: expenseStats[0]?.total || 0,
+      count: expenseStats[0]?.count || 0,
+      today: spentToday?.total || 0,
+    }
   }
 
   /*
@@ -759,6 +776,8 @@ export const getDashboardOverview = async ({
   }
 
   return {
+    month: currentMonth(),
+
     properties: {
       total: propertyCount,
       items: allProperties,

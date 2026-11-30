@@ -1,10 +1,16 @@
 import jwt from 'jsonwebtoken'
 
-const ACCESS_TOKEN_EXPIRES_IN = '15m'
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// How long a sign-in lasts: one day, or fifteen when the person asked to stay signed in.
+export const sessionFor = (rememberMe) => {
+  const days = rememberMe ? 15 : 1
+  return { expiresIn: `${days}d`, ms: days * DAY_MS }
+}
 
 export const generateAccessToken = (
   user,
-  expiresIn = ACCESS_TOKEN_EXPIRES_IN
+  expiresIn = sessionFor(false).expiresIn
 ) => {
   return jwt.sign(
     {

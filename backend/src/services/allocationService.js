@@ -9,6 +9,7 @@ import StaffAssignment from '../models/StaffAssignment.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 
 import { PERMISSIONS } from '../constants/permissions.js'
+import { openBookingForBed } from './bookingHolds.js'
 
 const getError = (
   message,
@@ -205,6 +206,14 @@ const createAllocationRecord = async ({
     )
   }
 
+  const hold = await openBookingForBed(bed._id).session(session)
+  if (hold && String(hold.tenant) !== String(tenant._id)) {
+    throw getError(
+      `This bed is booked for ${hold.guest?.name || 'another person'}. Move them in from the Bookings section, or cancel that booking first.`,
+      409
+    )
+  }
+
   if (
     tenant.moveInDate &&
     new Date(startDate) <
@@ -271,6 +280,17 @@ export const createAllocation = async ({
     propertyId: bed.property,
     permission: PERMISSIONS.ADD_ALLOCATIONS,
   })
+
+  // Moving a resident to another bed is fine. A first bed comes from the booking's move-in.
+  if (
+    user.role !== 'BUSINESS_OWNER' &&
+    !(await Allocation.exists({ organization: user.organization, tenant: tenantId }))
+  ) {
+    throw getError(
+      'A new resident gets their first bed from the Bookings section. Only the owner can allocate it directly.',
+      403
+    )
+  }
 
   return createAllocationRecord({
     organizationId: user.organization,
@@ -518,18 +538,4 @@ export const endAllocation = async ({
   await bed.save()
 
   return allocation
-}
-
-export const createAllocationFromBooking = async ({
-  booking,
-  session = null,
-}) => {
-  return createAllocationRecord({
-    organizationId: booking.organization,
-    tenantId: booking.tenant,
-    bedId: booking.bed,
-    startDate: booking.expectedMoveInDate,
-    notes: `Created automatically from booking ${booking._id}`,
-    session,
-  })
 }

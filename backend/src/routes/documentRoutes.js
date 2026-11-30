@@ -5,7 +5,7 @@ import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import { handle, idParam, objectId } from '../utils/http.js'
 import {
-  cancelDocument, getDocument, getTemplate, listDocuments, resetTemplate, saveTemplate, signAsOwner,
+  cancelDocument, getDocument, getTemplate, listDocuments, resetTemplate, saveTemplate, signAsOwner, signInPerson,
 } from '../services/signingService.js'
 import { accessiblePropertyIds } from '../services/access.js'
 import { kycCounts } from '../services/kycService.js'
@@ -39,6 +39,11 @@ documentRouter.get('/:id', validateParams(idParam()), handle((req) => getDocumen
 documentRouter.post('/:id/countersign', validateParams(idParam()), validate(signSchema), handle(
   (req) => signAsOwner({ user: req.user, id: req.params.id, input: req.body, context: { ip: req.ip, userAgent: req.get('user-agent') } }),
   { message: 'Agreement signed by both sides.' }
+))
+
+documentRouter.post('/:id/sign-in-person', validateParams(idParam()), validate(signSchema), handle(
+  (req) => signInPerson({ user: req.user, id: req.params.id, input: req.body, context: { ip: req.ip, userAgent: req.get('user-agent') } }),
+  { message: 'Resident signature saved.' }
 ))
 
 documentRouter.post('/:id/cancel', validateParams(idParam()), validate(z.object({ reason: z.string().trim().max(300).optional() }).strict()), handle(

@@ -11,12 +11,13 @@ import {
   SetupOwnerPage,
   VerifyOwnerPage,
 } from '../pages/auth/AuthPages'
+import { TenantDashboardPage } from '../pages/tenant/TenantDashboard'
 import { DashboardPage } from '../pages/dashboard/DashboardPage'
-import { OrganizationPage, ProfilePage, PropertyDetailPage, PropertyFormPage, PropertyListPage } from '../pages/properties/PropertyPages'
+import { OrganizationPage, ProfilePage, PropertyFormPage } from '../pages/properties/PropertyPages'
+import { PropertyDetailPage, PropertyListPage } from '../pages/properties/PropertyCards'
 import {
   BedDetailPage,
   BedFormPage,
-  BedListPage,
   RoomDetailPage,
   RoomFormPage,
   RoomListPage,
@@ -30,9 +31,6 @@ import {
   TenantListPage,
 } from '../pages/people/TenantPages'
 import {
-  BookingDetailPage,
-  BookingFormPage,
-  BookingListPage,
   ExpenseDetailPage,
   ExpenseFormPage,
   ExpenseListPage,
@@ -54,6 +52,11 @@ import {
   NotificationPage,
 } from '../pages/ops/OpsPages'
 import { ManagerDetailPage, ManagerInvitePage, ManagerListPage, StaffDetailPage, StaffFormPage, StaffListPage } from '../pages/team/TeamPages'
+import { BookingDetailPage, BookingFormPage, BookingListPage } from '../pages/bookings/BookingPages'
+import { MoveInPage } from '../pages/bookings/MoveInPage'
+import { SignAgreementPage } from '../pages/signing/SignAgreementPage'
+import { AgreementsEndingPage } from '../pages/agreements/AgreementsEndingPage'
+import { OnboardingPage } from '../pages/onboarding/OnboardingPage'
 import { ReportsPage } from '../pages/reports/ReportsPage'
 import { AttendancePage, EmployeeDetailPage, EmployeeFormPage, EmployeeListPage } from '../pages/employees/EmployeePages'
 import { PayrollPage, PayslipPage } from '../pages/employees/PayrollPages'
@@ -65,7 +68,6 @@ import { NotificationSettingsPage } from '../pages/settings/NotificationSettings
 import {
   TenantAnnouncementsPage,
   TenantComplaintsPage,
-  TenantDashboardPage,
   TenantNotificationsPage,
   TenantPaymentsPage,
   TenantProfilePage,
@@ -80,6 +82,7 @@ import { ResidentFoodPage } from '../pages/food/ResidentFoodPage'
 import { EnquiryPage } from '../pages/leads/EnquiryPage'
 import { ListingPage } from '../pages/leads/ListingPage'
 import { StayDetailPage, StaysPage } from '../pages/public/StaysPages'
+import { IdCheckDonePage } from '../pages/public/IdCheckDonePage'
 import { LinkDocumentPage, LinkDocumentsPage, MyDocumentPage, MyDocumentsPage } from '../pages/kyc/ResidentDocs'
 import { DocumentDetailPage, DocumentListPage, TemplatePage } from '../pages/kyc/DocumentPages'
 import { PERMISSIONS, ROLES } from '../config/permissions'
@@ -143,6 +146,7 @@ export function AppRoutes() {
       <Route path="/r/:token" element={<LinkDocumentsPage />} />
       <Route path="/r/:token/doc/:docId" element={<LinkDocumentPage />} />
       <Route path="/stays/:orgSlug" element={<StaysPage />} />
+      <Route path="/id-check/done" element={<IdCheckDonePage />} />
       <Route path="/stays/:orgSlug/:slug" element={<StayDetailPage />} />
 
       <Route element={<ProtectedRoute />}>
@@ -161,6 +165,7 @@ export function AppRoutes() {
               <Route path="/deposits" element={<DepositListPage />} />
               <Route path="/payroll" element={<PayrollPage />} />
               <Route path="/payroll/:id" element={<PayslipPage />} />
+              <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
             </Route>
             <Route element={<RoleRoute permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
               <Route path="/reconcile" element={<ReconcilePage />} />
@@ -188,22 +193,24 @@ export function AppRoutes() {
               <Route path="/rooms/new" element={<RoomFormPage mode="create" />} />
               <Route path="/rooms/:roomId" element={<RoomDetailPage />} />
               <Route path="/rooms/:roomId/edit" element={<RoomFormPage mode="edit" />} />
-              <Route path="/beds" element={<BedListPage />} />
+              <Route path="/beds" element={<Navigate to="/rooms" replace />} />
               <Route path="/beds/new" element={<BedFormPage />} />
               <Route path="/beds/:bedId" element={<BedDetailPage />} />
             </Route>
 
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_TENANTS} />}>
               <Route path="/tenants" element={<TenantListPage />} />
-              <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
               <Route path="/tenants/:tenantId" element={<TenantDetailPage />} />
               <Route path="/tenants/:tenantId/edit" element={<TenantFormPage mode="edit" />} />
               <Route path="/tenants/:tenantId/settlement" element={<SettlementPage />} />
+              <Route path="/tenants/:tenantId/onboarding" element={<OnboardingPage />} />
+              <Route path="/tenants/:tenantId/sign" element={<SignAgreementPage />} />
             </Route>
 
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_TENANTS} />}>
               <Route path="/visitors" element={<GatePage />} />
               <Route path="/documents" element={<DocumentListPage />} />
+              <Route path="/agreements-ending" element={<AgreementsEndingPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
             </Route>
 
@@ -222,6 +229,7 @@ export function AppRoutes() {
               <Route path="/bookings" element={<BookingListPage />} />
               <Route path="/bookings/new" element={<BookingFormPage />} />
               <Route path="/bookings/:bookingId" element={<BookingDetailPage />} />
+              <Route path="/bookings/:bookingId/move-in" element={<MoveInPage />} />
             </Route>
 
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_DUES} />}>

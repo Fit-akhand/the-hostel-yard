@@ -14,6 +14,8 @@ import {
 } from '../validators/propertyValidator.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
+import { handle } from '../utils/http.js'
+import { getPropertyCards } from '../services/peopleCardService.js'
 
 import { authorizeRoles } from '../middlewares/roleMiddleware.js'
 
@@ -35,10 +37,15 @@ router.get(
   authorizeRoles(
     'BUSINESS_OWNER',
     'LANDLORD',
-    'PROPERTY_MANAGER'
+    'PROPERTY_MANAGER',
+    // Staff see only the properties assigned to them (needed to pick a property in forms).
+    'STAFF'
   ),
   getProperties
 )
+
+// Declared before '/:propertyId' so "cards" is not read as an id.
+router.get('/cards', protect, authorizeRoles('BUSINESS_OWNER', 'PROPERTY_MANAGER', 'STAFF'), handle(async (req) => ({ properties: await getPropertyCards(req.user) })))
 
 router.get(
   '/:propertyId',

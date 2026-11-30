@@ -4,6 +4,7 @@ import { protect } from '../middlewares/authMiddleware.js'
 import { authorizeRoles } from '../middlewares/roleMiddleware.js'
 import { validate } from '../middlewares/validateMiddleware.js'
 import * as svc from '../services/managerDirectoryService.js'
+import { getManagerActivity, getManagerCards } from '../services/peopleCardService.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id')
 const phone = z.string().trim().min(10, 'Enter a valid phone number').max(15, 'Enter a valid phone number')
@@ -31,6 +32,8 @@ const router = express.Router()
 router.use(protect, authorizeRoles('BUSINESS_OWNER'))
 
 router.get('/', wrap(async (req, res) => send(res, await svc.listManagers({ owner: req.user }))))
+router.get('/cards', wrap(async (req, res) => send(res, await getManagerCards(req.user))))
+router.get('/:managerId/activity', wrap(async (req, res) => send(res, await getManagerActivity(req.user, req.params.managerId))))
 router.delete('/invitations/:invitationId', wrap(async (req, res) => send(res, await svc.cancelInvitation({ owner: req.user, invitationId: req.params.invitationId }), 'Invitation cancelled.')))
 router.post('/invitations/:invitationId/resend', wrap(async (req, res) => send(res, await svc.resendInvitation({ owner: req.user, invitationId: req.params.invitationId }), 'New invitation link created.')))
 router.get('/:managerId', wrap(async (req, res) => send(res, { manager: await svc.getManager({ owner: req.user, managerId: req.params.managerId }) })))

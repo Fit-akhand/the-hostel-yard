@@ -4,6 +4,7 @@ import JobRun from '../models/JobRun.js'
 import User from '../models/User.js'
 import { deliver, getSettings } from '../messaging/deliveryService.js'
 import { CHANNELS } from '../messaging/messenger.js'
+import { templateCatalogue } from '../messaging/whatsappTemplates.js'
 import { runDailyJobs } from '../jobs/dailyJobs.js'
 
 const ok = (res, data, message) => res.status(200).json({ success: true, message, data })
@@ -15,6 +16,8 @@ export const getNotificationSettings = async (req, res, next) => {
     ok(res, {
       settings,
       lastRun,
+      whatsappTemplates: templateCatalogue(),
+      whatsappFreeText: process.env.WHATSAPP_ALLOW_FREE_TEXT === 'true',
       // Tells the page which channels can really deliver, so it can warn instead of failing silently.
       providers: Object.fromEntries(CHANNELS.map((c) => [c, (process.env[`${c}_PROVIDER`] || 'console').toLowerCase()])),
     })

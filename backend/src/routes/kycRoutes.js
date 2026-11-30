@@ -82,8 +82,8 @@ router.put('/:tenantId/kyc/police', protect, tenantParam, validate(z.object({
   status: z.enum(['NOT_STARTED', 'SUBMITTED', 'VERIFIED']).optional(),
   station: z.string().trim().max(120).optional().nullable(),
   referenceNumber: z.string().trim().max(60).optional().nullable(),
-  submittedOn: z.union([z.coerce.date(), z.literal(''), z.null()]).optional(),
-  verifiedOn: z.union([z.coerce.date(), z.literal(''), z.null()]).optional(),
+  submittedOn: z.union([z.literal(''), z.null(), z.coerce.date()]).optional(),
+  verifiedOn: z.union([z.literal(''), z.null(), z.coerce.date()]).optional(),
   notes: z.string().trim().max(300).optional().nullable(),
 }).strict()), handle(async (req) => {
   const tenant = await loadTenantForStaff(req.user, req.params.tenantId, KYC_MANAGE_PERMISSIONS)

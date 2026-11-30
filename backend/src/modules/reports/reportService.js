@@ -158,6 +158,7 @@ export const getOccupancyReport =
           $match: {
             organization:
               user.organization,
+            deletedAt: null,
             property: {
               $in: propertyIds,
             },

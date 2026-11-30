@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { depositApi, rentApi } from '../../services/apis'
+import { depositApi, rentApi, kycApi } from '../../services/apis'
+import { DocumentThumbs } from '../../components/docs/DocumentThumbs'
 import { Badge, Button, Card, StatCard, StatusBadge } from '../../components/ui'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -37,6 +38,8 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
   const plans = useQuery({ queryKey: ['rent-plans', { tenantId: t._id }], queryFn: () => rentApi.plans({ tenantId: t._id }) })
   const deposit = useQuery({ queryKey: ['deposit', t._id], queryFn: () => depositApi.forTenant(t._id), retry: false })
 
+  const papers = useQuery({ queryKey: ['kyc', t._id], queryFn: () => kycApi.get(t._id), retry: false })
+  const files = papers.data?.documents || []
   const plan = asArray(plans.data).find((p) => p.status === 'ACTIVE')
   const open = dues.filter((d) => ['PENDING', 'PARTIAL', 'OVERDUE'].includes(d.status))
   const outstanding = open.reduce((sum, d) => sum + (d.amount - d.paidAmount), 0)
@@ -56,6 +59,12 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
         <StatCard label="Security deposit" value={dep ? formatINR(dep.amount) : '—'} hint={dep ? (dep.status === 'HELD' ? 'Held' : `Settled, refunded ${formatINR(dep.settlement?.refundAmount || 0)}`) : 'Not recorded'} />
         <StatCard label="Status" value={<StatusBadge status={t.status} />} hint={`Moved in ${formatDate(t.moveInDate)}`} />
       </div>
+
+      {papers.data ? (
+        <Section title="Photo and ID" action={<Button size="sm" variant="secondary" onClick={() => onTab('kyc')}>{files.length ? 'Manage files' : 'Add photo and ID'}</Button>}>
+          {files.length ? <DocumentThumbs documents={files} fileUrl={(docId) => kycApi.fileUrl(t._id, docId)} /> : <p className="text-sm text-ink-600">No photo or ID saved yet.</p>}
+        </Section>
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Personal details">
@@ -93,6 +102,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
             <Field label="In this bed since">{active ? formatDate(active.startDate) : '—'}</Field>
             <Field label="Moved in">{formatDate(t.moveInDate)}</Field>
             <Field label="Notice given on">{t.noticeDate ? `${formatDate(t.noticeDate)}${t.noticeGivenBy === 'TENANT' ? ' (by the resident, in the app)' : ''}` : '—'}</Field>
+            <Field label="Agreement ends">{t.agreementEndDate ? `${formatDate(t.agreementEndDate)}${t.agreementMonths ? ` · ${t.agreementMonths} months, lock-in ${t.lockInMonths ?? 0}` : ''}` : '—'}</Field>
             <Field label="Expected move-out">{t.expectedMoveOutDate ? formatDate(t.expectedMoveOutDate) : '—'}</Field>
             <Field label="Moved out on">{t.actualMoveOutDate ? formatDate(t.actualMoveOutDate) : '—'}</Field>
             {t.moveOutReason ? <Field label="Reason for leaving">{t.moveOutReason}</Field> : null}

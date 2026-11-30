@@ -14,6 +14,8 @@ import {
   moveOutTenant,
 } from '../controllers/tenantController.js'
 import { cancelTenantNotice } from '../services/tenantService.js'
+import { getTenantCards } from '../services/tenantCardService.js'
+import { handle } from '../utils/http.js'
 
 import {
   protect,
@@ -93,6 +95,14 @@ router.get(
   ),
   getTenants
 )
+
+// --------------------------------------------------
+// TENANT CARDS (declared before '/:tenantId' so "cards" is not read as an id)
+// --------------------------------------------------
+
+router.get('/cards', protect, validateQuery(tenantListQuerySchema), handle(
+  async (req) => ({ tenants: await getTenantCards({ user: req.user, ...req.validatedQuery }) })
+))
 
 // --------------------------------------------------
 // GET TENANT

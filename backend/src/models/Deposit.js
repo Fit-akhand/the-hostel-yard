@@ -8,6 +8,19 @@ const depositSchema = new mongoose.Schema(
     tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: true, unique: true },
 
     amount: { type: Number, required: true, min: 1 },
+    // The deposit that was agreed, when it was collected in parts. `amount` is what has been received.
+    agreedAmount: { type: Number, min: 0, default: null },
+    receipts: [
+      {
+        amount: { type: Number, required: true, min: 1 },
+        method: { type: String, enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'], required: true },
+        reference: { type: String, trim: true, maxlength: 100, default: null },
+        receivedOn: { type: String, required: true },
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        recordedByName: { type: String, default: null },
+        note: { type: String, trim: true, maxlength: 100, default: null },
+      },
+    ],
     receivedOn: { type: String, required: true }, // YYYY-MM-DD
     method: { type: String, enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'], default: 'CASH' },
     notes: { type: String, trim: true, maxlength: 300, default: null },

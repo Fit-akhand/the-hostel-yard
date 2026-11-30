@@ -11,12 +11,13 @@ import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
-import { PERMISSIONS } from '../../config/permissions'
+import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
 import { InviteShare } from '../../components/ui/InviteShare'
 import { DepositPanel } from './DepositPages'
 import { TenantProfile } from './TenantProfile'
 import { KycPanel } from '../kyc/KycPanel'
+import { TenantCards } from './TenantCards'
 
 export function TenantListPage() {
   const user = useAuthStore((s) => s.user)
@@ -24,54 +25,54 @@ export function TenantListPage() {
   const [status, setStatus] = useState('ACTIVE')
   const [search, setSearch] = useState('')
   const tenants = useQuery({
-    queryKey: ['tenants', { propertyId, status }],
-    queryFn: () => tenantApi.list({ status, ...(propertyId ? { propertyId } : {}) }),
+    queryKey: ['tenants', 'cards', { propertyId, status }],
+    queryFn: () => tenantApi.cards({ status, ...(propertyId ? { propertyId } : {}) }),
+    refetchOnMount: 'always',
   })
   const rows = asArray(tenants.data).filter((t) => {
     const q = search.trim().toLowerCase()
     if (!q) return true
-    return [t.name, t.phone, t.email].join(' ').toLowerCase().includes(q)
+    return [t.name, t.phone, t.email, t.stay?.roomNumber].join(' ').toLowerCase().includes(q)
   })
   return (
     <div>
       <PageHeader
         title="Tenants"
+        description="New residents are added from Bookings, when they move in."
         actions={
-          can(user, PERMISSIONS.ADD_TENANTS) ? (
-            <Link to="/tenants/new">
-              <Button>Add tenant</Button>
-            </Link>
-          ) : null
+          <>
+            {user?.role === ROLES.BUSINESS_OWNER ? (
+              <Link to="/tenants/new">
+                <Button variant="secondary">Add existing resident</Button>
+              </Link>
+            ) : null}
+            {can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
+              <Link to="/bookings/new">
+                <Button>New booking</Button>
+              </Link>
+            ) : null}
+          </>
         }
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Input placeholder="Search tenant…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-          {['ACTIVE', 'NOTICE_PERIOD', 'LEFT', 'ALL'].map((s) => (
-            <option key={s}>{s}</option>
+        <Input placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Select value={status} aria-label="Show tenants by status" onChange={(e) => setStatus(e.target.value)}>
+          {Object.entries({ ACTIVE: 'Active', NOTICE_PERIOD: 'On notice', LEFT: 'Left', ALL: 'All' }).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
           ))}
         </Select>
       </div>
-      <DataTable
-        loading={tenants.isLoading}
-        error={tenants.error}
-        onRetry={() => tenants.refetch()}
+      <TenantCards
+        key={`${propertyId}-${status}`}
+        query={tenants}
         rows={rows}
-        rowTo={(t) => `/tenants/${t._id}`}
-        emptyTitle="No tenants yet"
-        emptyDescription="Add your first tenant to start managing occupancy."
         emptyAction={
-          <Link to="/tenants/new">
-            <Button>Add tenant</Button>
-          </Link>
+          can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
+            <Link to="/bookings/new">
+              <Button>New booking</Button>
+            </Link>
+          ) : null
         }
-        columns={[
-          { key: 'name', header: 'Name', render: (t) => <span className="font-medium">{t.name}</span> },
-          { key: 'phone', header: 'Phone' },
-          { key: 'property', header: 'Property', render: (t) => nameOf(t.property) },
-          { key: 'status', header: 'Status', render: (t) => <StatusBadge status={t.status} /> },
-          { key: 'moveInDate', header: 'Move-in', render: (t) => formatDate(t.moveInDate) },
-        ]}
       />
     </div>
   )
@@ -158,7 +159,7 @@ export function TenantFormPage({ mode }) {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title={mode === 'edit' ? 'Edit tenant' : 'Create tenant'} />
+      <PageHeader title={mode === 'edit' ? 'Edit tenant' : 'Add existing resident'} description={mode === 'edit' ? undefined : 'Only for people who already live here. For someone new, make a booking.'} />
       <Card className="p-6">
         <form
           className="grid gap-4"
@@ -298,6 +299,11 @@ export function TenantDetailPage() {
         description={t ? `${nameOf(t.property)} · ${t.phone}` : ''}
         actions={
           <>
+            {t && t.status !== 'LEFT' ? (
+              <Link to={`/tenants/${tenantId}/onboarding`}>
+                <Button variant="secondary">Move-in checklist</Button>
+              </Link>
+            ) : null}
             {can(user, PERMISSIONS.EDIT_TENANTS) ? (
               <Link to={`/tenants/${tenantId}/edit`}>
                 <Button variant="secondary">Edit</Button>
@@ -481,7 +487,7 @@ export function AllocationListPage() {
     <div>
       <PageHeader
         title="Allocations"
-        description="Assign a tenant to an available bed."
+        description="Who is in which bed. New residents get their bed from Bookings; use this to move someone to another bed."
         actions={
           can(user, PERMISSIONS.ADD_ALLOCATIONS) ? (
             <Link to="/allocations/new">

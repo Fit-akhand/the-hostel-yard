@@ -3,15 +3,19 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { managerApi, propertyApi, staffApi } from '../../services/apis'
 import { InviteShare } from '../../components/ui/InviteShare'
-import { Badge, Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, StatusBadge, TableSkeleton, Textarea } from '../../components/ui'
+import { Avatar, CardGrid, ContactButtons, Figure, ProfileCard } from '../../components/cards/ProfileCard'
+import { Empty, Line, Panel, Stat } from '../../components/dashboard/parts'
+import { CalendarCheck, IndianRupee, ReceiptText, Users } from 'lucide-react'
 import { DataTable } from '../../components/tables/DataTable'
 import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
-import { formatDate, nameOf } from '../../utils/format'
+import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { MANAGER_ALLOWED_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS, STAFF_ALLOWED_PERMISSIONS } from '../../config/permissions'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
+import { publicOrigin } from '../../native/platform'
 
 function PermissionSwitch({ checked, indeterminate, onChange, label, strong = false }) {
   const ref = (el) => { if (el) el.indeterminate = Boolean(indeterminate) && !checked }
@@ -92,11 +96,14 @@ const whatsappNumber = (phone) => {
 
 export function ManagerListPage() {
   const qc = useQueryClient()
-  const query = useQuery({ queryKey: ['managers'], queryFn: managerApi.list })
+  const query = useQuery({ queryKey: ['managers', 'cards'], queryFn: managerApi.cards, refetchOnMount: 'always' })
   const managers = asArray(query.data?.managers)
   const invitations = asArray(query.data?.invitations)
   const user = useAuthStore((s) => s.user)
   const [shared, setShared] = useState(null)
+  const [search, setSearch] = useState('')
+  const q = search.trim().toLowerCase()
+  const shown = managers.filter((m) => !q || [m.name, m.phone, m.email, ...m.properties.map((p) => p.name)].join(' ').toLowerCase().includes(q))
   const resend = useMutation({
     mutationFn: (id) => managerApi.resendInvitation(id),
     onSuccess: (data) => { setShared(data); qc.invalidateQueries({ queryKey: ['managers'] }) },
@@ -112,23 +119,40 @@ export function ManagerListPage() {
     <div>
       <PageHeader
         title="Managers"
-        description="People who run your properties day to day. Open a manager to change their details and what they can do."
+        description="People who run your properties day to day. Open a manager to see their work and change what they can do."
         actions={<Link to="/managers/new"><Button>Add manager</Button></Link>}
       />
-      <DataTable
-        loading={query.isLoading}
-        error={query.error}
-        rows={managers}
-        rowTo={(m) => `/managers/${m._id}`}
-        emptyTitle="No managers yet"
-        emptyDescription="Add a manager to give someone access to one of your properties."
-        columns={[
-          { key: 'name', header: 'Name', render: (m) => <div><p className="font-medium">{m.name}</p><p className="text-xs text-ink-600">{m.phone}</p></div> },
-          { key: 'properties', header: 'Properties', render: (m) => (m.properties.length ? m.properties.map((p) => p.name).join(', ') : <span className="text-ink-400">None</span>) },
-          { key: 'access', header: 'Access', render: (m) => `${new Set(m.properties.flatMap((p) => p.permissions)).size} permissions` },
-          { key: 'status', header: 'Status', render: (m) => <Badge tone={m.status === 'ACTIVE' ? 'success' : 'warning'}>{m.status === 'ACTIVE' ? 'Active' : 'Suspended'}</Badge> },
-        ]}
-      />
+      <div className="mb-4 max-w-sm"><Input type="search" placeholder="Search name, phone or property…" aria-label="Search managers" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      {query.isLoading ? <TableSkeleton rows={4} /> : null}
+      {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
+      {query.data && !shown.length ? <EmptyState title="No managers found" description="Add a manager to give someone access to one of your properties." /> : null}
+      <CardGrid>
+        {shown.map((m) => (
+          <li key={m._id}>
+            <ProfileCard to={`/managers/${m._id}`} label={`Open ${m.name}`} footer={<ContactButtons phone={m.phone} />}>
+              <div className="flex gap-3">
+                <Avatar name={m.name} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate font-display text-lg font-bold text-ink-950">{m.name}</h3>
+                  <p className="truncate text-sm text-ink-600">{m.phone}</p>
+                  <p className="truncate text-xs text-ink-500">{m.email || 'No e-mail'}</p>
+                  <div className="mt-1"><Badge tone={m.status === 'ACTIVE' ? 'success' : 'warning'}>{m.status === 'ACTIVE' ? 'Active' : 'Suspended'}</Badge></div>
+                </div>
+              </div>
+              <p className="truncate text-sm font-semibold text-ink-950">{m.properties.length ? m.properties.map((p) => p.name).join(', ') : 'No property yet'}</p>
+              <dl className="grid grid-cols-3 gap-3">
+                <Figure label="Residents">{m.looksAfter.residents}</Figure>
+                <Figure label="Free beds">{m.looksAfter.vacant}</Figure>
+                <Figure label="Complaints">{m.looksAfter.openComplaints}</Figure>
+                <Figure label="Collected"><span className="text-success">{formatINR(m.looksAfter.collection)}</span></Figure>
+                <Figure label="Dues"><span className={m.looksAfter.dues ? 'text-danger' : ''}>{formatINR(m.looksAfter.dues)}</span></Figure>
+                <Figure label="Access">{m.permissionCount} rights</Figure>
+              </dl>
+              <p className="border-t border-line pt-3 text-xs text-ink-600">This month: {m.thisMonth.verifiedCount} payments verified · {m.thisMonth.bookings} bookings · {formatINR(m.thisMonth.expenses)} spent</p>
+            </ProfileCard>
+          </li>
+        ))}
+      </CardGrid>
 
       {invitations.length ? (
         <div className="mt-8">
@@ -248,14 +272,14 @@ export function ManagerDetailPage() {
   const free = asArray(properties.data).filter((p) => !m.properties.some((a) => a._id === p._id))
 
   return (
-    <div className="grid max-w-4xl gap-5">
+    <div className="grid max-w-4xl grid-cols-1 gap-5">
       <PageHeader
         title={m.name}
         description={`Manager · last signed in ${m.lastLoginAt ? formatDate(m.lastLoginAt) : 'never'}`}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link to="/managers"><Button variant="secondary">All managers</Button></Link>
-            <a href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to The Hostel Yard here: ${window.location.origin}/login`)}`} target="_blank" rel="noreferrer">
+            <a href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to The Hostel Yard here: ${publicOrigin()}/login`)}`} target="_blank" rel="noreferrer">
               <Button variant="secondary">Message on WhatsApp</Button>
             </a>
             <Button variant={m.status === 'ACTIVE' ? 'danger' : 'primary'} loading={setStatus.isPending} onClick={() => setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}>
@@ -265,6 +289,8 @@ export function ManagerDetailPage() {
         }
       />
       {m.status !== 'ACTIVE' ? <p className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">This manager is suspended and cannot sign in.</p> : null}
+
+      <ManagerWork id={id} />
 
       <Card className="p-6">
         <h2 className="mb-4 font-display text-xl">Details</h2>
@@ -310,6 +336,40 @@ export function ManagerDetailPage() {
         </div>
       </Modal>
     </div>
+  )
+}
+
+const KIND = { PAYMENT: [IndianRupee, 'green'], EXPENSE: [ReceiptText, 'purple'], BOOKING: [CalendarCheck, 'blue'] }
+
+// What this manager looks after and what they did lately.
+function ManagerWork({ id }) {
+  const cards = useQuery({ queryKey: ['managers', 'cards'], queryFn: managerApi.cards })
+  const activity = useQuery({ queryKey: ['manager', id, 'activity'], queryFn: () => managerApi.activity(id) })
+  const m = asArray(cards.data?.managers).find((row) => row._id === id)
+  if (!m) return null
+  return (
+    <>
+      <Card className="flex flex-wrap items-center gap-4 p-5">
+        <Avatar name={m.name} className="!h-20 !w-20 !text-2xl" />
+        <div className="min-w-0 flex-1 basis-52">
+          <p className="font-display text-xl font-bold text-ink-950">{m.name}</p>
+          <p className="text-sm text-ink-600">{[m.phone, m.email].filter(Boolean).join(' · ')}</p>
+          <p className="text-sm text-ink-600">{m.properties.map((p) => p.name).join(', ') || 'No property yet'}</p>
+        </div>
+        <ContactButtons phone={m.phone} />
+      </Card>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat icon={Users} tone="blue" label="Residents" value={m.looksAfter.residents} hint={`${m.looksAfter.vacant} beds free`} />
+        <Stat icon={IndianRupee} tone="green" label="Verified by them" value={formatINR(m.thisMonth.verified)} hint={`${m.thisMonth.verifiedCount} payments this month`} />
+        <Stat icon={ReceiptText} tone="purple" label="Spent by them" value={formatINR(m.thisMonth.expenses)} hint="This month" />
+        <Stat icon={CalendarCheck} tone="orange" label="Bookings" value={m.thisMonth.bookings} hint={`${m.thisMonth.moveIns} moved in this month`} />
+      </div>
+      <Panel title="Recent work">
+        {asArray(activity.data?.items).length ? (
+          <ul>{asArray(activity.data.items).map((item) => <Line key={`${item.kind}-${item._id}`} to={item.to} icon={KIND[item.kind][0]} tone={KIND[item.kind][1]} title={item.title} sub={[formatDate(item.at), item.note].filter(Boolean).join(' · ')} value={item.amount != null ? formatINR(item.amount) : undefined} />)}</ul>
+        ) : <Empty>Nothing recorded by this manager yet.</Empty>}
+      </Panel>
+    </>
   )
 }
 

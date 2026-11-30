@@ -55,6 +55,12 @@ const roomSchema = new mongoose.Schema(
       ],
       default: 'ACTIVE',
     },
+
+    // Set when it was deleted but has past records: hidden everywhere, kept for history.
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

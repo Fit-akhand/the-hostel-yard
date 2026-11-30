@@ -13,5 +13,6 @@ export const handle = (work, { status = 200, message } = {}) => async (req, res,
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id.')
 export const idParam = (name = 'id') => z.object({ [name]: objectId })
-export const optionalDate = z.union([z.coerce.date(), z.literal(''), z.null()]).optional().transform((v) => (v ? v : v === undefined ? undefined : null))
+// Empty and null come first: coercing them to a date would give 1 January 1970.
+export const optionalDate = z.union([z.literal(''), z.null(), z.coerce.date()]).optional().transform((v) => (v ? v : v === undefined ? undefined : null))
 export const phoneField = z.string().trim().min(10, 'Enter a valid mobile number.').max(16, 'Enter a valid mobile number.')

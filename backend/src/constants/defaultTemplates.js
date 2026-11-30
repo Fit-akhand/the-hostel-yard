@@ -10,7 +10,9 @@ export const PLACEHOLDERS = {
     ['ownerPhone', 'Owner phone'],
     ['ownerAddress', 'Business address'],
     ['tenantName', 'Resident name'],
+    ['relation', '"son of", "daughter of" or "child of"'],
     ['fatherName', "Resident's father / guardian"],
+    ['motherName', "Resident's mother"],
     ['tenantPhone', 'Resident phone'],
     ['permanentAddress', 'Resident permanent address'],
     ['idType', 'ID type'],
@@ -53,7 +55,7 @@ BETWEEN
 
 AND
 
-{{tenantName}}, son/daughter of {{fatherName}}, permanently residing at {{permanentAddress}}, phone {{tenantPhone}}, holding {{idType}} ending {{idLast4}}, hereinafter called the "LICENSEE", of the OTHER PART.
+{{tenantName}}, {{relation}} {{fatherName}} (father) and {{motherName}} (mother), permanently residing at {{permanentAddress}}, phone {{tenantPhone}}, holding {{idType}} ending {{idLast4}}, hereinafter called the "LICENSEE", of the OTHER PART.
 
 The Licensor runs the paying guest accommodation known as {{propertyName}}, {{propertyAddress}} (the "Premises"). The Licensee has asked to use a bed in the Premises on leave and license basis, and the parties agree as follows:
 

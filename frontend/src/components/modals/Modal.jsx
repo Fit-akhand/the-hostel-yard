@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { cx } from '../../utils/format'
 import { Button } from '../ui'
 
@@ -21,7 +22,8 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
 
   if (!open) return null
 
-  return (
+  // Drawn on the page body: inside a glass card the dialog would be boxed into the card.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
       role="dialog"
@@ -69,7 +71,8 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

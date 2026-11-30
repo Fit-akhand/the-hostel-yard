@@ -10,6 +10,7 @@ import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { monthLabel, thisMonth, todayText } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
+import { printPage } from '../../utils/print'
 
 const Stat = ({ label, value, tone }) => (
   <Card className="p-5">
@@ -126,7 +127,7 @@ export function PayslipPage() {
     <div className="mx-auto max-w-2xl">
       <div className="no-print mb-4 flex justify-between">
         <Link to="/payroll" className="text-sm text-brand hover:underline">← Back to payroll</Link>
-        <Button onClick={() => window.print()}>Print / save as PDF</Button>
+        <Button onClick={printPage}>Print / save as PDF</Button>
       </div>
       <Card className="p-8">
         <div className="flex items-start justify-between border-b border-line pb-5">

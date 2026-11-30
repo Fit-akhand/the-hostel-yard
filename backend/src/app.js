@@ -17,6 +17,9 @@ import expenseRoutes from './routes/expenseRoutes.js'
 import complaintRoutes from './routes/complaintRoutes.js'
 import announcementRoutes from './routes/announcementRoutes.js'
 import bookingRoutes from './routes/bookingRoutes.js'
+import onboardingRoutes from './routes/onboardingRoutes.js'
+import idCheckRoutes from './routes/idCheckRoutes.js'
+import agreementRoutes from './routes/agreementRoutes.js'
 import staffRoutes from './routes/staffRoutes.js'
 import dashboardRoutes from './modules/dashboard/dashboardRoutes.js'
 import reportRoutes from './modules/reports/reportRoutes.js'
@@ -35,6 +38,7 @@ import publicRoutes from './routes/publicRoutes.js'
 import kycRoutes from './routes/kycRoutes.js'
 import { documentRouter, templateRouter } from './routes/documentRoutes.js'
 import guestPassRoutes from './routes/guestPassRoutes.js'
+import { APP_ORIGINS, ignoreAppCookies } from './utils/appClient.js'
 
 import {
   errorHandler,
@@ -62,6 +66,8 @@ const allowedOrigins = new Set(
     toOrigin(process.env.VERCEL_URL),
     'http://localhost:5173',
     'http://localhost:4173',
+    // The phone apps. They sign in with a token; their cookies are ignored.
+    ...APP_ORIGINS,
   ].filter(Boolean)
 )
 
@@ -91,6 +97,7 @@ app.use(
 )
 app.use(sanitizeBody)
 app.use(cookieParser())
+app.use(ignoreAppCookies)
 
 // --------------------------------------------------
 // AUTH
@@ -172,6 +179,9 @@ app.use(
 )
 
 app.use('/api/bookings', bookingRoutes)
+app.use('/api/onboarding', onboardingRoutes)
+app.use('/api/id-check', idCheckRoutes)
+app.use('/api/agreements', agreementRoutes)
 
 // --------------------------------------------------
 // RENT

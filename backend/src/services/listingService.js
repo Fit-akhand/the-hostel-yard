@@ -9,6 +9,7 @@ import Room from '../models/Room.js'
 import Tenant from '../models/Tenant.js'
 import { normalizePhone } from '../messaging/phone.js'
 import { createError, isOwner, notifyStaff } from './access.js'
+import { heldBedIds } from './bookingHolds.js'
 
 // "Sunrise PG, Sector 58" -> "sunrise-pg-sector-58"
 export const slugify = (value) =>
@@ -55,10 +56,14 @@ export const vacancySummary = async (propertyId) => {
   const roomType = new Map(rooms.map((r) => [String(r._id), r.type]))
   const roomIds = rooms.map((r) => r._id)
 
-  const [freeBeds, leaving] = await Promise.all([
+  const [available, occupied, held] = await Promise.all([
     Bed.find({ property: propertyId, room: { $in: roomIds }, status: 'AVAILABLE' }).select('room').lean(),
-    Allocation.find({ property: propertyId, room: { $in: roomIds }, status: 'ACTIVE' }).select('room tenant').lean(),
+    Allocation.find({ property: propertyId, room: { $in: roomIds }, status: 'ACTIVE' }).select('room tenant bed').lean(),
+    heldBedIds(propertyId),
   ])
+  // Booked beds are no longer on offer.
+  const freeBeds = available.filter((b) => !held.has(String(b._id)))
+  const leaving = occupied.filter((a) => !held.has(String(a.bed)))
 
   const onNotice = leaving.length
     ? await Tenant.find({ _id: { $in: leaving.map((a) => a.tenant) }, status: 'NOTICE_PERIOD', expectedMoveOutDate: { $ne: null } })

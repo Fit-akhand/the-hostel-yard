@@ -13,8 +13,12 @@ const signatureSchema = new mongoose.Schema(
     signedAt: { type: Date, required: true },
     ip: { type: String, default: null },
     userAgent: { type: String, maxlength: 400, default: null },
-    // How the signer proved who they were: signed in to the app, opened their private link, or a code sent to their phone.
-    verifiedBy: { type: String, enum: ['LOGIN', 'LINK', 'OTP'], required: true },
+    // How the signer proved who they were: signed in to the app, opened their private link, a code sent to their
+    // phone, or in person on a staff device after their photo and ID were taken.
+    verifiedBy: { type: String, enum: ['LOGIN', 'LINK', 'OTP', 'IN_PERSON'], required: true },
+    // For an in-person signature: the staff member who watched the resident sign.
+    witness: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    witnessName: { type: String, default: null },
     phoneLast4: { type: String, default: null },
     consent: { type: String, maxlength: 500, required: true },
     // Fingerprint of the exact text that was signed.

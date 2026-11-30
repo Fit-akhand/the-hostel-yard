@@ -1,3 +1,4 @@
+import StaffAssignment from '../models/StaffAssignment.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 
@@ -67,6 +68,19 @@ export const getProperties = async (user) => {
     })
 
     return properties
+  }
+
+  // Staff can only see the properties they are assigned to.
+  if (user.role === 'STAFF') {
+    const propertyIds = await StaffAssignment.find({ staff: user._id, status: 'ACTIVE' }).distinct('property')
+
+    return Property.find({
+      _id: { $in: propertyIds },
+      organization: user.organization,
+      status: 'ACTIVE',
+    })
+      .select('name type address city state pincode status')
+      .sort({ createdAt: -1 })
   }
 
   const error = new Error(

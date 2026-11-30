@@ -2,7 +2,7 @@ import Tenant, { ID_TYPES, KYC_DOCUMENT_KINDS } from '../models/Tenant.js'
 import SignedDocument from '../models/SignedDocument.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { deliver } from '../messaging/deliveryService.js'
-import { checkPropertyAccess, createError, isDemoOrganization, notifyStaff, notifyTenantInApp } from './access.js'
+import { checkResidentAccess, createError, isDemoOrganization, notifyStaff, notifyTenantInApp } from './access.js'
 import { deleteKycFile, KYC_MAX_BYTES, KYC_MIME_TYPES, saveKycFile } from './kycStorage.js'
 import { buildResidentForm } from './signingService.js'
 
@@ -10,7 +10,7 @@ export const KYC_VIEW_PERMISSIONS = [PERMISSIONS.VIEW_TENANTS, PERMISSIONS.VIEW_
 export const KYC_MANAGE_PERMISSIONS = [PERMISSIONS.EDIT_TENANTS, PERMISSIONS.UPDATE_TENANTS, PERMISSIONS.MANAGE_DOCUMENTS]
 
 const DETAIL_FIELDS = [
-  'fatherName', 'motherName', 'dateOfBirth', 'bloodGroup', 'permanentAddress', 'city', 'state', 'pincode',
+  'fatherName', 'motherName', 'singleNameOk', 'dateOfBirth', 'bloodGroup', 'permanentAddress', 'city', 'state', 'pincode',
   'occupation', 'institution', 'institutionAddress', 'courseOrDesignation', 'idType',
   'guardianName', 'guardianPhone', 'guardianRelation', 'guardianAddress', 'vehicleNumber', 'medicalNotes',
 ]
@@ -27,7 +27,7 @@ export const ID_LABELS = {
 export const loadTenantForStaff = async (user, tenantId, permission = KYC_VIEW_PERMISSIONS) => {
   const tenant = await Tenant.findOne({ _id: tenantId, organization: user.organization }).populate('property', 'name address city state pincode')
   if (!tenant) throw createError('Tenant not found.', 404)
-  await checkPropertyAccess({ user, propertyId: tenant.property._id, permission })
+  await checkResidentAccess({ user, tenantId: tenant._id, propertyId: tenant.property._id, permission })
   return tenant
 }
 

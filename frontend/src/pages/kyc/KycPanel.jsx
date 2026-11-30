@@ -14,6 +14,7 @@ import { PERMISSIONS } from '../../config/permissions'
 import { toast } from '../../store/toastStore'
 import { formatDate, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { publicOrigin } from '../../native/platform'
 
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 
@@ -24,7 +25,7 @@ function LinkBox({ tenant }) {
     mutationFn: () => kycApi.link(tenant._id, { send }),
     onSuccess: (data) => {
       // The server builds links from FRONTEND_URL; use the address you are working on.
-      const url = `${window.location.origin}${new URL(data.url, window.location.origin).pathname}`
+      const url = `${publicOrigin()}${new URL(data.url, window.location.origin).pathname}`
       setLink({ ...data, url })
       const sent = data.sent.filter((s) => s.status === 'SENT').map((s) => s.channel.toLowerCase())
       if (send) { if (sent.length) toast.success(`Sent by ${sent.join(', ')}.`); else toast.warning('Not sent automatically. Use the buttons to share it.') }
@@ -38,7 +39,7 @@ function LinkBox({ tenant }) {
   return (
     <Card className="grid gap-3 p-5">
       <h2 className="font-display text-xl text-ink-950">Private link for the resident</h2>
-      <p className="text-sm text-ink-600">They fill the form, upload ID and sign on their phone. No app account needed. A new link switches off the old one; it works for 14 days.</p>
+      <p className="text-sm text-ink-600">Optional. Agreements are normally signed on your phone at move-in. If someone cannot be here, they can fill the form, upload ID and sign from this link. A new link switches off the old one; it works for 14 days.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button loading={create.isPending} onClick={() => create.mutate()}><Link2 size={16} /> {link ? 'New link' : 'Create link'}</Button>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={send} onChange={(e) => setSend(e.target.checked)} /> Also send it automatically</label>
@@ -63,7 +64,7 @@ const TERM_FIELDS = [
   ['noticePeriodDays', 'Notice days', 'number'], ['roomNumber', 'Room', 'text'], ['bedNumber', 'Bed', 'text'],
 ]
 
-function AgreementModal({ open, onClose, tenantId, onDone }) {
+export function AgreementModal({ open, onClose, tenantId, onDone }) {
   const [terms, setTerms] = useState(null)
   const [preview, setPreview] = useState(null)
   const first = useQuery({ queryKey: ['agreement-defaults', tenantId], queryFn: () => kycApi.previewAgreement(tenantId), enabled: open, gcTime: 0 })
@@ -71,12 +72,14 @@ function AgreementModal({ open, onClose, tenantId, onDone }) {
   const look = useMutation({ mutationFn: () => kycApi.previewAgreement(tenantId, terms), onSuccess: setPreview, onError: fail })
   const create = useMutation({
     mutationFn: () => kycApi.createAgreement(tenantId, terms),
-    onSuccess: () => { toast.success('Agreement is ready. The resident can sign it now.'); onDone(); onClose() },
+    onSuccess: () => { toast.success('Agreement is ready for signing.'); onDone(); onClose() },
     onError: fail,
   })
 
+  const gaps = (preview || first.data)?.gaps || []
+
   return (
-    <Modal open={open} wide title="New agreement" onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="secondary" disabled={!terms} loading={look.isPending} onClick={() => look.mutate()}>Preview</Button><Button disabled={!terms} loading={create.isPending} onClick={() => create.mutate()}>Send for signing</Button></>}>
+    <Modal open={open} wide title="New agreement" onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="secondary" disabled={!terms} loading={look.isPending} onClick={() => look.mutate()}>Preview</Button><Button disabled={!terms || Boolean(preview && gaps.length)} loading={create.isPending} onClick={() => create.mutate()}>Create agreement</Button></>}>
       {first.isError ? <p className="text-sm text-danger">{first.error.message}</p> : null}
       {!terms ? <TableSkeleton rows={3} /> : (
         <div className="grid gap-4">
@@ -85,7 +88,8 @@ function AgreementModal({ open, onClose, tenantId, onDone }) {
             {TERM_FIELDS.map(([key, label, type]) => <Field key={key} label={label}><Input type={type} min={type === 'number' ? 0 : undefined} value={terms[key]} onChange={(e) => { setTerms({ ...terms, [key]: e.target.value }); setPreview(null) }} /></Field>)}
             <Field label="Sharing"><Select value={terms.roomType} onChange={(e) => { setTerms({ ...terms, roomType: e.target.value }); setPreview(null) }}><option value="">—</option><option value="SINGLE">Single</option><option value="DOUBLE">Double</option><option value="TRIPLE">Triple</option><option value="DORMITORY">Dormitory</option></Select></Field>
           </div>
-          {preview ? <div className="max-h-80 overflow-y-auto rounded-xl border border-line p-4"><DocumentBody body={preview.body} /></div> : <p className="text-xs text-ink-500">Press Preview to read the full text. Blank lines (________) mean a detail is missing.</p>}
+          {gaps.length ? <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning" role="alert">The agreement is not complete. Fill in: {gaps.map((g) => g.label).join(', ')}.</p> : null}
+          {preview ? <div className="max-h-80 overflow-y-auto rounded-xl border border-line p-4"><DocumentBody body={preview.body} /></div> : <p className="text-xs text-ink-500">Press Preview to read the full text. An agreement can be made only when nothing is missing.</p>}
         </div>
       )}
     </Modal>
@@ -117,7 +121,7 @@ function Police({ tenantId, police, editable, onDone }) {
 }
 
 // Owner / manager view of one resident's form, ID, police verification and agreements.
-export function KycPanel({ tenant }) {
+export function KycPanel({ tenant, hideLink }) {
   const id = tenant._id
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
@@ -136,6 +140,7 @@ export function KycPanel({ tenant }) {
     qc.invalidateQueries({ queryKey: ['kyc', id] })
     qc.invalidateQueries({ queryKey: ['documents'] })
     qc.invalidateQueries({ queryKey: ['tenant', id] })
+    qc.invalidateQueries({ queryKey: ['onboarding', id] })
   }
 
   const save = useMutation({ mutationFn: () => kycApi.save(id, kycBody(form)), onSuccess: () => { setDirty(false); setEditing(false); toast.success('Resident form saved.'); refresh() }, onError: fail })
@@ -190,7 +195,7 @@ export function KycPanel({ tenant }) {
         ) : <p className="text-sm text-ink-600">No documents yet.</p>}
       </Card>
 
-      {editable && tenant.status !== 'LEFT' ? <LinkBox tenant={tenant} /> : null}
+      {editable && !hideLink && tenant.status !== 'LEFT' ? <LinkBox tenant={tenant} /> : null}
 
       <Card className="p-5">
         <h2 className="mb-4 font-display text-xl text-ink-950">Photo and ID files</h2>

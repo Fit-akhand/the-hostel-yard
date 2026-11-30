@@ -1,4 +1,6 @@
 import Room from '../models/Room.js'
+import Bed from '../models/Bed.js'
+import { inUse } from './inventoryDeleteService.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
@@ -208,6 +210,7 @@ export const getRooms = async ({
 
   let filter = {
     organization: user.organization,
+    deletedAt: null,
   }
 
   if (status !== 'ALL') {
@@ -334,6 +337,7 @@ export const getRoomById = async ({
   const room = await Room.findOne({
     _id: roomId,
     organization: user.organization,
+    deletedAt: null,
   }).populate(
     'property',
     'name type city state'
@@ -373,6 +377,7 @@ export const updateRoom = async ({
   const room = await Room.findOne({
     _id: roomId,
     organization: user.organization,
+    deletedAt: null,
   })
 
   if (!room) {
@@ -413,6 +418,29 @@ export const updateRoom = async ({
     }
   }
 
+  const beds = await Bed.find({ room: room._id, deletedAt: null, status: { $ne: 'INACTIVE' } }).select('_id')
+
+  if (roomData.capacity !== undefined && roomData.capacity < room.capacity && roomData.capacity < beds.length) {
+    const error = new Error(
+      `This room has ${beds.length} beds. Delete a bed first, or keep the capacity at ${beds.length} or more.`
+    )
+
+    error.statusCode = 409
+    throw error
+  }
+
+  // A room cannot be switched off while someone is staying in it or has booked it.
+  if (roomData.status === 'INACTIVE' && room.status !== 'INACTIVE') {
+    const reason = await inUse(beds.map((bed) => bed._id), room._id)
+
+    if (reason) {
+      const error = new Error(reason)
+
+      error.statusCode = 409
+      throw error
+    }
+  }
+
   for (const field of UPDATABLE_ROOM_FIELDS) {
     if (roomData[field] !== undefined) {
       room[field] = roomData[field]
@@ -440,6 +468,7 @@ export const deactivateRoom = async ({
   const room = await Room.findOne({
     _id: roomId,
     organization: user.organization,
+    deletedAt: null,
   })
 
   if (!room) {

@@ -40,6 +40,12 @@ const bedSchema = new mongoose.Schema(
       ],
       default: 'AVAILABLE',
     },
+
+    // Set when it was deleted but has past records: hidden everywhere, kept for history.
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

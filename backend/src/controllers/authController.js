@@ -8,6 +8,7 @@ import {
   resetPassword as resetPasswordService,
 } from '../services/authService.js'
 import { loginBlockedUntil, recordLoginFailure, clearLoginFailures } from '../services/loginGuard.js'
+import { isAppSignIn } from '../utils/appClient.js'
 import { describeWait, secondsUntil, tooManyRequests } from '../middlewares/rateLimit.js'
 
 export const setupOwner = async (req, res, next) => {
@@ -65,21 +66,26 @@ export const login = async (req, res, next) => {
 
     await clearLoginFailures(guard)
 
-    res.cookie('accessToken', result.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite:
-        process.env.NODE_ENV === 'production'
-          ? 'none'
-          : 'lax',
-      maxAge: 15 * 60 * 1000,
-    })
+    const app = isAppSignIn(req)
+    if (!app) {
+      res.cookie('accessToken', result.accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite:
+          process.env.NODE_ENV === 'production'
+            ? 'none'
+            : 'lax',
+        // The cookie lasts exactly as long as the sign-in inside it.
+        maxAge: result.sessionMs,
+      })
+    }
 
     res.status(200).json({
       success: true,
       message: 'Login successful.',
       data: {
         user: result.user,
+        ...(app ? { token: result.accessToken } : {}),
       },
     })
   } catch (error) {
@@ -187,21 +193,25 @@ export const demoLogin = async (req, res, next) => {
   try {
     const result = await demoLoginService(req.body)
 
-    res.cookie('accessToken', result.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite:
-        process.env.NODE_ENV === 'production'
-          ? 'none'
-          : 'lax',
-      maxAge: DEMO_SESSION_MS,
-    })
+    const app = isAppSignIn(req)
+    if (!app) {
+      res.cookie('accessToken', result.accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite:
+          process.env.NODE_ENV === 'production'
+            ? 'none'
+            : 'lax',
+        maxAge: DEMO_SESSION_MS,
+      })
+    }
 
     res.status(200).json({
       success: true,
       message: 'Signed in as a demo guest.',
       data: {
         user: result.user,
+        ...(app ? { token: result.accessToken } : {}),
       },
     })
   } catch (error) {

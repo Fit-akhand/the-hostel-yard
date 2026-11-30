@@ -61,6 +61,12 @@ const propertySchema = new mongoose.Schema(
       index: { unique: true, sparse: true },
     },
 
+    // Floors added before they have rooms. Floors with rooms show anyway.
+    floors: {
+      type: [Number],
+      default: [],
+    },
+
     status: {
       type: String,
       enum: ['ACTIVE', 'INACTIVE'],

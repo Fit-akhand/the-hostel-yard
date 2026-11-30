@@ -1,93 +1,15 @@
 import { Link, useSearchParams } from 'react-router-dom'
+import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { announcementApi, complaintApi, gatewayApi, notificationApi, paymentApi, rentApi, myGuestApi, residentApi, residentDocsApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatCard, StatusBadge, Textarea } from '../../components/ui'
+import { announcementApi, complaintApi, gatewayApi, notificationApi, paymentApi, rentApi, residentApi } from '../../services/apis'
+import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { MoveOutCard } from './MoveOutCard'
 import { asArray } from '../../utils/collections'
-import { useAuthStore } from '../../store/authStore'
 import { useEffect, useState } from 'react'
-
-export function TenantDashboardPage() {
-  const user = useAuthStore((s) => s.user)
-  const summary = useQuery({ queryKey: ['tenant-payment-summary'], queryFn: paymentApi.tenantSummary })
-  const dues = useQuery({ queryKey: ['rent-dues'], queryFn: () => rentApi.dues() })
-  const announcements = useQuery({ queryKey: ['announcements'], queryFn: () => announcementApi.list() })
-  const complaints = useQuery({ queryKey: ['complaints'], queryFn: () => complaintApi.list() })
-  const guests = useQuery({ queryKey: ['my-guests'], queryFn: myGuestApi.list, refetchInterval: 30000 })
-  const waitingGuests = asArray(guests.data?.passes).filter((p) => p.status === 'PENDING')
-  const myDocs = useQuery({ queryKey: ['resident-docs', '/me'], queryFn: residentDocsApi('/me').profile })
-  const toSign = asArray(myDocs.data?.documents).filter((d) => d.status === 'SENT').length
-  const formOpen = ['NOT_STARTED', 'REJECTED'].includes(myDocs.data?.kyc.status)
-  const info = summary.data
-  const nextDue = asArray(dues.data).find((d) => ['PENDING', 'PARTIAL', 'OVERDUE'].includes(d.status))
-  return (
-    <div>
-      <PageHeader title={`Hello, ${user?.name?.split(' ')[0] || 'resident'}`} description="Your stay, rent and notices in one place." />
-      {toSign || formOpen ? (
-        <Card className="mb-6 flex flex-wrap items-center justify-between gap-4 border-brand p-5">
-          <div>
-            <p className="font-display text-xl">{toSign ? 'Your agreement is ready to sign' : myDocs.data.kyc.status === 'REJECTED' ? 'Your resident form needs a fix' : 'Complete your resident form'}</p>
-            <p className="text-sm text-ink-600">{toSign ? 'Read it and sign it on your phone.' : 'Fill in your details, upload your ID and sign.'}</p>
-          </div>
-          <Link to="/tenant/documents"><Button size="lg">Open documents</Button></Link>
-        </Card>
-      ) : null}
-      {waitingGuests.length ? (
-        <Card className="mb-6 flex flex-wrap items-center justify-between gap-4 border-brand p-5">
-          <div>
-            <p className="font-display text-xl">{waitingGuests.length === 1 ? `${waitingGuests[0].visitorName} wants to visit you` : `${waitingGuests.length} guests are waiting`}</p>
-            <p className="text-sm text-ink-600">Approve or decline so the gate knows.</p>
-          </div>
-          <Link to="/tenant/guests"><Button size="lg">Answer now</Button></Link>
-        </Card>
-      ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Outstanding"
-          value={formatINR(
-            info?.outstanding ??
-              info?.totalOutstanding ??
-              (nextDue ? nextDue.amount - nextDue.paidAmount : 0)
-          )}
-        />
-        <StatCard label="Next rent" value={nextDue ? formatINR(nextDue.amount - nextDue.paidAmount) : '—'} hint={nextDue ? formatDate(nextDue.dueDate) : 'No open due'} />
-        <StatCard label="Open complaints" value={asArray(complaints.data).filter((c) => !['RESOLVED','CLOSED','CANCELLED'].includes(c.status)).length} />
-        <StatCard label="Announcements" value={asArray(announcements.data).length} />
-      </div>
-      {nextDue ? (
-        <Card className="mt-6 flex flex-wrap items-center justify-between gap-4 border-brand p-5">
-          <div>
-            <p className="font-display text-xl">Rent for {nextDue.billingMonth} is due</p>
-            <p className="text-sm text-ink-600">{formatINR(nextDue.amount - nextDue.paidAmount)} by {formatDate(nextDue.dueDate)}{nextDue.lateFee ? ` · includes late fee ${formatINR(nextDue.lateFee)}` : ''}</p>
-          </div>
-          <Link to={`/tenant/payments?due=${nextDue._id}`}><Button size="lg">Pay now</Button></Link>
-        </Card>
-      ) : null}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Card className="p-5">
-          <h2 className="font-display text-xl">Open rent</h2>
-          {asArray(dues.data).slice(0, 4).map((d) => (
-            <div key={d._id} className="mt-3 flex justify-between border-b border-line pb-2 text-sm">
-              <span>{d.billingMonth}</span>
-              <span className="tabular">{formatINR(d.amount - d.paidAmount)}</span>
-            </div>
-          ))}
-          <Link to="/tenant/rent" className="mt-3 inline-block text-sm">View rent →</Link>
-        </Card>
-        <Card className="p-5">
-          <h2 className="font-display text-xl">Announcements</h2>
-          {asArray(announcements.data).slice(0, 4).map((a) => (
-            <p key={a._id} className="mt-3 border-b border-line pb-2 text-sm">{a.title}</p>
-          ))}
-        </Card>
-      </div>
-    </div>
-  )
-}
 
 export function TenantStayPage() {
   // The resident's own record: the general allocation list is for staff only.
@@ -270,6 +192,7 @@ export function TenantPaymentsPage() {
               {!canQr && ps.qrImageUrl ? <p className="mt-2 text-center text-xs text-ink-600">This QR does not include the amount. Enter {formatINR(remaining)} in your app.</p> : null}
               {ps.paymentInstructions && canQr ? <p className="mt-3 text-xs text-ink-600">{ps.paymentInstructions}</p> : null}
               <div className="mt-4 grid gap-2">
+                <UpiPhoto expected={remaining} onRead={(r) => { if (r.utr) setForm((f) => ({ ...f, transactionReference: r.utr })) }} />
                 <Field label="After paying, enter the 12 digit UPI reference number (UTR)" required>
                   <Input
                     value={form.transactionReference}

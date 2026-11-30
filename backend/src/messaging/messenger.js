@@ -9,7 +9,7 @@ const providerFor = (channel) => {
 }
 
 // Sends one message on one channel. Never throws: the caller gets a status to store in the log.
-export const sendOnChannel = async ({ channel, to, subject, body }) => {
+export const sendOnChannel = async ({ channel, to, subject, body, template = null, freeText = false }) => {
   const address = channel === 'EMAIL' ? String(to || '').trim() : normalizePhone(to)
 
   if (!address || (channel === 'EMAIL' && !address.includes('@'))) {
@@ -17,11 +17,13 @@ export const sendOnChannel = async ({ channel, to, subject, body }) => {
   }
 
   try {
-    const { providerId } = await providerFor(channel).send({ channel, to: address, subject, body })
+    const { providerId } = await providerFor(channel).send({ channel, to: address, subject, body, template, freeText })
     return { status: 'SENT', providerId, to: address }
   } catch (error) {
     return {
       status: error.code === 'NOT_CONFIGURED' ? 'SKIPPED' : 'FAILED',
+      // Something still to be set up: the same message may be tried again later.
+      retry: error.code === 'NOT_CONFIGURED',
       error: error.message,
       to: address,
     }

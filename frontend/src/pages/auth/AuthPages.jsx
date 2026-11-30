@@ -43,6 +43,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [errors, setErrors] = useState({})
@@ -53,7 +54,7 @@ export function LoginPage() {
     setError('')
     setErrors({})
     try {
-      const user = await login({ identifier, password })
+      const user = await login({ identifier, password, rememberMe })
       toast.success('Welcome back.')
       navigate(homePath(user.role), { replace: true })
     } catch (err) {
@@ -88,6 +89,13 @@ export function LoginPage() {
           <Input id="identifier" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
         </Field>
         <PasswordField id="password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
+        <label className="flex items-start gap-2.5 text-sm text-ink-800">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
+          <span>
+            Keep me signed in for 15 days
+            <span className="block text-xs text-ink-600">{rememberMe ? 'Use this only on your own phone or computer.' : 'Otherwise you stay signed in for 1 day.'}</span>
+          </span>
+        </label>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Button type="submit" loading={loading} className="w-full" size="lg">
           Continue

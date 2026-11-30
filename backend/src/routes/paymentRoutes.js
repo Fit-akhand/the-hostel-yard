@@ -31,6 +31,10 @@ import {
   createTenantPaymentSchema,
 } from '../validators/tenantPaymentValidator.js'
 
+import { z } from 'zod'
+import { handle, objectId } from '../utils/http.js'
+import { listCollectable } from '../services/collectionService.js'
+
 const router = express.Router()
 
 // --------------------------------------------------
@@ -56,6 +60,14 @@ router.post(
   validate(createPaymentSchema),
   createPayment
 )
+
+// --------------------------------------------------
+// RENT THAT CAN BE COLLECTED NOW (declared before '/:paymentId')
+// --------------------------------------------------
+
+router.get('/collectable', protect, validateQuery(z.object({ propertyId: objectId.optional() })), handle(
+  async (req) => ({ dues: await listCollectable({ user: req.user, ...req.validatedQuery }) })
+))
 
 // --------------------------------------------------
 // TENANT PAYMENT INFORMATION

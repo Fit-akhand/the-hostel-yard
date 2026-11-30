@@ -78,6 +78,17 @@ const rentDueSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    // Amounts taken off this month's rent, such as a referral reward. `amount` is already reduced.
+    credits: [
+      {
+        amount: { type: Number, required: true, min: 1 },
+        reason: { type: String, trim: true, maxlength: 200 },
+        enquiry: { type: mongoose.Schema.Types.ObjectId, ref: 'Enquiry', default: null },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        byName: { type: String, default: null },
+        at: { type: Date, default: Date.now },
+      },
+    ],
     notes: {
       type: String,
       trim: true,

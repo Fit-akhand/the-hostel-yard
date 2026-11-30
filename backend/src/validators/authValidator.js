@@ -69,6 +69,9 @@ export const loginSchema = z.object({
   password: z
     .string()
     .min(1, 'Password is required'),
+
+  // "Keep me signed in": 15 days instead of 1.
+  rememberMe: z.boolean().optional(),
 })
 
 export const forgotPasswordSchema =

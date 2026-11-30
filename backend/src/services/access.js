@@ -1,4 +1,6 @@
+import Booking from '../models/Booking.js'
 import Organization from '../models/Organization.js'
+import { PERMISSIONS } from '../constants/permissions.js'
 import Property from '../models/Property.js'
 import Tenant from '../models/Tenant.js'
 import User from '../models/User.js'
@@ -37,6 +39,17 @@ export const accessiblePropertyIds = async (user, permission = null) => {
   return assignments
     .filter((a) => !required || required.some((p) => (a.permissions || []).includes(p)))
     .map((a) => a.property)
+}
+
+// Access to one resident's ID and documents. Whoever manages bookings may also keep up the papers of
+// residents who moved in through a booking.
+export const checkResidentAccess = async ({ user, tenantId, propertyId, permission }) => {
+  try {
+    return await checkPropertyAccess({ user, propertyId, permission })
+  } catch (error) {
+    if (error.statusCode !== 403 || !(await Booking.exists({ tenant: tenantId, status: 'COMPLETED' }))) throw error
+    return checkPropertyAccess({ user, propertyId, permission: PERMISSIONS.MANAGE_BOOKINGS })
+  }
 }
 
 // The tenant record behind a signed-in resident account.

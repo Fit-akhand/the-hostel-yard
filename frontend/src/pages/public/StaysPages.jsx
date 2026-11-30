@@ -4,7 +4,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { MapPin, MessageCircle, Phone } from 'lucide-react'
 import { publicApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, Select, Skeleton, Textarea } from '../../components/ui'
-import { WeekMenu } from '../../components/food/WeekMenu'
+import { MenuPoster } from '../../components/food/MenuPoster'
+import { toGrid } from '../../utils/menu'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { todayIndia } from '../../utils/dates'
@@ -133,7 +134,7 @@ export function StayDetailPage() {
 
       <EnquiryForm orgSlug={orgSlug} slug={slug} types={vacancy.types.map((t) => t.type)} />
 
-      {foodMenu ? <section className="grid gap-3"><h2 className="font-display text-2xl text-ink-950">This week's food</h2><WeekMenu menu={foodMenu} /></section> : null}
+      {foodMenu ? <MenuPoster meals={foodMenu.meals} grid={toGrid(foodMenu.entries)} timings={foodMenu.timings} note={foodMenu.note} propertyName={property.name} /> : null}
     </PublicShell>
   )
 }

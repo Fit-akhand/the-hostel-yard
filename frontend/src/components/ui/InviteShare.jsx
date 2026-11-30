@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, MessageCircle } from 'lucide-react'
 import { Button } from './index'
+import { publicOrigin } from '../../native/platform'
 
 // 9876543210 -> 919876543210, or null when it is not a usable mobile number.
 const whatsappNumber = (phone) => {
@@ -17,7 +18,7 @@ const whatsappNumber = (phone) => {
 const withCurrentOrigin = (link) => {
   try {
     const u = new URL(link)
-    return `${window.location.origin}${u.pathname}${u.search}${u.hash}`
+    return `${publicOrigin()}${u.pathname}${u.search}${u.hash}`
   } catch {
     return link
   }

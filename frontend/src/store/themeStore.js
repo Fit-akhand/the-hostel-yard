@@ -10,9 +10,6 @@ const readStored = () => {
   }
 }
 
-const systemTheme = () =>
-  window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-
 const apply = (theme, animate) => {
   const root = document.documentElement
   if (animate) {
@@ -22,11 +19,12 @@ const apply = (theme, animate) => {
   root.setAttribute('data-theme', theme)
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme === 'dark' ? '#070a12' : '#eef1f8')
+    ?.setAttribute('content', theme === 'dark' ? '#070a12' : '#ffffff')
 }
 
 export const useThemeStore = create((set, get) => ({
-  theme: readStored() || systemTheme(),
+  // Light unless this person has chosen otherwise with the switch.
+  theme: readStored() || 'light',
   setTheme: (theme) => {
     try {
       localStorage.setItem(KEY, theme)

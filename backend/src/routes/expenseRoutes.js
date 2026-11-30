@@ -1,4 +1,5 @@
 import express from 'express'
+import { z } from 'zod'
 
 import {
   createExpense,
@@ -23,6 +24,8 @@ import {
   voidExpenseSchema,
   expenseListQuerySchema,
 } from '../validators/expenseValidator.js'
+import { getExpenseSummary } from '../services/expenseSummaryService.js'
+import { handle, objectId } from '../utils/http.js'
 
 const router = express.Router()
 
@@ -37,6 +40,18 @@ router.get(
     expenseListQuerySchema
   ),
   getExpenses
+)
+
+// One month, day by day. Declared before '/:expenseId' so "summary" is not read as an id.
+router.get(
+  '/summary',
+  protect,
+  validateQuery(z.object({
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.').optional(),
+    propertyId: objectId.optional(),
+    category: expenseListQuerySchema.shape.category,
+  })),
+  handle((req) => getExpenseSummary({ user: req.user, ...req.validatedQuery }))
 )
 
 // --------------------------------------------------

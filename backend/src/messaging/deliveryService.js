@@ -2,6 +2,7 @@ import MessageLog from '../models/MessageLog.js'
 import NotificationSettings, { DEFAULT_SETTINGS } from '../models/NotificationSettings.js'
 import { CHANNELS, sendOnChannel } from './messenger.js'
 import { TEMPLATES, TYPE_GROUP } from './templates.js'
+import { whatsappTemplate } from './whatsappTemplates.js'
 
 export const getSettings = async (organization) =>
   (await NotificationSettings.findOne({ organization }).lean()) || { ...DEFAULT_SETTINGS, organization }
@@ -13,6 +14,7 @@ const typeEnabled = (settings, type) => {
   if (group === 'always') return true
   if (group === 'rent') return settings.rent?.enabled !== false
   if (group === 'digest') return settings.digest !== false
+  if (group === 'agreements') return settings.agreements !== false
   return settings.events?.[group] !== false
 }
 
@@ -33,14 +35,17 @@ export const deliver = async ({ organization, property = null, tenant = null, us
 
       const { title, body } = TEMPLATES[type]({ ...vars, channel })
       const address = channel === 'EMAIL' ? to?.email : to?.phone
-      const result = await sendOnChannel({ channel, to: address, subject: title, body })
+      const template = channel === 'WHATSAPP' ? whatsappTemplate({ type, vars: { ...vars, channel }, settings }) : null
+      // The log shows what the person receives: the template's wording when one is used.
+      const text = template?.text || body
+      const result = await sendOnChannel({ channel, to: address, subject: title, body: text, template, freeText: type === 'TEST' })
 
       try {
         await MessageLog.create({
           organization, property, tenant, user, type, channel,
-          to: result.to || address || null, body: redact.reduce((text, secret) => (secret ? text.split(secret).join('(private link)') : text), body),
+          to: result.to || address || null, body: redact.reduce((clean, secret) => (secret ? clean.split(secret).join('(private link)') : clean), text),
           status: result.status, providerId: result.providerId || null, error: result.error || null,
-          dedupeKey: key,
+          dedupeKey: result.retry ? null : key,
         })
       } catch (logError) {
         if (logError.code !== 11000) throw logError // 11000 = a parallel run already logged this message

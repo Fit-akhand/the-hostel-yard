@@ -8,12 +8,13 @@ import { emptyVisit, VisitFields } from '../../components/guests/VisitFields'
 import { toast } from '../../store/toastStore'
 import { formatDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { publicOrigin } from '../../native/platform'
 
 const when = (p) => `${formatDate(p.visitDate)}${p.expectedTime ? `, ${p.expectedTime}` : ''}${p.guests > 1 ? ` · ${p.guests} people` : ''}`
 
 // The server builds links from FRONTEND_URL; use the address the resident is actually on.
 const onThisSite = (link) => {
-  try { return `${window.location.origin}${new URL(link).pathname}` } catch { return link }
+  try { return `${publicOrigin()}${new URL(link).pathname}` } catch { return link }
 }
 
 function ShareButtons({ pass }) {

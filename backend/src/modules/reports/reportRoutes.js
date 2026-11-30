@@ -1,4 +1,7 @@
 import express from 'express'
+import { z } from 'zod'
+import { handle, objectId } from '../../utils/http.js'
+import { getSummaryReport } from './summaryReportService.js'
 
 import {
   occupancyReport,
@@ -23,6 +26,12 @@ import {
 } from './reportValidator.js'
 
 const router = express.Router()
+
+// The reports screen: rent status, papers, agreements, money, complaints and leads in one answer.
+router.get('/summary', protect, validateQuery(z.object({
+  propertyId: objectId.optional(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.').optional(),
+})), handle((req) => getSummaryReport({ user: req.user, ...req.validatedQuery })))
 
 router.get(
   '/occupancy',

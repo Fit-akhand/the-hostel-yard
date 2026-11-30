@@ -305,7 +305,17 @@ export const getExpenses = async ({
       return []
     }
 
-    filter.property = {
+    if (
+      propertyId &&
+      !allowedProperties.some((id) => String(id) === String(propertyId))
+    ) {
+      throw createError(
+        'You are not authorized to view expenses for this property.',
+        403
+      )
+    }
+
+    filter.property = propertyId || {
       $in: allowedProperties,
     }
 
@@ -357,7 +367,17 @@ if (user.role === 'STAFF') {
     )
   }
 
-  filter.property = {
+  if (
+    propertyId &&
+    !allowedProperties.some((id) => String(id) === String(propertyId))
+  ) {
+    throw createError(
+      'You are not authorized to view expenses for this property.',
+      403
+    )
+  }
+
+  filter.property = propertyId || {
     $in: allowedProperties,
   }
 

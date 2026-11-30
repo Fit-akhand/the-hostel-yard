@@ -13,6 +13,7 @@ import { computeLateFee } from '../services/lateFeeCalculator.js'
 import { createDuesForPlans } from '../services/rentService.js'
 import { createNotifications } from '../services/notificationService.js'
 import { deliver, getSettings } from '../messaging/deliveryService.js'
+import { sendAgreementReminders, sendAgreementSummary } from '../services/agreementEndingService.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -159,6 +160,8 @@ export const runDailyJobs = async ({ organizationId = null, now = new Date() } =
       entry.lateFeesApplied = await applyLateFees(org._id, today)
       entry.remindersSent = await sendRentReminders(org._id, settings, today)
       entry.digestSent = await sendOwnerDigest(org._id, owner, settings, today)
+      entry.agreementReminders = await sendAgreementReminders(org._id, settings, now)
+      entry.agreementSummaries = await sendAgreementSummary(org._id, settings, now)
     } catch (error) {
       entry.error = error.message
       console.error(`[jobs] daily run failed for ${org.name}:`, error.message)

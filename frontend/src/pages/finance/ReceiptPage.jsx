@@ -5,6 +5,7 @@ import { Button, Card } from '../../components/ui'
 import { formatDate, formatINR } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
 import { useAuthStore } from '../../store/authStore'
+import { printPage } from '../../utils/print'
 
 const Row = ({ label, value, strong }) => (
   <div className={`flex justify-between gap-6 py-2 text-sm ${strong ? 'border-t border-ink-300 text-base font-bold' : ''}`}>
@@ -28,7 +29,7 @@ export function ReceiptPage() {
     <div className="mx-auto max-w-xl">
       <div className="no-print mb-4 flex justify-between">
         <Link to={back} className="text-sm text-brand hover:underline">← Back</Link>
-        <Button onClick={() => window.print()}>Print / save as PDF</Button>
+        <Button onClick={printPage}>Print / save as PDF</Button>
       </div>
       <Card className="p-8">
         <div className="flex items-start justify-between border-b border-line pb-5">

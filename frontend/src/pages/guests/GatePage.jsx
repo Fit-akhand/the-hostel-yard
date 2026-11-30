@@ -13,6 +13,7 @@ import { toast } from '../../store/toastStore'
 import { formatDate, formatDateTime, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { printArea } from '../../utils/print'
+import { publicOrigin } from '../../native/platform'
 
 const TABS = [
   { id: 'today', label: 'Today' },
@@ -65,7 +66,7 @@ function GateQrModal({ open, onClose, properties, initial }) {
     onSuccess: (data) => { qc.setQueryData(['gate-link', propertyId], data); toast.success('New QR code created. Print it again.') },
     onError: (e) => toast.error(e.message),
   })
-  const link = gate.data ? `${window.location.origin}/visit/${gate.data.code}` : ''
+  const link = gate.data ? `${publicOrigin()}/visit/${gate.data.code}` : ''
   const isLocal = /\/\/(localhost|127\.0\.0\.1)/.test(link)
 
   return (

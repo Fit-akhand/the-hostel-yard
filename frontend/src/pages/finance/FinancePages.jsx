@@ -3,19 +3,18 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   allocationApi,
-  bedApi,
-  bookingApi,
   expenseApi,
   paymentApi,
   paymentSettingsApi,
   propertyApi,
   rentApi,
-  roomApi,
   tenantApi,
 } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, StatCard, StatusBadge, TableSkeleton, Tabs, Textarea } from '../../components/ui'
+import { monthLabel, todayIndia } from '../../utils/dates'
 import { DataTable } from '../../components/tables/DataTable'
-import { ConfirmDialog, Modal } from '../../components/modals/Modal'
+import { Modal } from '../../components/modals/Modal'
+import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -23,229 +22,6 @@ import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
-
-export function BookingListPage() {
-  const user = useAuthStore((s) => s.user)
-  const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('')
-  const [page, setPage] = useState(1)
-  const query = useQuery({
-    queryKey: ['bookings', { propertyId, status, page }],
-    queryFn: () =>
-      bookingApi.list({
-        page,
-        limit: 20,
-        ...(propertyId ? { propertyId } : {}),
-        ...(status ? { status } : {}),
-      }),
-  })
-  const rows = asArray(query.data, 'bookings')
-  const pagination = query.data?.pagination
-  return (
-    <div>
-      <PageHeader
-        title="Bookings"
-        actions={
-          can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
-            <Link to="/bookings/new">
-              <Button>Create booking</Button>
-            </Link>
-          ) : null
-        }
-      />
-      <div className="mb-4">
-        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
-          <option value="">All statuses</option>
-          {['PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'COMPLETED'].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </Select>
-      </div>
-      <DataTable
-        loading={query.isLoading}
-        error={query.error}
-        rows={Array.isArray(rows) ? rows : []}
-        rowTo={(b) => `/bookings/${b._id}`}
-        emptyTitle="No bookings"
-        columns={[
-          { key: 'tenant', header: 'Tenant', render: (b) => nameOf(b.tenant) },
-          { key: 'property', header: 'Property', render: (b) => nameOf(b.property) },
-          { key: 'status', header: 'Status', render: (b) => <StatusBadge status={b.status} /> },
-          { key: 'paymentStatus', header: 'Payment', render: (b) => <StatusBadge status={b.paymentStatus} /> },
-          { key: 'expectedMoveInDate', header: 'Move-in', render: (b) => formatDate(b.expectedMoveInDate) },
-        ]}
-      />
-      {pagination?.totalPages > 1 ? (
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-          <Button variant="secondary" disabled={page >= pagination.totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-export function BookingFormPage() {
-  const navigate = useNavigate()
-  const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
-  const [form, setForm] = useState({
-    propertyId: '',
-    tenantId: '',
-    roomId: '',
-    bedId: '',
-    expectedMoveInDate: toInputDate(new Date()),
-    expectedMoveOutDate: '',
-    amount: '',
-    paymentStatus: 'UNPAID',
-    notes: '',
-  })
-  const tenants = useQuery({
-    queryKey: ['tenants', { propertyId: form.propertyId }],
-    queryFn: () => tenantApi.list({ propertyId: form.propertyId, status: 'ALL' }),
-    enabled: Boolean(form.propertyId),
-  })
-  const roomsQ = useQuery({
-    queryKey: ['rooms', { propertyId: form.propertyId }],
-    queryFn: () => roomApi.list({ propertyId: form.propertyId }),
-    enabled: Boolean(form.propertyId),
-  })
-  const bedsQ = useQuery({
-    queryKey: ['beds', form.roomId],
-    queryFn: () => bedApi.listByRoom(form.roomId),
-    enabled: Boolean(form.roomId),
-  })
-  const [error, setError] = useState('')
-  const mutation = useMutation({
-    mutationFn: () =>
-      bookingApi.create({
-        ...form,
-        amount: form.amount === '' ? undefined : Number(form.amount),
-        expectedMoveOutDate: form.expectedMoveOutDate || undefined,
-      }),
-    onSuccess: (data) => {
-      toast.success('Booking created successfully.')
-      const id = data?._id || data?.booking?._id
-      navigate(id ? `/bookings/${id}` : '/bookings')
-    },
-    onError: (e) => setError(e.message),
-  })
-  return (
-    <div className="mx-auto max-w-xl">
-      <PageHeader title="Create booking" />
-      <Card className="p-6">
-        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); mutation.mutate() }}>
-          <Field label="Property" required>
-            <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Tenant" required>
-            <Select value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(tenants.data).map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Room" required>
-            <Select value={form.roomId} onChange={(e) => setForm({ ...form, roomId: e.target.value, bedId: '' })}>
-              <option value="">Select</option>
-              {asArray(roomsQ.data).map((r) => <option key={r._id} value={r._id}>{r.roomNumber}</option>)}
-            </Select>
-          </Field>
-          <Field label="Bed" required>
-            <Select value={form.bedId} onChange={(e) => setForm({ ...form, bedId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(bedsQ.data).map((b) => <option key={b._id} value={b._id}>{b.bedNumber} ({b.status})</option>)}
-            </Select>
-          </Field>
-          <Field label="Expected move-in" required>
-            <Input type="date" value={form.expectedMoveInDate} onChange={(e) => setForm({ ...form, expectedMoveInDate: e.target.value })} />
-          </Field>
-          <Field label="Expected move-out">
-            <Input type="date" value={form.expectedMoveOutDate} onChange={(e) => setForm({ ...form, expectedMoveOutDate: e.target.value })} />
-          </Field>
-          <Field label="Amount (INR)">
-            <Input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-          </Field>
-          <Field label="Payment status">
-            <Select value={form.paymentStatus} onChange={(e) => setForm({ ...form, paymentStatus: e.target.value })}>
-              {['UNPAID', 'PARTIAL', 'PAID'].map((s) => <option key={s}>{s}</option>)}
-            </Select>
-          </Field>
-          <Field label="Notes">
-            <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-          </Field>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" loading={mutation.isPending}>Create</Button>
-        </form>
-      </Card>
-    </div>
-  )
-}
-
-export function BookingDetailPage() {
-  const { bookingId } = useParams()
-  const user = useAuthStore((s) => s.user)
-  const qc = useQueryClient()
-  const [reason, setReason] = useState('')
-  const [cancelOpen, setCancelOpen] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const query = useQuery({ queryKey: ['booking', bookingId], queryFn: () => bookingApi.get(bookingId) })
-  const booking = query.data?.booking || query.data
-  const act = async (fn, msg) => {
-    try {
-      await fn()
-      toast.success(msg)
-      qc.invalidateQueries({ queryKey: ['booking', bookingId] })
-    } catch (e) {
-      toast.error(e.message)
-    }
-  }
-  return (
-    <div className="max-w-2xl">
-      <PageHeader
-        title="Booking"
-        actions={
-          <>
-            {can(user, PERMISSIONS.MANAGE_BOOKINGS) && booking?.status === 'PENDING' ? (
-              <Button onClick={() => act(() => bookingApi.confirm(bookingId), 'Booking confirmed.')}>Confirm</Button>
-            ) : null}
-            {can(user, PERMISSIONS.MANAGE_BOOKINGS) && booking?.status === 'CONFIRMED' ? (
-              <Button variant="secondary" onClick={() => act(() => bookingApi.complete(bookingId), 'Booking completed.')}>Complete</Button>
-            ) : null}
-            {can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
-              <Button variant="secondary" onClick={() => setCancelOpen(true)}>Cancel</Button>
-            ) : null}
-            {can(user, PERMISSIONS.REMOVE_BOOKINGS) ? (
-              <Button variant="danger" onClick={() => setDeleteOpen(true)}>Delete</Button>
-            ) : null}
-          </>
-        }
-      />
-      <Card className="grid gap-3 p-6">
-        <p><span className="text-ink-400">Tenant: </span>{nameOf(booking?.tenant)}</p>
-        <p><span className="text-ink-400">Property: </span>{nameOf(booking?.property)}</p>
-        <p><span className="text-ink-400">Room / bed: </span>{booking?.room?.roomNumber} / {booking?.bed?.bedNumber}</p>
-        <StatusBadge status={booking?.status} />
-        <StatusBadge status={booking?.paymentStatus} />
-        <p>Amount {formatINR(booking?.amount)}</p>
-        <p>Move-in {formatDate(booking?.expectedMoveInDate)}</p>
-        <p>Notes {booking?.notes || '—'}</p>
-      </Card>
-      <Modal open={cancelOpen} title="Cancel booking" onClose={() => setCancelOpen(false)} footer={
-        <>
-          <Button variant="secondary" onClick={() => setCancelOpen(false)}>Back</Button>
-          <Button variant="danger" onClick={() => { setCancelOpen(false); act(() => bookingApi.cancel(bookingId, { cancellationReason: reason }), 'Booking cancelled.') }}>Cancel booking</Button>
-        </>
-      }>
-        <Field label="Reason">
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </Modal>
-      <ConfirmDialog open={deleteOpen} title="Delete this booking?" description="This permanently removes the booking if the backend allows it." danger onClose={() => setDeleteOpen(false)} onConfirm={() => { setDeleteOpen(false); act(() => bookingApi.remove(bookingId), 'Booking deleted.') }} />
-    </div>
-  )
-}
 
 export function RentPage() {
   const user = useAuthStore((s) => s.user)
@@ -467,6 +243,7 @@ export function RentDueDetailPage() {
           <p>{nameOf(due.tenant)}</p>
           <p className="tabular text-3xl font-display">{formatINR(due.amount)}</p>
           <p>Paid {formatINR(due.paidAmount)}</p>
+          {due.credits?.map((c) => <p key={c._id} className="text-sm text-success">{formatINR(c.amount)} off · {c.reason}</p>)}
           <StatusBadge status={due.status} />
           <p>Due {formatDate(due.dueDate)}</p>
         </Card>
@@ -500,6 +277,7 @@ export function RentDueDetailPage() {
               <option>UPI</option>
             </Select>
           </Field>
+          <UpiPhoto expected={due ? due.amount - due.paidAmount : 0} onRead={(r) => { if (r.amount || r.utr) setPay((p) => ({ ...p, method: 'UPI', amount: r.amount ?? p.amount, transactionReference: r.utr ?? p.transactionReference })) }} />
           {pay.method === 'UPI' ? (
             <Field label="UPI reference"><Input value={pay.transactionReference} onChange={(e) => setPay({ ...pay, transactionReference: e.target.value })} /></Field>
           ) : null}
@@ -592,11 +370,60 @@ export function PaymentDetailPage() {
   )
 }
 
+const EXPENSE_CATEGORIES = ['ELECTRICITY','WATER','INTERNET','FOOD','MAINTENANCE','SALARY','CLEANING','SUPPLIES','TAX','MARKETING','OTHER']
+const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
+
+// A month of expenses, one block per day with that day's total.
+function DailyExpenses({ propertyId, category }) {
+  const [month, setMonth] = useState(todayIndia().slice(0, 7))
+  const params = { month, ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}) }
+  const query = useQuery({ queryKey: ['expense-summary', params], queryFn: () => expenseApi.summary(params), placeholderData: (previous) => previous })
+  const data = query.data
+
+  return (
+    <div className="grid gap-4">
+      <div className="max-w-xs"><Field label="Month"><Input type="month" value={month} max={todayIndia().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field></div>
+      {query.isLoading ? <TableSkeleton rows={4} /> : null}
+      {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
+      {data ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <StatCard label="Spent today" value={formatINR(data.today.total)} hint={`${data.today.count} ${data.today.count === 1 ? 'entry' : 'entries'} · ${formatDate(data.today.date)}`} />
+            <StatCard label={`Spent in ${monthLabel(data.month)}`} value={formatINR(data.total)} hint={`${data.count} ${data.count === 1 ? 'entry' : 'entries'}`} />
+          </div>
+          {data.byCategory.length ? <div className="flex flex-wrap gap-2">{data.byCategory.map((c) => <Badge key={c.category}>{words(c.category)} {formatINR(c.total)}</Badge>)}</div> : null}
+          {data.days.map((day) => (
+            <Card key={day.date} className="p-4">
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
+                <h2 className="font-semibold text-ink-950">{formatDate(day.date)}</h2>
+                <p className="font-semibold text-ink-950">{formatINR(day.total)}</p>
+              </div>
+              <ul className="divide-y divide-line">
+                {day.items.map((e) => (
+                  <li key={e._id}>
+                    <Link to={`/expenses/${e._id}`} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm hover:text-brand">
+                      <span>{words(e.category)}{e.description ? ` · ${e.description}` : ''}<span className="block text-xs text-ink-500">{nameOf(e.property)} · {words(e.paymentMethod)} · {e.recordedBy?.name || '—'}</span></span>
+                      <span>{formatINR(e.amount)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ))}
+          {!data.days.length ? <EmptyState title="No expenses in this month" /> : null}
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export function ExpenseListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
   const [category, setCategory] = useState('')
+  const [view, setView] = useState('DAILY')
   const query = useQuery({
+    enabled: view === 'ALL',
     queryKey: ['expenses', { propertyId, category }],
     queryFn: () => expenseApi.list({ ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}) }),
   })
@@ -606,11 +433,12 @@ export function ExpenseListPage() {
         title="Expenses"
         actions={can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new"><Button>Record expense</Button></Link> : null}
       />
-      <Select className="mb-4 max-w-xs" value={category} onChange={(e) => setCategory(e.target.value)}>
+      <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'DAILY', label: 'Day by day' }, { id: 'ALL', label: 'All entries' }]} /></div>
+      <Select className="mb-4 max-w-xs" aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
         <option value="">All categories</option>
-        {['ELECTRICITY','WATER','INTERNET','FOOD','MAINTENANCE','SALARY','CLEANING','SUPPLIES','TAX','MARKETING','OTHER'].map((c) => <option key={c}>{c}</option>)}
+        {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
       </Select>
-      <DataTable
+      {view === 'DAILY' ? <DailyExpenses propertyId={propertyId} category={category} /> : <DataTable
         loading={query.isLoading}
         error={query.error}
         rows={query.data || []}
@@ -623,7 +451,7 @@ export function ExpenseListPage() {
           { key: 'expenseDate', header: 'Date', render: (e) => formatDate(e.expenseDate) },
           { key: 'status', header: 'Status', render: (e) => <StatusBadge status={e.status} /> },
         ]}
-      />
+      />}
     </div>
   )
 }

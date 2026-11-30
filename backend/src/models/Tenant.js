@@ -4,7 +4,7 @@ export const KYC_STATUSES = ['NOT_STARTED', 'SUBMITTED', 'VERIFIED', 'REJECTED']
 export const ID_TYPES = ['AADHAAR', 'PAN', 'DRIVING_LICENCE', 'PASSPORT', 'VOTER_ID', 'OTHER']
 export const KYC_DOCUMENT_KINDS = ['PHOTO', 'ID_FRONT', 'ID_BACK', 'POLICE_FORM', 'OTHER']
 
-const kycDocumentSchema = new mongoose.Schema(
+export const kycDocumentSchema = new mongoose.Schema(
   {
     kind: { type: String, enum: KYC_DOCUMENT_KINDS, required: true },
     // 'cloudinary' files are uploaded as private assets; 'database' files live in the storedfiles collection.
@@ -29,6 +29,8 @@ const kycSchema = new mongoose.Schema(
     details: {
       fatherName: { type: String, trim: true, maxlength: 100, default: null },
       motherName: { type: String, trim: true, maxlength: 100, default: null },
+      // Confirmed that someone named in the agreement has only one name on their ID.
+      singleNameOk: { type: Boolean, default: false },
       dateOfBirth: { type: Date, default: null },
       bloodGroup: { type: String, trim: true, maxlength: 5, default: null },
       permanentAddress: { type: String, trim: true, maxlength: 400, default: null },
@@ -162,6 +164,30 @@ const tenantSchema = new mongoose.Schema(
     actualMoveOutDate: {
       type: Date,
       default: null,
+    },
+
+    // The licence agreement's length and last day. Separate from the move-out date given with a notice.
+    agreementMonths: {
+      type: Number,
+      default: null,
+    },
+
+    lockInMonths: {
+      type: Number,
+      default: null,
+    },
+
+    agreementEndDate: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+
+    // When the resident was told that the agreement ending on `endDay` is running out.
+    agreementReminder: {
+      endDay: { type: String, default: null },
+      at: { type: Date, default: null },
+      channels: { type: [String], default: [] },
     },
 
     // Who started the notice period, and the reason the resident gave.

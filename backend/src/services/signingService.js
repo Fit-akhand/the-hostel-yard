@@ -1,3 +1,4 @@
+import Booking from '../models/Booking.js'
 import Allocation from '../models/Allocation.js'
 import Deposit from '../models/Deposit.js'
 import DocumentTemplate from '../models/DocumentTemplate.js'
@@ -8,9 +9,12 @@ import SignedDocument from '../models/SignedDocument.js'
 import Tenant from '../models/Tenant.js'
 import User from '../models/User.js'
 import { DEFAULT_TEMPLATES, PLACEHOLDERS } from '../constants/defaultTemplates.js'
+import { agreementGaps, properName, relationWords } from '../utils/licenceRules.js'
+import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS, DEFAULT_LOCK_IN_MONTHS } from '../utils/agreementDates.js'
+import { addDays, todayInIndia } from '../utils/passRules.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { documentHash, formatDocDate, formatRupees, renderTemplate } from '../utils/documentText.js'
-import { accessiblePropertyIds, checkPropertyAccess, createError, isOwner, notifyStaff, notifyTenantInApp } from './access.js'
+import { accessiblePropertyIds, createError, isOwner, notifyStaff, notifyTenantInApp, checkResidentAccess } from './access.js'
 
 const DOC_VIEW = [PERMISSIONS.VIEW_TENANTS, PERMISSIONS.VIEW_DOCUMENTS]
 const DOC_MANAGE = [PERMISSIONS.MANAGE_DOCUMENTS, PERMISSIONS.EDIT_TENANTS]
@@ -70,11 +74,13 @@ const ordinal = (n) => {
   return `${v}${s[(m - 20) % 10] || s[m] || s[0]}`
 }
 
-const addMonths = (date, months) => {
-  const d = new Date(date)
-  d.setMonth(d.getMonth() + Number(months || 0))
-  d.setDate(d.getDate() - 1)
-  return d
+// The agreement's last day: counted from its start and length. A different date typed at booking is used
+// while the start and length are still the booking's.
+export const agreementEndFor = (tenant, terms = {}) => {
+  const startDay = String(terms.startDate).slice(0, 10)
+  const months = terms.durationMonths || DEFAULT_AGREEMENT_MONTHS
+  const sameAsBooked = tenant.agreementEndDate && tenant.moveInDate && startDay === todayInIndia(tenant.moveInDate) && months === tenant.agreementMonths
+  return sameAsBooked ? todayInIndia(tenant.agreementEndDate) : agreementEndDay(startDay, months)
 }
 
 const contextFor = async (tenant) => {
@@ -95,14 +101,18 @@ const propertyAddress = (property) =>
 // Suggested terms for a new agreement, taken from what the app already knows about the resident.
 export const suggestedTerms = async (tenant) => {
   const { allocation, plan, deposit, finance } = await contextFor(tenant)
-  const start = allocation?.startDate || tenant.moveInDate || new Date()
+  const booking = deposit?.agreedAmount ? null : await Booking.findOne({ tenant: tenant._id, status: 'COMPLETED' }).sort({ checkedInAt: -1 }).select('depositAmount').lean()
+  // A renewal starts the day after the last agreement ran out.
+  const renewing = tenant.agreementEndDate && (await SignedDocument.exists({ tenant: tenant._id, kind: 'AGREEMENT', status: 'COMPLETED' }))
+  const start = renewing ? new Date(addDays(todayInIndia(tenant.agreementEndDate), 1)) : allocation?.startDate || tenant.moveInDate || new Date()
   return {
     startDate: new Date(start).toISOString().slice(0, 10),
-    durationMonths: 11,
+    durationMonths: tenant.agreementMonths || DEFAULT_AGREEMENT_MONTHS,
     monthlyRent: plan?.monthlyRent || 0,
-    deposit: deposit?.amount || 0,
+    // The agreed deposit, even when only part of it has been paid so far.
+    deposit: deposit?.agreedAmount || booking?.depositAmount || deposit?.amount || 0,
     dueDay: plan?.dueDay || 5,
-    lockInMonths: 3,
+    lockInMonths: tenant.lockInMonths ?? DEFAULT_LOCK_IN_MONTHS,
     noticePeriodDays: finance?.noticePeriodDays ?? 30,
     roomNumber: allocation?.room?.roomNumber || '',
     bedNumber: allocation?.bed?.bedNumber || '',
@@ -115,17 +125,19 @@ export const valuesFor = async (tenant, terms = {}) => {
   const property = tenant.property || {}
   const d = tenant.kyc?.details || {}
   const start = terms.startDate ? new Date(terms.startDate) : null
-  const end = start ? addMonths(start, terms.durationMonths || 11) : null
+  const end = start ? new Date(agreementEndFor(tenant, terms)) : null
 
   return {
     agreementDate: formatDocDate(new Date()),
+    relation: relationWords(tenant.gender),
     city: property.city || null,
     organizationName: org?.name || null,
-    ownerName: owner?.name || org?.name || null,
+    ownerName: properName(owner?.name || org?.name) || null,
     ownerPhone: owner?.phone || org?.phone || null,
     ownerAddress: org?.address || propertyAddress(property),
-    tenantName: tenant.name,
-    fatherName: d.fatherName || null,
+    tenantName: properName(tenant.name) || null,
+    fatherName: properName(d.fatherName) || null,
+    motherName: properName(d.motherName) || null,
     tenantPhone: tenant.phone,
     permanentAddress: d.permanentAddress || tenant.address || null,
     idType: d.idType ? ID_WORDS[d.idType] : null,
@@ -139,7 +151,8 @@ export const valuesFor = async (tenant, terms = {}) => {
     endDate: end ? formatDocDate(end) : null,
     durationMonths: terms.durationMonths || null,
     monthlyRent: terms.monthlyRent ? formatRupees(terms.monthlyRent) : null,
-    deposit: terms.deposit ? formatRupees(terms.deposit) : null,
+    // No deposit is a term too, so it is written out rather than left blank.
+    deposit: terms.deposit ? formatRupees(terms.deposit) : terms.deposit === 0 ? 'Nil' : null,
     dueDay: ordinal(terms.dueDay || 5),
     lockInMonths: terms.lockInMonths ?? null,
     noticePeriodDays: terms.noticePeriodDays ?? finance?.noticePeriodDays ?? 30,
@@ -154,15 +167,27 @@ export const valuesFor = async (tenant, terms = {}) => {
 const loadTenant = async (user, tenantId, permission) => {
   const tenant = await Tenant.findOne({ _id: tenantId, organization: user.organization }).populate('property', 'name address city state pincode')
   if (!tenant) throw createError('Tenant not found.', 404)
-  await checkPropertyAccess({ user, propertyId: tenant.property._id, permission })
+  await checkResidentAccess({ user, tenantId: tenant._id, propertyId: tenant.property._id, permission })
   return tenant
 }
 
 const loadDocument = async (user, id, permission = DOC_VIEW) => {
   const doc = await SignedDocument.findOne({ _id: id, organization: user.organization })
   if (!doc) throw createError('Document not found.', 404)
-  await checkPropertyAccess({ user, propertyId: doc.property, permission })
+  await checkResidentAccess({ user, tenantId: doc.tenant, propertyId: doc.property, permission })
   return doc
+}
+
+// The agreement text for a resident, with the list of anything still missing from it.
+const fillAgreement = async (tenant, template, terms) => {
+  const values = await valuesFor(tenant, terms)
+  // Older saved wording says "son/daughter of"; the agreement states which.
+  const body = String(template.body).replace(/son\s*\/\s*daughter of/gi, '{{relation}}')
+  const labels = Object.fromEntries(PLACEHOLDERS.AGREEMENT)
+  return {
+    body: renderTemplate(body, values),
+    gaps: agreementGaps({ body, values, labels, singleNameOk: Boolean(tenant.kyc?.details?.singleNameOk) }),
+  }
 }
 
 export const previewAgreement = async ({ user, tenantId, terms }) => {
@@ -172,7 +197,7 @@ export const previewAgreement = async ({ user, tenantId, terms }) => {
   return {
     terms: useTerms,
     title: template.title,
-    body: renderTemplate(template.body, await valuesFor(tenant, useTerms)),
+    ...(await fillAgreement(tenant, template, useTerms)),
     templateIsDefault: template.isDefault,
   }
 }
@@ -185,7 +210,8 @@ export const createAgreement = async ({ user, tenantId, terms }) => {
   if (open) throw createError('This resident already has an agreement waiting for signatures. Cancel it first to make a new one.', 400)
 
   const template = await getTemplate(user.organization, 'AGREEMENT')
-  const body = renderTemplate(template.body, await valuesFor(tenant, terms))
+  const { body, gaps } = await fillAgreement(tenant, template, terms)
+  if (gaps.length) throw createError(`The agreement is not complete. Fill in: ${gaps.map((g) => g.label).join(', ')}.`, 400)
   const data = { terms }
 
   const doc = await SignedDocument.create({
@@ -202,14 +228,6 @@ export const createAgreement = async ({ user, tenantId, terms }) => {
     sentAt: new Date(),
     sentBy: user._id,
     createdBy: user._id,
-  })
-
-  notifyTenantInApp({
-    tenant,
-    type: 'DOCUMENT_TO_SIGN',
-    title: 'Agreement to sign',
-    message: `Your ${template.title.toLowerCase()} is ready. Open "Documents" to read and sign it.`,
-    data: { documentId: doc._id },
   })
 
   return doc
@@ -274,6 +292,8 @@ const signatureRecord = ({ role, signature, name, user = null }, context) => ({
   userAgent: String(context.userAgent || '').slice(0, 400) || null,
   verifiedBy: context.verifiedBy,
   phoneLast4: context.phoneLast4 || null,
+  witness: context.witness?._id || null,
+  witnessName: context.witness?.name || null,
   consent: CONSENT_TEXT,
 })
 
@@ -283,6 +303,8 @@ export const signAsTenant = async (tenant, documentId, input, context) => {
   if (!doc) throw createError('Document not found.', 404)
   if (doc.status !== 'SENT') throw createError(doc.status === 'CANCELLED' ? 'This document was cancelled.' : 'You have already signed this document.', 400)
   if (documentHash(doc.body, doc.data) !== doc.hash) throw createError('This document has changed since it was sent. Ask the management for a new one.', 409)
+  // Agreements made earlier with blank spaces cannot be signed.
+  if (doc.kind === 'AGREEMENT' && doc.body.includes('________')) throw createError('This agreement has blank spaces. Cancel it and make a new one with all details filled in.', 409)
 
   doc.signatures.push({ ...signatureRecord({ role: 'TENANT', ...input, user: tenant.user || null }, context), documentHash: doc.hash })
   doc.status = doc.requiresCountersign ? 'TENANT_SIGNED' : 'COMPLETED'
@@ -302,8 +324,25 @@ export const signAsTenant = async (tenant, documentId, input, context) => {
   return documentView(doc)
 }
 
+// The resident signs on a staff member's device. Their photo and ID must already be on file, and the
+// record shows who watched them sign.
+export const signInPerson = async ({ user, id, input, context }) => {
+  checkSignature(input)
+  const doc = await loadDocument(user, id, DOC_MANAGE)
+  if (doc.kind !== 'AGREEMENT') throw createError('Only agreements can be signed this way.', 400)
+  const tenant = await Tenant.findById(doc.tenant)
+  const kinds = new Set((tenant?.kyc?.documents || []).map((d) => d.kind))
+  if (!kinds.has('PHOTO') || !kinds.has('ID_FRONT')) {
+    throw createError('Upload the resident’s photo and ID card (front) before they sign here.', 400)
+  }
+  return signAsTenant(tenant, doc._id, input, { ...context, verifiedBy: 'IN_PERSON', witness: user })
+}
+
 export const signAsOwner = async ({ user, id, input, context }) => {
   checkSignature(input)
+  if (!isOwner(user) && user.role !== 'PROPERTY_MANAGER') {
+    throw createError('Only the owner or a property manager can sign for the management.', 403)
+  }
   const doc = await loadDocument(user, id, DOC_MANAGE)
   if (doc.status !== 'TENANT_SIGNED') {
     throw createError(doc.status === 'SENT' ? 'The resident has not signed yet.' : `This document is ${doc.status.toLowerCase().replace('_', ' ')}.`, 400)
@@ -314,6 +353,14 @@ export const signAsOwner = async ({ user, id, input, context }) => {
   await doc.save()
 
   const tenant = await Tenant.findById(doc.tenant)
+  const terms = doc.data?.terms
+  if (tenant && terms?.startDate) {
+    const endDay = agreementEndFor(tenant, terms)
+    await Tenant.updateOne(
+      { _id: tenant._id },
+      { $set: { agreementMonths: terms.durationMonths, lockInMonths: terms.lockInMonths, agreementEndDate: new Date(endDay) } }
+    )
+  }
   notifyTenantInApp({
     tenant,
     type: 'DOCUMENT_SIGNED',

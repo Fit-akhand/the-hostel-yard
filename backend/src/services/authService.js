@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import User from '../models/User.js'
 import Organization from '../models/Organization.js'
 import SetupVerification from '../models/SetupVerification.js'
-import { generateAccessToken } from '../utils/token.js'
+import { generateAccessToken, sessionFor } from '../utils/token.js'
 
 import { createOtp, verifyOtp } from './otpService.js'
 import { sendPasswordResetMessage } from '../messaging/messenger.js'
@@ -378,6 +378,7 @@ export const verifyBusinessOwnerSetup = async ({
 export const loginUser = async ({
   identifier,
   password,
+  rememberMe = false,
 }) => {
   const normalizedIdentifier = identifier
     .trim()
@@ -429,10 +430,12 @@ export const loginUser = async ({
 
   await user.save()
 
-  const accessToken = generateAccessToken(user)
+  const session = sessionFor(rememberMe)
+  const accessToken = generateAccessToken(user, session.expiresIn)
 
   return {
     accessToken,
+    sessionMs: session.ms,
 
     user: {
       id: user._id,

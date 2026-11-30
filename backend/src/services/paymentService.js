@@ -353,6 +353,15 @@ export const createPayment = async ({
     throw error
   }
 
+  const reference = paymentData.transactionReference?.trim()
+  if (
+    paymentData.method === 'UPI' &&
+    reference &&
+    (await Payment.exists({ organization: rentDue.organization, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
+  ) {
+    throw createError('A payment with this transaction reference already exists.', 409)
+  }
+
   const payment = await Payment.create({
     organization: rentDue.organization,
     property: rentDue.property,

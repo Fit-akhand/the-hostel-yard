@@ -1,1097 +1,483 @@
 import mongoose from 'mongoose'
 
-import Booking from '../models/Booking.js'
-import Property from '../models/Property.js'
-import Tenant from '../models/Tenant.js'
-import Room from '../models/Room.js'
-import Bed from '../models/Bed.js'
 import Allocation from '../models/Allocation.js'
+import Bed from '../models/Bed.js'
+import Booking, { BOOKING_STATUSES, OPEN_BOOKING_STATUSES } from '../models/Booking.js'
+import Enquiry, { OPEN_ENQUIRY_STATUSES } from '../models/Enquiry.js'
+import PaymentSettings from '../models/PaymentSettings.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
-import {
-  createAllocationFromBooking,
-} from './allocationService.js'
-
+import Room from '../models/Room.js'
+import Tenant from '../models/Tenant.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { normalizePhone } from '../messaging/phone.js'
+import { bedState, bookingAccess, canBook, paymentStatusFor, tokenPaid } from '../utils/bookingRules.js'
+import { todayInIndia } from '../utils/passRules.js'
+import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS, DEFAULT_LOCK_IN_MONTHS } from '../utils/agreementDates.js'
+import { accessiblePropertyIds, checkPropertyAccess, createError, notifyStaff } from './access.js'
+import { heldBedIds } from './bookingHolds.js'
+import { buildReferral } from './referralService.js'
+import { deleteKycFile } from './kycStorage.js'
 
-const createError = (message, statusCode = 400) => {
-  const error = new Error(message)
-  error.statusCode = statusCode
-  return error
+export const BOOKING_VIEW = [PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS]
+const BED_VIEW = [...BOOKING_VIEW, PERMISSIONS.VIEW_ROOMS, PERMISSIONS.VIEW_ALLOCATIONS]
+
+// A stored date as the calendar day in India (YYYY-MM-DD).
+export const dayOf = (value) => (value ? todayInIndia(new Date(value)) : null)
+
+// "+919812345678" -> "9812345678", the form tenant records use.
+export const localPhone = (raw) => {
+  const phone = normalizePhone(raw)
+  if (!phone) throw createError('Enter a valid 10-digit mobile number.', 400)
+  return phone.startsWith('+91') ? phone.slice(3) : phone
 }
 
-const isValidObjectId = (id) =>
-  mongoose.Types.ObjectId.isValid(id)
+const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
-const getManagerAssignment = async ({
-  user,
-  propertyId,
-}) => {
-  return PropertyManagerAssignment.findOne({
-    manager: user._id,
-    property: propertyId,
-    status: 'ACTIVE',
-  })
+// The agreement terms of a booking. The move-out date follows from the move-in date and the length, unless
+// someone sets a different one.
+const termsFor = ({ moveInDay, agreementMonths = DEFAULT_AGREEMENT_MONTHS, lockInMonths = DEFAULT_LOCK_IN_MONTHS, expectedMoveOutDate }) => {
+  if (lockInMonths > agreementMonths) throw createError('The lock-in period cannot be longer than the agreement.', 400)
+  const moveOutDay = expectedMoveOutDate ? dayOf(expectedMoveOutDate) : agreementEndDay(moveInDay, agreementMonths)
+  if (moveOutDay <= moveInDay) throw createError('The move-out date must be after the move-in date.', 400)
+  return { agreementMonths, lockInMonths, expectedMoveOutDate: new Date(moveOutDay) }
 }
 
-const hasManagerPermission = (
-  assignment,
-  permission
-) => {
-  return Boolean(
-    assignment?.permissions?.includes(permission)
-  )
+// Every bed of a property with whether it can be booked for the given day.
+export const bedOptions = async ({ user, propertyId, moveInDate, bookingId = null }) => {
+  await checkPropertyAccess({ user, propertyId, permission: BED_VIEW })
+  const moveInDay = moveInDate ? dayOf(moveInDate) : todayInIndia()
+
+  const [rooms, beds, allocations, held] = await Promise.all([
+    Room.find({ property: propertyId, status: { $in: ['ACTIVE', 'MAINTENANCE'] } }).select('roomNumber floor type status').sort({ roomNumber: 1 }).collation({ locale: 'en', numericOrdering: true }).lean(),
+    Bed.find({ property: propertyId, deletedAt: null }).select('room bedNumber status').sort({ bedNumber: 1 }).collation({ locale: 'en', numericOrdering: true }).lean(),
+    Allocation.find({ property: propertyId, status: 'ACTIVE' }).select('bed tenant').lean(),
+    heldBedIds(propertyId, bookingId),
+  ])
+  const leaving = await Tenant.find({ _id: { $in: allocations.map((a) => a.tenant) }, status: 'NOTICE_PERIOD', expectedMoveOutDate: { $ne: null } })
+    .select('expectedMoveOutDate')
+    .lean()
+  const leavesOnByTenant = new Map(leaving.map((t) => [String(t._id), dayOf(t.expectedMoveOutDate)]))
+  const leavesOnByBed = new Map(allocations.map((a) => [String(a.bed), leavesOnByTenant.get(String(a.tenant)) || null]))
+
+  return rooms
+    .map((room) => ({
+      _id: room._id,
+      roomNumber: room.roomNumber,
+      floor: room.floor,
+      type: room.type,
+      beds: beds
+        .filter((bed) => String(bed.room) === String(room._id))
+        .map((bed) => {
+          const leavesOn = leavesOnByBed.get(String(bed._id)) || null
+          const state = bedState({ bedStatus: bed.status, roomStatus: room.status, held: held.has(String(bed._id)), leavesOn, moveInDay })
+          return { _id: bed._id, bedNumber: bed.bedNumber, state, leavesOn }
+        }),
+    }))
 }
 
-const verifyPropertyAccess = async ({
-  user,
-  propertyId,
-  requireManage = false,
-}) => {
-  if (!isValidObjectId(propertyId)) {
-    throw createError('Invalid property ID.', 400)
+// Checks that a room (and bed) belong to the property and that the bed can be held for that day.
+const resolveBed = async ({ organization, propertyId, roomId, bedId, moveInDate, bookingId = null }) => {
+  if (!bedId) {
+    if (!roomId) return { room: null, bed: null }
+    const room = await Room.findOne({ _id: roomId, property: propertyId, organization, deletedAt: null }).select('_id')
+    if (!room) throw createError('Room not found in this property.', 404)
+    return { room: room._id, bed: null }
   }
 
-  const property = await Property.findOne({
-    _id: propertyId,
-    organization: user.organization,
+  const bed = await Bed.findOne({ _id: bedId, property: propertyId, organization, deletedAt: null })
+  if (!bed) throw createError('Bed not found in this property.', 404)
+  const [room, held, allocation] = await Promise.all([
+    Room.findById(bed.room).select('status'),
+    heldBedIds(propertyId, bookingId),
+    Allocation.findOne({ bed: bed._id, status: 'ACTIVE' }).select('tenant'),
+  ])
+  const occupant = allocation ? await Tenant.findById(allocation.tenant).select('status expectedMoveOutDate') : null
+  const state = bedState({
+    bedStatus: bed.status,
+    roomStatus: room?.status,
+    held: held.has(String(bed._id)),
+    leavesOn: occupant?.status === 'NOTICE_PERIOD' ? dayOf(occupant.expectedMoveOutDate) : null,
+    moveInDay: dayOf(moveInDate),
   })
-
-  if (!property) {
-    throw createError('Property not found.', 404)
+  if (!canBook(state)) {
+    const why = {
+      HELD: 'is already booked by someone else',
+      OCCUPIED: 'is occupied',
+      LATER: `becomes vacant on ${dayOf(occupant?.expectedMoveOutDate)}. Choose that date or a later one`,
+      MAINTENANCE: 'is under maintenance',
+      UNAVAILABLE: 'is not in use',
+    }[state]
+    throw createError(`Bed ${bed.bedNumber} ${why}.`, 409)
   }
+  return { room: bed.room, bed: bed._id }
+}
 
+const duplicateHold = (error) =>
+  error?.code === 11000 ? createError('Someone has just booked this bed. Choose another one.', 409) : error
+
+export const loadBooking = async (user, id, permission = BOOKING_VIEW) => {
+  const booking = await Booking.findOne({ _id: id, organization: user.organization })
+  if (!booking) throw createError('Booking not found.', 404)
+  const permissions = Array.isArray(permission) ? permission : [permission]
+  await checkPropertyAccess({ user, propertyId: booking.property, permission: permissions })
+  return booking
+}
+
+const POPULATE = [
+  { path: 'property', select: 'name' },
+  { path: 'room', select: 'roomNumber floor type' },
+  { path: 'bed', select: 'bedNumber status' },
+  { path: 'tenant', select: 'name phone status' },
+  { path: 'createdBy', select: 'name' },
+  { path: 'checkedInBy', select: 'name' },
+  { path: 'cancelledBy', select: 'name' },
+]
+
+// What this user may do with bookings, for each property.
+export const accessByProperty = async (user) => {
   if (user.role === 'BUSINESS_OWNER') {
-    return property
+    const ids = await accessiblePropertyIds(user)
+    return Object.fromEntries(ids.map((id) => [String(id), bookingAccess(user)]))
   }
-
-  if (user.role === 'PROPERTY_MANAGER') {
-    const assignment = await getManagerAssignment({
-      user,
-      propertyId,
-    })
-
-    if (!assignment) {
-      throw createError(
-        'You are not assigned to this property.',
-        403
-      )
-    }
-
-    if (
-      requireManage &&
-      !hasManagerPermission(
-        assignment,
-        PERMISSIONS.MANAGE_BOOKINGS
-      )
-    ) {
-      throw createError(
-        'You are not authorized to manage bookings.',
-        403
-      )
-    }
-
-    return property
-  }
-
-  if (user.role === 'STAFF') {
-  const assignment = await StaffAssignment.findOne({
-    staff: user._id,
-    property: propertyId,
-    status: 'ACTIVE',
-  })
-
-  if (!assignment) {
-    throw createError(
-      'You are not assigned to this property.',
-      403
-    )
-  }
-
-  if (requireManage) {
-    if (
-      !assignment.permissions.includes(
-        PERMISSIONS.MANAGE_BOOKINGS
-      )
-    ) {
-      throw createError(
-        'You are not authorized to manage bookings for this property.',
-        403
-      )
-    }
-  } else {
-    if (
-      !assignment.permissions.includes(
-        PERMISSIONS.VIEW_BOOKINGS
-      ) &&
-      !assignment.permissions.includes(
-        PERMISSIONS.MANAGE_BOOKINGS
-      )
-    ) {
-      throw createError(
-        'You are not authorized to view bookings for this property.',
-        403
-      )
-    }
-  }
-
-  return property
+  const [Model, field] = user.role === 'PROPERTY_MANAGER' ? [PropertyManagerAssignment, 'manager'] : [StaffAssignment, 'staff']
+  if (!['PROPERTY_MANAGER', 'STAFF'].includes(user.role)) return {}
+  const rows = await Model.find({ [field]: user._id, status: 'ACTIVE' }).select('property permissions').lean()
+  return Object.fromEntries(rows.map((r) => [String(r.property), bookingAccess({ role: user.role, permissions: r.permissions })]))
 }
 
-  throw createError(
-    'You are not authorized to access this property.',
-    403
-  )
-}
-
-const verifyTenant = async ({
-  user,
-  tenantId,
-}) => {
-  const tenant = await Tenant.findOne({
-    _id: tenantId,
-    organization: user.organization,
-  })
-
-  if (!tenant) {
-    throw createError('Tenant not found.', 404)
-  }
-
-  return tenant
-}
-
-const verifyRoomAndBed = async ({
-  user,
-  propertyId,
-  roomId,
-  bedId,
-}) => {
-  const room = await Room.findOne({
-    _id: roomId,
-    property: propertyId,
-    organization: user.organization,
-  })
-
-  if (!room) {
-    throw createError(
-      'Room not found in this property.',
-      404
-    )
-  }
-
-  const bed = await Bed.findOne({
-    _id: bedId,
-    room: room._id,
-    property: propertyId,
-    organization: user.organization,
-  })
-
-  if (!bed) {
-    throw createError(
-      'Bed not found in this room.',
-      404
-    )
-  }
-
-  return { room, bed }
-}
-
-const checkBedAvailability = async ({
-  bedId,
-  expectedMoveInDate,
-  expectedMoveOutDate,
-  excludeBookingId = null,
-}) => {
-  const moveIn = new Date(expectedMoveInDate)
-
-  const moveOut = expectedMoveOutDate
-    ? new Date(expectedMoveOutDate)
-    : null
-
-  if (Number.isNaN(moveIn.getTime())) {
-    throw createError(
-      'Invalid expected move-in date.',
-      400
-    )
-  }
-
-  if (
-    moveOut &&
-    Number.isNaN(moveOut.getTime())
-  ) {
-    throw createError(
-      'Invalid expected move-out date.',
-      400
-    )
-  }
-
-  if (
-    moveOut &&
-    moveOut <= moveIn
-  ) {
-    throw createError(
-      'Expected move-out date must be after move-in date.',
-      400
-    )
-  }
-
-  const bed = await Bed.findById(bedId)
-
-  if (!bed) {
-    throw createError(
-      'Bed not found.',
-      404
-    )
-  }
-
-  if (bed.status !== 'AVAILABLE') {
-    throw createError(
-      `This bed is not available. Current status: ${bed.status}.`,
-      409
-    )
-  }
-
-  /*
-   * A currently active allocation means
-   * the bed is already occupied.
-   */
-  const activeAllocation =
-    await Allocation.findOne({
-      bed: bedId,
-      status: 'ACTIVE',
-    })
-
-  if (activeAllocation) {
-    throw createError(
-      'This bed is currently occupied.',
-      409
-    )
-  }
-
-  /*
-   * Check confirmed bookings for date overlap.
-   *
-   * Existing booking:
-   *
-   * start < requested end
-   * AND
-   * existing end > requested start
-   *
-   * A booking without move-out date is
-   * treated as open-ended.
-   */
-  const bookingFilter = {
-    bed: bedId,
-    status: 'CONFIRMED',
-  }
-
-  if (excludeBookingId) {
-    bookingFilter._id = {
-      $ne: excludeBookingId,
-    }
-  }
-
-  const conflictingBooking =
-    await Booking.findOne({
-      ...bookingFilter,
-
-      expectedMoveInDate: {
-        $lt:
-          moveOut ||
-          new Date('9999-12-31'),
-      },
-
-      $or: [
-        {
-          expectedMoveOutDate: null,
-        },
-        {
-          expectedMoveOutDate: {
-            $gt: moveIn,
+export const bookingView = (booking, access = {}) => {
+  const doc = booking.toObject ? booking.toObject() : booking
+  const paid = tokenPaid(doc)
+  const can = access[String(doc.property?._id || doc.property)] || bookingAccess({})
+  const { kyc, ...rest } = doc
+  return {
+    ...rest,
+    // ID details and photos are only for people who manage the booking.
+    ...(can.manage
+      ? {
+          kyc: {
+            details: kyc?.details || {},
+            documents: (kyc?.documents || []).map((d) => ({ _id: d._id, kind: d.kind, mimeType: d.mimeType, bytes: d.bytes, uploadedAt: d.uploadedAt, uploadedVia: d.uploadedVia })),
           },
-        },
-      ],
-    })
-
-  if (conflictingBooking) {
-    throw createError(
-      'This bed already has a conflicting confirmed booking.',
-      409
-    )
+        }
+      : {}),
+    can,
+    person: { name: doc.tenant?.name || doc.guest?.name || null, phone: doc.tenant?.phone || doc.guest?.phone || null },
+    tokenPaid: paid,
   }
 }
 
-const populateBooking = (query) =>
-  query
-    .populate(
-      'property',
-      'name city state address'
-    )
-    .populate(
-      'tenant',
-      'firstName lastName email phone status'
-    )
-    .populate(
-      'room',
-      'roomNumber floor type'
-    )
-    .populate(
-      'bed',
-      'bedNumber status'
-    )
-    .populate(
-      'createdBy',
-      'name email role'
-    )
-    .populate(
-      'confirmedBy',
-      'name email role'
-    )
-    .populate(
-      'cancelledBy',
-      'name email role'
-    )
+const view = async (user, booking) => bookingView(await booking.populate(POPULATE), await accessByProperty(user))
 
-export const createBooking = async ({
-  user,
-  propertyId,
-  tenantId,
-  roomId,
-  bedId,
-  bookingDate,
-  expectedMoveInDate,
-  expectedMoveOutDate,
-  amount = 0,
-  paymentStatus = 'UNPAID',
-  notes = '',
-}) => {
-  if (
-    user.role !== 'BUSINESS_OWNER' &&
-    user.role !== 'PROPERTY_MANAGER'
-  ) {
-    throw createError(
-      'You are not authorized to create bookings.',
-      403
-    )
+// Where booking money should be paid: the property's UPI details, for making a QR code.
+export const upiDetails = async ({ user, propertyId }) => {
+  await checkPropertyAccess({ user, propertyId, permission: [PERMISSIONS.MANAGE_BOOKINGS, PERMISSIONS.COLLECT_RENT] })
+  const settings = await PaymentSettings.findOne({ organization: user.organization, property: propertyId, isEnabled: true })
+    .select('upiId accountName qrImageUrl')
+    .lean()
+  return { upiId: settings?.upiId || null, accountName: settings?.accountName || null, qrImageUrl: settings?.qrImageUrl || null }
+}
+
+// Money taken on a booking cannot exceed the first month's rent plus the deposit, when those are set.
+const checkNotTooMuch = (paid, monthlyRent, depositAmount) => {
+  const due = (monthlyRent || 0) + (depositAmount || 0)
+  if (due > 0 && paid > due) throw createError(`The rent and deposit come to ${rupees(due)}; ${rupees(paid)} is more than that.`, 400)
+}
+
+export const listBookings = async ({ user, propertyId, status = 'OPEN', search, page = 1, limit = 20 }) => {
+  const allowed = (await accessiblePropertyIds(user, BOOKING_VIEW)).map(String)
+  if (propertyId && !allowed.includes(String(propertyId))) throw createError('You are not assigned to this property.', 403)
+
+  const toId = (value) => new mongoose.Types.ObjectId(String(value))
+  const base = { organization: toId(user.organization), property: propertyId ? toId(propertyId) : { $in: allowed.map(toId) } }
+  const filter = { ...base }
+  if (status !== 'ALL') filter.status = status === 'OPEN' ? { $in: OPEN_BOOKING_STATUSES } : status
+  if (search) {
+    const text = String(search).trim().slice(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (text) filter.$or = [{ 'guest.name': { $regex: text, $options: 'i' } }, { 'guest.phone': { $regex: text } }]
+  }
+  // Open bookings are worked in move-in order; the history reads newest first.
+  const sort = status === 'OPEN' ? { expectedMoveInDate: 1 } : { createdAt: -1 }
+
+  const [bookings, total, grouped] = await Promise.all([
+    Booking.find(filter).populate(POPULATE).sort(sort).skip((page - 1) * limit).limit(limit).lean(),
+    Booking.countDocuments(filter),
+    Booking.aggregate([{ $match: base }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+  ])
+  const counts = Object.fromEntries(BOOKING_STATUSES.map((s) => [s, 0]))
+  for (const g of grouped) counts[g._id] = g.n
+
+  const access = await accessByProperty(user)
+  return {
+    bookings: bookings.map((booking) => bookingView(booking, access)),
+    counts,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  }
+}
+
+export const getBooking = async ({ user, id }) => view(user, await loadBooking(user, id))
+
+const makeReceipt = (user, receipt) => ({
+  amount: receipt.amount,
+  method: receipt.method,
+  reference: receipt.reference || null,
+  receivedOn: todayInIndia(),
+  recordedBy: user._id,
+  recordedByName: user.name,
+})
+
+const requireCollect = (user, propertyId) =>
+  checkPropertyAccess({ user, propertyId, permission: PERMISSIONS.COLLECT_RENT })
+
+export const createBooking = async ({ user, data }) => {
+  const { propertyId } = data
+  await checkPropertyAccess({ user, propertyId, permission: PERMISSIONS.MANAGE_BOOKINGS })
+  if (data.receipt) await requireCollect(user, propertyId)
+
+  let enquiry = null
+  if (data.enquiryId) {
+    enquiry = await Enquiry.findOne({ _id: data.enquiryId, organization: user.organization })
+    if (!enquiry) throw createError('Enquiry not found.', 404)
+    await checkPropertyAccess({ user, propertyId: enquiry.property, permission: PERMISSIONS.MANAGE_BOOKINGS })
+    if (enquiry.status === 'CONVERTED') throw createError('This person has already moved in.', 409)
+    const existing = await Booking.exists({ enquiry: enquiry._id, status: { $in: OPEN_BOOKING_STATUSES } })
+    if (existing) throw createError('This enquiry already has an open booking.', 409)
   }
 
-  await verifyPropertyAccess({
-    user,
-    propertyId,
-    requireManage: true,
-  })
-
-  const tenant = await verifyTenant({
-    user,
-    tenantId,
-  })
-
-  if (
-    ['MOVED_OUT', 'INACTIVE', 'DEACTIVATED'].includes(
-      tenant.status
-    )
-  ) {
-    throw createError(
-      'This tenant is not eligible for a booking.',
-      400
-    )
+  const phone = localPhone(data.phone)
+  if (await Booking.exists({ organization: user.organization, 'guest.phone': phone, status: { $in: OPEN_BOOKING_STATUSES } })) {
+    throw createError('There is already an open booking for this mobile number.', 409)
   }
 
-  const { room, bed } =
-    await verifyRoomAndBed({
-      user,
-      propertyId,
-      roomId,
-      bedId,
-    })
+  const moveInDay = dayOf(data.expectedMoveInDate)
+  if (moveInDay < todayInIndia()) throw createError('The move-in date cannot be in the past.', 400)
 
-  await checkBedAvailability({
-    bedId: bed._id,
-    expectedMoveInDate,
-    expectedMoveOutDate,
+  const terms = termsFor({ moveInDay, agreementMonths: data.agreementMonths, lockInMonths: data.lockInMonths, expectedMoveOutDate: data.expectedMoveOutDate })
+
+  // A walk-in has a lead too, so every booking shows up in the lead summary. An open lead with the same
+  // number is used before a new one is made.
+  if (!enquiry) {
+    const contact = normalizePhone(data.phone)
+    enquiry =
+      (await Enquiry.findOne({ organization: user.organization, property: propertyId, phone: contact, status: { $in: OPEN_ENQUIRY_STATUSES } }).sort({ createdAt: -1 })) ||
+      new Enquiry({
+        organization: user.organization,
+        property: propertyId,
+        name: data.name,
+        phone: contact,
+        email: data.email || null,
+        gender: data.gender || null,
+        sharing: data.sharing || null,
+        moveInDate: data.expectedMoveInDate,
+        source: data.source || 'WALK_IN',
+        createdBy: user._id,
+      })
+  }
+
+  const place = await resolveBed({
+    organization: user.organization, propertyId, roomId: data.roomId, bedId: data.bedId, moveInDate: data.expectedMoveInDate,
   })
+
+  // Who referred them, if anyone. A walk-in marked as a referral must say who.
+  if (data.source === 'REFERRAL' && !data.referral && !enquiry.referral) throw createError('Say who referred them.', 400)
+  if (data.referral) {
+    enquiry.referral = await buildReferral({ user, input: data.referral, referredPhone: enquiry.phone, current: enquiry.referral?.toObject() || null })
+    enquiry.source = 'REFERRAL'
+  }
+
+  const receipts = data.receipt ? [makeReceipt(user, data.receipt)] : []
+  const asked = data.amount ?? 0
+  const paid = data.receipt?.amount || 0
+  if (asked > 0 && paid > asked) throw createError(`The token asked is ${rupees(asked)}; ${rupees(paid)} is more than that.`, 400)
+  checkNotTooMuch(paid, data.monthlyRent, data.depositAmount)
 
   const booking = await Booking.create({
     organization: user.organization,
     property: propertyId,
-    tenant: tenant._id,
-    room: room._id,
-    bed: bed._id,
-    bookingDate: bookingDate
-      ? new Date(bookingDate)
-      : new Date(),
-    expectedMoveInDate:
-      new Date(expectedMoveInDate),
-    expectedMoveOutDate:
-      expectedMoveOutDate
-        ? new Date(expectedMoveOutDate)
-        : null,
-    amount,
-    paymentStatus,
-    notes,
+    enquiry: enquiry?._id || null,
+    guest: { name: data.name, phone, email: data.email || null, gender: data.gender || null },
+    room: place.room,
+    bed: place.bed,
+    sharing: data.sharing || null,
+    expectedMoveInDate: data.expectedMoveInDate,
+    ...terms,
+    monthlyRent: data.monthlyRent ?? 0,
+    depositAmount: data.depositAmount ?? 0,
+    amount: asked,
+    receipts,
+    paymentStatus: paymentStatusFor(asked, paid),
+    // Money in hand confirms the booking.
+    status: paid > 0 ? 'CONFIRMED' : 'PENDING',
+    confirmedBy: paid > 0 ? user._id : null,
+    confirmedAt: paid > 0 ? new Date() : null,
+    notes: data.notes || '',
     createdBy: user._id,
-  })
+  }).catch((error) => { throw duplicateHold(error) })
 
-  return populateBooking(
-    Booking.findById(booking._id)
-  )
-}
+  if (enquiry) {
+    enquiry.status = 'BOOKED'
+    enquiry.booking = booking._id
+    enquiry.property = propertyId
+    enquiry.notes.push({ text: `Booked${paid ? ` with ${rupees(paid)} token` : ''}, moving in on ${moveInDay}.`, by: user._id, byName: user.name })
+    await enquiry.save()
+  }
 
-export const getBookings = async ({
-  user,
-  filters = {},
-}) => {
-  const {
-    propertyId,
-    tenantId,
-    roomId,
-    bedId,
-    status,
-    paymentStatus,
-    page = 1,
-    limit = 20,
-  } = filters
-
-  const filter = {
+  notifyStaff({
     organization: user.organization,
-  }
-
-  if (user.role === 'BUSINESS_OWNER') {
-    if (propertyId) {
-      await verifyPropertyAccess({
-        user,
-        propertyId,
-      })
-
-      filter.property = propertyId
-    }
-  } else if (user.role === 'PROPERTY_MANAGER') {
-    const assignments =
-      await PropertyManagerAssignment.find({
-        manager: user._id,
-        status: 'ACTIVE',
-      }).select('property permissions')
-
-    const manageableProperties =
-      assignments
-        .filter((assignment) =>
-          hasManagerPermission(
-            assignment,
-            PERMISSIONS.VIEW_BOOKINGS
-          )
-        )
-        .map(
-          (assignment) => assignment.property
-        )
-
-    if (!manageableProperties.length) {
-      throw createError(
-        'You are not authorized to view bookings.',
-        403
-      )
-    }
-
-    if (propertyId) {
-      const allowed =
-        manageableProperties.some(
-          (id) => id.toString() === propertyId
-        )
-
-      if (!allowed) {
-        throw createError(
-          'You are not authorized to view bookings for this property.',
-          403
-        )
-      }
-
-      filter.property = propertyId
-    } else {
-      filter.property = {
-        $in: manageableProperties,
-      }
-    }
-    } else if (user.role === 'STAFF') {
-    const assignments =
-      await StaffAssignment.find({
-        staff: user._id,
-        status: 'ACTIVE',
-      }).select('property permissions')
-
-    const viewableProperties =
-      assignments
-        .filter((assignment) =>
-          assignment.permissions.includes(
-            PERMISSIONS.VIEW_BOOKINGS
-          ) ||
-          assignment.permissions.includes(
-            PERMISSIONS.MANAGE_BOOKINGS
-          )
-        )
-        .map(
-          (assignment) => assignment.property
-        )
-
-    if (!viewableProperties.length) {
-      throw createError(
-        'You are not authorized to view bookings.',
-        403
-      )
-    }
-
-    if (propertyId) {
-      const allowed =
-        viewableProperties.some(
-          (id) =>
-            id.toString() ===
-            propertyId
-        )
-
-      if (!allowed) {
-        throw createError(
-          'You are not authorized to view bookings for this property.',
-          403
-        )
-      }
-
-      filter.property = propertyId
-    } else {
-      filter.property = {
-        $in: viewableProperties,
-      }
-    }
-
-  } else if (user.role === 'TENANT') {
-    const tenant = await Tenant.findOne({
-      user: user._id,
-      organization: user.organization,
-    })
-
-    if (!tenant) {
-      throw createError(
-        'Tenant profile not found.',
-        404
-      )
-    }
-
-    filter.tenant = tenant._id
-
-  } else {
-    throw createError(
-      'You are not authorized to view bookings.',
-      403
-    )
-  }
-
-  if (
-    user.role !== 'TENANT' &&
-    tenantId
-  ) {
-    await verifyTenant({
-      user,
-      tenantId,
-    })
-
-    filter.tenant = tenantId
-  }
-
-  if (roomId) {
-    filter.room = roomId
-  }
-
-  if (bedId) {
-    filter.bed = bedId
-  }
-
-  if (status) {
-    filter.status = status
-  }
-
-  if (paymentStatus) {
-    filter.paymentStatus = paymentStatus
-  }
-
-  const skip = (page - 1) * limit
-
-  const [bookings, total] =
-    await Promise.all([
-      populateBooking(
-        Booking.find(filter)
-          .sort({
-            createdAt: -1,
-          })
-          .skip(skip)
-          .limit(limit)
-      ),
-      Booking.countDocuments(filter),
-    ])
-
-  return {
-    bookings,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages: Math.ceil(
-        total / limit
-      ),
-    },
-  }
-}
-
-export const getBookingById = async ({
-  user,
-  bookingId,
-}) => {
-  if (!isValidObjectId(bookingId)) {
-    throw createError(
-      'Invalid booking ID.',
-      400
-    )
-  }
-
-  const booking = await populateBooking(
-    Booking.findOne({
-      _id: bookingId,
-      organization: user.organization,
-    })
-  )
-
-  if (!booking) {
-    throw createError(
-      'Booking not found.',
-      404
-    )
-  }
-
-  if (user.role === 'TENANT') {
-    const tenant = await Tenant.findOne({
-      user: user._id,
-      organization: user.organization,
-    })
-
-    if (
-      !tenant ||
-      booking.tenant._id.toString() !==
-        tenant._id.toString()
-    ) {
-      throw createError(
-        'Booking not found.',
-        404
-      )
-    }
-
-    return booking
-  }
-
-  if (user.role === 'BUSINESS_OWNER') {
-    return booking
-  }
-
-    if (user.role === 'STAFF') {
-    const assignment =
-      await StaffAssignment.findOne({
-        staff: user._id,
-        property: booking.property._id,
-        status: 'ACTIVE',
-      })
-
-    if (!assignment) {
-      throw createError(
-        'You are not assigned to this property.',
-        403
-      )
-    }
-
-    if (
-      !assignment.permissions.includes(
-        PERMISSIONS.VIEW_BOOKINGS
-      ) &&
-      !assignment.permissions.includes(
-        PERMISSIONS.MANAGE_BOOKINGS
-      )
-    ) {
-      throw createError(
-        'You are not authorized to view bookings.',
-        403
-      )
-    }
-
-    return booking
-  }
-
-  throw createError(
-    'You are not authorized to view bookings.',
-    403
-  )
-
-  if (user.role === 'PROPERTY_MANAGER') {
-    const assignment =
-      await getManagerAssignment({
-        user,
-        propertyId:
-          booking.property._id,
-      })
-
-    if (!assignment) {
-      throw createError(
-        'You are not assigned to this property.',
-        403
-      )
-    }
-
-    if (
-      !hasManagerPermission(
-        assignment,
-        PERMISSIONS.VIEW_BOOKINGS
-      )
-    ) {
-      throw createError(
-        'You are not authorized to view bookings.',
-        403
-      )
-    }
-
-    return booking
-  }
-
-  throw createError(
-    'You are not authorized to view bookings.',
-    403
-  )
-}
-
-export const updateBooking = async ({
-  user,
-  bookingId,
-  expectedMoveInDate,
-  expectedMoveOutDate,
-  amount,
-  paymentStatus,
-  notes,
-}) => {
-  const booking =
-    await Booking.findOne({
-      _id: bookingId,
-      organization: user.organization,
-    })
-
-  if (!booking) {
-    throw createError(
-      'Booking not found.',
-      404
-    )
-  }
-
-  if (
-    !['PENDING'].includes(
-      booking.status
-    )
-  ) {
-    throw createError(
-      'Only pending bookings can be edited.',
-      400
-    )
-  }
-
-  await verifyPropertyAccess({
-    user,
-    propertyId: booking.property,
-    requireManage: true,
+    property: propertyId,
+    type: 'BOOKING_NEW',
+    title: 'New booking',
+    message: `${data.name} booked for ${moveInDay}${paid ? ` and paid ${rupees(paid)}` : ''}. Added by ${user.name}.`,
+    data: { bookingId: booking._id },
+    external: false,
   })
 
-  if (
-    expectedMoveInDate ||
-    expectedMoveOutDate !== undefined
-  ) {
-    const moveIn =
-      expectedMoveInDate
-        ? new Date(expectedMoveInDate)
-        : booking.expectedMoveInDate
+  return view(user, booking)
+}
 
-    const moveOut =
-      expectedMoveOutDate !== undefined
-        ? expectedMoveOutDate
-          ? new Date(expectedMoveOutDate)
-          : null
-        : booking.expectedMoveOutDate
+const mustBeOpen = (booking) => {
+  if (!OPEN_BOOKING_STATUSES.includes(booking.status)) {
+    throw createError(`This booking is ${booking.status === 'COMPLETED' ? 'already moved in' : booking.status.toLowerCase()}.`, 409)
+  }
+  if (booking.checkInStartedAt && Date.now() - booking.checkInStartedAt.getTime() < 120000) {
+    throw createError('A move-in is being saved for this booking. Try again in a moment.', 409)
+  }
+}
 
-    if (
-      moveOut &&
-      moveOut <= moveIn
-    ) {
-      throw createError(
-        'Expected move-out date must be after move-in date.',
-        400
-      )
-    }
+export const updateBooking = async ({ user, id, data }) => {
+  const booking = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  mustBeOpen(booking)
 
-    await checkBedAvailability({
-      bedId: booking.bed,
-      expectedMoveInDate: moveIn,
-      expectedMoveOutDate: moveOut,
-      excludeBookingId: booking._id,
+  const moveInDate = data.expectedMoveInDate || booking.expectedMoveInDate
+  if (data.expectedMoveInDate && dayOf(moveInDate) < todayInIndia()) throw createError('The move-in date cannot be in the past.', 400)
+
+  if (data.bedId !== undefined || data.roomId !== undefined || data.expectedMoveInDate) {
+    const bedId = data.bedId !== undefined ? data.bedId : booking.bed
+    const place = await resolveBed({
+      organization: user.organization,
+      propertyId: booking.property,
+      roomId: data.roomId !== undefined ? data.roomId : booking.room,
+      bedId,
+      moveInDate,
+      bookingId: booking._id,
     })
-
-    booking.expectedMoveInDate = moveIn
-    booking.expectedMoveOutDate = moveOut
+    booking.room = place.room
+    booking.bed = place.bed
+    booking.expectedMoveInDate = moveInDate
   }
 
-  if (amount !== undefined) {
-    booking.amount = amount
+  const termsChanged = data.agreementMonths !== undefined || data.lockInMonths !== undefined || data.expectedMoveOutDate !== undefined || Boolean(data.expectedMoveInDate)
+  if (termsChanged) {
+    // A new date or length moves the move-out date with it, unless one is given.
+    const recalculate = data.expectedMoveOutDate === undefined && data.agreementMonths === undefined && !data.expectedMoveInDate
+    Object.assign(booking, termsFor({
+      moveInDay: dayOf(booking.expectedMoveInDate),
+      agreementMonths: data.agreementMonths ?? booking.agreementMonths,
+      lockInMonths: data.lockInMonths ?? booking.lockInMonths,
+      expectedMoveOutDate: data.expectedMoveOutDate || (recalculate ? booking.expectedMoveOutDate : null),
+    }))
   }
-
-  if (paymentStatus !== undefined) {
-    booking.paymentStatus =
-      paymentStatus
+  for (const field of ['monthlyRent', 'depositAmount', 'amount', 'notes', 'sharing']) {
+    if (data[field] !== undefined) booking[field] = data[field]
   }
+  if (data.gender !== undefined) booking.guest.gender = data.gender
+  booking.paymentStatus = paymentStatusFor(booking.amount, tokenPaid(booking))
 
-  if (notes !== undefined) {
-    booking.notes = notes
+  await booking.save().catch((error) => { throw duplicateHold(error) })
+  return view(user, booking)
+}
+
+export const addReceipt = async ({ user, id, receipt }) => {
+  const booking = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  mustBeOpen(booking)
+  await requireCollect(user, booking.property)
+
+  const paid = tokenPaid(booking) + receipt.amount
+  if (booking.amount > 0 && paid > booking.amount) {
+    throw createError(`Only ${rupees(booking.amount - tokenPaid(booking))} of the token is left to collect.`, 400)
   }
-
+  checkNotTooMuch(paid, booking.monthlyRent, booking.depositAmount)
+  booking.receipts.push(makeReceipt(user, receipt))
+  booking.paymentStatus = paymentStatusFor(booking.amount, paid)
+  if (booking.status === 'PENDING') {
+    booking.status = 'CONFIRMED'
+    booking.confirmedBy = user._id
+    booking.confirmedAt = new Date()
+  }
   await booking.save()
-
-  return populateBooking(
-    Booking.findById(booking._id)
-  )
+  return view(user, booking)
 }
 
-export const confirmBooking = async ({
-  user,
-  bookingId,
-}) => {
-  const booking =
-    await Booking.findOne({
-      _id: bookingId,
-      organization: user.organization,
-    })
-
-  if (!booking) {
-    throw createError(
-      'Booking not found.',
-      404
-    )
-  }
-
-  if (booking.status !== 'PENDING') {
-    throw createError(
-      'Only pending bookings can be confirmed.',
-      400
-    )
-  }
-
-  await verifyPropertyAccess({
-    user,
-    propertyId: booking.property,
-    requireManage: true,
-  })
-
-  await checkBedAvailability({
-    bedId: booking.bed,
-    expectedMoveInDate:
-      booking.expectedMoveInDate,
-    expectedMoveOutDate:
-      booking.expectedMoveOutDate,
-    excludeBookingId: booking._id,
-  })
-
+export const confirmBooking = async ({ user, id }) => {
+  const booking = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  if (booking.status !== 'PENDING') throw createError('Only pending bookings can be confirmed.', 409)
   booking.status = 'CONFIRMED'
   booking.confirmedBy = user._id
   booking.confirmedAt = new Date()
-
   await booking.save()
-
-  return populateBooking(
-    Booking.findById(booking._id)
-  )
+  return view(user, booking)
 }
 
-export const cancelBooking = async ({
-  bookingId,
-  user,
-  cancellationReason,
-}) => {
-  const booking =
-    await Booking.findOne({
-      _id: bookingId,
-      organization: user.organization,
-    })
+export const cancelBooking = async ({ user, id, reason, refundAmount = 0, refundMethod = null }) => {
+  const booking = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  mustBeOpen(booking)
 
-  if (!booking) {
-    throw createError(
-      'Booking not found.',
-      404
-    )
+  const paid = tokenPaid(booking)
+  if (refundAmount > paid) throw createError(`Only ${rupees(paid)} was received, so ${rupees(refundAmount)} cannot be returned.`, 400)
+  if (refundAmount > 0) {
+    await requireCollect(user, booking.property)
+    if (!refundMethod) throw createError('Choose how the money was returned.', 400)
   }
 
-  if (
-    ['CANCELLED', 'COMPLETED'].includes(
-      booking.status
-    )
-  ) {
-    throw createError(
-      `Booking cannot be cancelled from ${booking.status} status.`,
-      400
-    )
-  }
-
-  await verifyPropertyAccess({
-    user,
-    propertyId: booking.property,
-    requireManage: true,
-  })
-
+  // Someone who is not joining should not have their ID photos kept.
+  const idFiles = [...booking.kyc.documents]
+  booking.kyc.documents = []
   booking.status = 'CANCELLED'
   booking.cancelledBy = user._id
   booking.cancelledAt = new Date()
-  booking.cancellationReason = cancellationReason
-
+  booking.cancellationReason = reason || ''
+  if (refundAmount > 0) booking.refund = { amount: refundAmount, method: refundMethod, on: todayInIndia() }
   await booking.save()
+  await Promise.all(idFiles.map((d) => deleteKycFile(d)))
 
-  return populateBooking(
-    Booking.findById(booking._id)
-  )
-}
-
-export const completeBooking = async ({
-  user,
-  bookingId,
-}) => {
-  const session = await mongoose.startSession()
-
-  try {
-    let result
-
-    await session.withTransaction(async () => {
-      const booking =
-        await Booking.findOne({
-          _id: bookingId,
-          organization: user.organization,
-        }).session(session)
-
-      if (!booking) {
-        throw createError(
-          'Booking not found.',
-          404
-        )
-      }
-
-      if (booking.status !== 'CONFIRMED') {
-        throw createError(
-          'Only confirmed bookings can be completed.',
-          400
-        )
-      }
-
-      await verifyPropertyAccess({
-        user,
-        propertyId: booking.property,
-        requireManage: true,
-      })
-
-      const allocation =
-        await createAllocationFromBooking({
-          booking,
-          session,
-        })
-
-      booking.status = 'COMPLETED'
-
-      await booking.save({ session })
-
-      result = {
-        bookingId: booking._id,
-        allocationId: allocation._id,
-      }
-    })
-
-    const booking =
-      await populateBooking(
-        Booking.findById(result.bookingId)
-      )
-
-    const allocation =
-      await Allocation.findById(
-        result.allocationId
-      )
-
-    return {
-      booking,
-      allocation,
-    }
-  } finally {
-    await session.endSession()
-  }
-}
-
-export const expirePendingBookings = async ({
-  user,
-}) => {
-  if (user.role !== 'BUSINESS_OWNER') {
-    throw createError(
-      'Only business owners can expire bookings.',
-      403
-    )
-  }
-
-  const now = new Date()
-
-  const result =
-    await Booking.updateMany(
+  if (booking.enquiry) {
+    await Enquiry.updateOne(
+      { _id: booking.enquiry, status: 'BOOKED' },
       {
-        organization: user.organization,
-        status: 'PENDING',
-        expectedMoveInDate: {
-          $lt: now,
-        },
-      },
-      {
-        $set: {
-          status: 'EXPIRED',
-        },
+        $set: { status: 'CONTACTED', booking: null },
+        $push: { notes: { text: `Booking cancelled${reason ? `: ${reason}` : '.'}`.slice(0, 1000), by: user._id, byName: user.name, at: new Date() } },
       }
     )
-
-  return {
-    modifiedCount: result.modifiedCount,
   }
+  return view(user, booking)
 }
 
-export const deleteBooking = async ({
-  user,
-  bookingId,
-}) => {
-  const booking =
-    await Booking.findOne({
-      _id: bookingId,
-      organization: user.organization,
-    })
+// Bookings that took money are kept as a record.
+export const deleteBooking = async ({ user, id }) => {
+  const booking = await loadBooking(user, id, PERMISSIONS.REMOVE_BOOKINGS)
+  if (!['CANCELLED', 'EXPIRED'].includes(booking.status)) throw createError('Only cancelled or expired bookings can be deleted.', 409)
+  if (booking.receipts.length) throw createError('Money was received on this booking, so it is kept as a record.', 409)
+  await Enquiry.updateOne({ booking: booking._id }, { $set: { booking: null } })
+  await booking.deleteOne()
+  return { deleted: true }
+}
 
-  if (!booking) {
-    throw createError(
-      'Booking not found.',
-      404
-    )
+// Closes unpaid bookings whose move-in day has passed, releasing their beds.
+export const expirePendingBookings = async ({ user }) => {
+  if (user.role !== 'BUSINESS_OWNER') throw createError('Only business owners can expire bookings.', 403)
+  const filter = {
+    organization: user.organization,
+    status: 'PENDING',
+    'receipts.0': { $exists: false },
+    expectedMoveInDate: { $lt: new Date(todayInIndia()) },
   }
-
-  if (booking.status !== 'CANCELLED') {
-    throw createError(
-      'Only cancelled bookings can be deleted.',
-      400
-    )
+  const stale = await Booking.find(filter).select('kyc.documents').lean()
+  const ids = stale.map((b) => b._id)
+  if (ids.length) {
+    await Booking.updateMany({ _id: { $in: ids } }, { $set: { status: 'EXPIRED', 'kyc.documents': [] } })
+    await Promise.all(stale.flatMap((b) => b.kyc?.documents || []).map((d) => deleteKycFile(d)))
+    await Enquiry.updateMany({ booking: { $in: ids }, status: 'BOOKED' }, { $set: { status: 'CONTACTED', booking: null } })
   }
-
-  await verifyPropertyAccess({
-    user,
-    propertyId: booking.property,
-    requireManage: true,
-  })
-
-  await Booking.deleteOne({
-    _id: booking._id,
-  })
-
-  return {
-    deleted: true,
-  }
+  return { modifiedCount: ids.length }
 }

@@ -146,6 +146,11 @@ export const createTenant = async ({ user, tenantData }) => {
     permission: "ADD_TENANTS",
   });
 
+  // New residents come through a booking. Direct entry is the owner's tool for people already living there.
+  if (user.role !== "BUSINESS_OWNER") {
+    throw createError("Add new residents from the Bookings section. Only the owner can add one directly.", 403);
+  }
+
   const tenant = await Tenant.create({
     ...data,
     property: propertyId,

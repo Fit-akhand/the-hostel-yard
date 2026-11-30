@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken'
 import User from '../models/User.js'
+import { tokenFrom } from '../utils/appClient.js'
 
 export const protect = async (req, res, next) => {
   try {
-    const token = req.cookies.accessToken
+    const token = tokenFrom(req)
 
     if (!token) {
       return res.status(401).json({

@@ -17,7 +17,8 @@ const text = (max) => z.string().trim().max(max).optional().nullable()
 export const kycDetailsSchema = z.object({
   fatherName: text(100),
   motherName: text(100),
-  dateOfBirth: z.union([z.coerce.date(), z.literal(''), z.null()]).optional(),
+  singleNameOk: z.boolean().optional(),
+  dateOfBirth: z.union([z.literal(''), z.null(), z.coerce.date()]).optional(),
   bloodGroup: text(5),
   permanentAddress: text(400),
   city: text(80),

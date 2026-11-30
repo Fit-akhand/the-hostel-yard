@@ -15,6 +15,8 @@ export const TYPE_GROUP = {
   COMPLAINT_STATUS_CHANGED: 'complaints',
   ANNOUNCEMENT: 'announcements',
   DAILY_DIGEST: 'digest',
+  AGREEMENT_ENDING: 'agreements',
+  AGREEMENT_SUMMARY: 'agreements',
   INVITE: 'always',
   TEST: 'always',
   MOVE_OUT_NOTICE: 'always',
@@ -69,6 +71,14 @@ export const TEMPLATES = {
   INVITE: (v) => ({
     title: 'You are invited to The Hostel Yard',
     body: `Hi ${v.name}, ${v.inviter ? `${v.inviter} has invited you` : 'you have been invited'} to join ${v.property ? `${v.property} on ` : ''}The Hostel Yard as ${v.role}. Open this link to set up your account: ${v.link}${sign}`,
+  }),
+  AGREEMENT_ENDING: (v) => ({
+    title: 'Your agreement ends soon',
+    body: `Hi ${v.name}, your agreement at ${v.property} ends on ${v.endDate}.\nIf you plan to leave, please tell us now: give notice in the app, or reply${v.contact ? ` or write to ${v.contact}` : ''}. If you want to stay, we will renew your agreement.${sign}`,
+  }),
+  AGREEMENT_SUMMARY: (v) => ({
+    title: 'Agreements ending',
+    body: `Agreements update:\n- Ending in ${v.nextMonthName}: ${v.nextMonth}\n- Still to end this month: ${v.thisMonth}\n- Already ended and not renewed: ${v.ended}\nSee the list in The Hostel Yard under “Agreements ending”.${sign}`,
   }),
   MOVE_OUT_NOTICE: (v) => ({
     title: 'Move-out notice',

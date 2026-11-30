@@ -4,6 +4,7 @@ import { Copy, ExternalLink } from 'lucide-react'
 import { listingApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, TableSkeleton, Textarea } from '../../components/ui'
 import { toast } from '../../store/toastStore'
+import { publicOrigin } from '../../native/platform'
 
 export const ROOM_LABELS = { SINGLE: 'Single', DOUBLE: 'Double', TRIPLE: 'Triple', DORMITORY: 'Dormitory' }
 const AMENITIES = ['Wi-Fi', 'AC', 'Food included', 'Laundry', 'Housekeeping', 'Power backup', 'CCTV', 'Parking', 'Geyser', 'Fridge', 'RO water', 'Attached washroom']
@@ -24,7 +25,7 @@ function ListingCard({ item, orgSlug }) {
     onSuccess: (_data, published) => { setForm((f) => ({ ...f, published })); toast.success(published ? 'Saved. The page is live.' : 'Saved. The page is hidden.'); qc.invalidateQueries({ queryKey: ['listings'] }) },
     onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
   })
-  const live = item.listing.published && orgSlug ? `${window.location.origin}/stays/${orgSlug}/${item.listing.slug}` : null
+  const live = item.listing.published && orgSlug ? `${publicOrigin()}/stays/${orgSlug}/${item.listing.slug}` : null
   const chips = form.amenities.split(',').map((a) => a.trim()).filter(Boolean)
   const toggle = (a) => setForm({ ...form, amenities: (chips.includes(a) ? chips.filter((c) => c !== a) : [...chips, a]).join(', ') })
 
@@ -84,7 +85,7 @@ export function ListingPage() {
   const query = useQuery({ queryKey: ['listings'], queryFn: listingApi.list, refetchOnWindowFocus: false })
   const orgSlug = query.data?.orgSlug
   const items = query.data?.items || []
-  const all = orgSlug && items.some((i) => i.listing.published) ? `${window.location.origin}/stays/${orgSlug}` : null
+  const all = orgSlug && items.some((i) => i.listing.published) ? `${publicOrigin()}/stays/${orgSlug}` : null
 
   return (
     <div>

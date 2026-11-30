@@ -26,6 +26,10 @@ import {
   propertyBedsQuerySchema,
 } from '../validators/bedValidator.js'
 
+import { z } from 'zod'
+import { handle, objectId } from '../utils/http.js'
+import { deleteBed } from '../services/inventoryDeleteService.js'
+
 const router = express.Router()
 
 router.get(
@@ -83,6 +87,15 @@ router.put(
   validate(updateBedSchema),
   updateBed
 )
+
+// -----------------------------------------------
+// DELETE BED (erased, or hidden for good when it has past records)
+// -----------------------------------------------
+
+router.delete('/:bedId/permanent', protect, validateParams(z.object({ bedId: objectId })), handle(
+  (req) => deleteBed({ user: req.user, bedId: req.params.bedId }),
+  { message: 'Bed deleted.' }
+))
 
 // -----------------------------------------------
 // DEACTIVATE BED

@@ -3,6 +3,8 @@ import { Button, Card, StatusBadge } from '../ui'
 import { AuditTrail, DocumentBody, SignatureBlocks } from './DocumentView'
 import { ID_TYPES } from './KycFields'
 import { formatDate } from '../../utils/format'
+import { PrivateImage } from './PrivateFile'
+import { printPage } from '../../utils/print'
 
 // The answers frozen in a signed resident form.
 function ResidentAnswers({ data, photoUrl }) {
@@ -26,7 +28,7 @@ function ResidentAnswers({ data, photoUrl }) {
           <div key={k} className="grid grid-cols-[11rem_1fr] gap-3 border-b border-line py-1.5"><dt className="text-ink-500">{k}</dt><dd className="font-medium text-ink-950">{v}</dd></div>
         ))}
       </dl>
-      {photoUrl ? <img src={photoUrl} alt="Resident" className="h-36 w-28 rounded-lg border border-line object-cover" /> : null}
+      {photoUrl ? <PrivateImage src={photoUrl} alt="Resident" className="h-36 w-28 rounded-lg border border-line object-cover" /> : null}
     </div>
   )
 }
@@ -36,7 +38,7 @@ export function DocumentPaper({ doc, photoUrl }) {
     <>
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><h1 className="font-display text-2xl text-ink-950">{doc.title}</h1><StatusBadge status={doc.status} /></div>
-        <Button variant="secondary" onClick={() => window.print()}><Printer size={16} /> Print / save PDF</Button>
+        <Button variant="secondary" onClick={printPage}><Printer size={16} /> Print / save PDF</Button>
       </div>
       <Card className="printable p-5 sm:p-8">
         {doc.property?.name ? <p className="mb-4 text-center text-xs font-semibold uppercase tracking-[0.16em] text-ink-500">{doc.property.name}</p> : null}

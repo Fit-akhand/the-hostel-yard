@@ -80,6 +80,8 @@ export function DocumentDetailPage() {
   const query = useQuery({ queryKey: ['document', id], queryFn: () => documentApi.get(id), refetchOnWindowFocus: false })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['document', id] }); qc.invalidateQueries({ queryKey: ['documents'] }) }
   const sign = useMutation({ mutationFn: (signed) => documentApi.countersign(id, signed), onSuccess: () => { toast.success('Signed by both sides.'); refresh() }, onError: fail })
+  const [here, setHere] = useState(false)
+  const inPerson = useMutation({ mutationFn: (signed) => documentApi.signInPerson(id, signed), onSuccess: () => { toast.success('Resident signature saved.'); setHere(false); refresh() }, onError: fail })
   const cancel = useMutation({ mutationFn: () => documentApi.cancel(id), onSuccess: () => { toast.success('Agreement cancelled.'); refresh() }, onError: fail })
 
   if (query.isLoading) return <Skeleton className="h-96 w-full" />
@@ -87,13 +89,32 @@ export function DocumentDetailPage() {
   const doc = query.data
   const tenantId = doc.tenant?._id
   const photo = doc.tenant?.kyc?.documents?.find((d) => d.kind === 'PHOTO')
+  const hasId = doc.tenant?.kyc?.documents?.some((d) => d.kind === 'ID_FRONT')
+  const forManagement = user?.role === ROLES.BUSINESS_OWNER || user?.role === ROLES.PROPERTY_MANAGER
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
-      <Link to={`/tenants/${tenantId}?tab=kyc`} className="no-print inline-flex w-fit items-center gap-1.5 text-sm text-ink-600 hover:text-ink-950"><ArrowLeft size={16} /> {nameOf(doc.tenant)}</Link>
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 text-sm">
+        <Link to={`/tenants/${tenantId}?tab=kyc`} className="inline-flex items-center gap-1.5 text-ink-600 hover:text-ink-950"><ArrowLeft size={16} /> {nameOf(doc.tenant)}</Link>
+        <Link to={`/tenants/${tenantId}/onboarding`} className="text-brand hover:underline">Move-in checklist</Link>
+      </div>
       <div><DocumentPaper doc={doc} photoUrl={photo ? kycApi.fileUrl(tenantId, photo._id) : null} /></div>
-      {doc.status === 'TENANT_SIGNED' && editable ? <SignPanel title="Countersign as the owner" buttonLabel="Countersign" defaultName={user?.name || ''} loading={sign.isPending} onSign={(signed) => sign.mutate(signed)} /> : null}
-      {doc.status === 'SENT' ? <p className="no-print text-sm text-ink-600">Waiting for the resident. They sign in their app, or from the private link on the tenant's “KYC & agreement” tab.</p> : null}
+      {doc.status === 'TENANT_SIGNED' && editable && forManagement ? <SignPanel title="Countersign as the owner" buttonLabel="Countersign" defaultName={user?.name || ''} loading={sign.isPending} onSign={(signed) => sign.mutate(signed)} /> : null}
+      {doc.status === 'TENANT_SIGNED' && !forManagement ? <p className="no-print text-sm text-ink-600">The resident has signed. The owner or a manager signs next.</p> : null}
+      {doc.status === 'SENT' ? <p className="no-print text-sm text-ink-600">Waiting for the resident’s signature. Use the button below to have them sign here.</p> : null}
+      {doc.kind === 'AGREEMENT' && doc.status === 'SENT' && editable ? (
+        here ? (
+          <SignPanel
+            title="Resident signs here"
+            buttonLabel="Save resident’s signature"
+            defaultName={doc.tenant?.name || ''}
+            loading={inPerson.isPending}
+            disabled={!photo || !hasId}
+            disabledReason="Upload the resident’s photo and ID card (front) first."
+            onSign={(signed) => inPerson.mutate(signed)}
+          />
+        ) : <Button variant="secondary" className="no-print w-fit" onClick={() => setHere(true)}>Resident is here: sign on this device</Button>
+      ) : null}
       {doc.kind === 'AGREEMENT' && ['SENT', 'TENANT_SIGNED'].includes(doc.status) && editable ? (
         <button type="button" className="no-print w-fit text-sm text-danger hover:underline" onClick={() => { if (window.confirm('Cancel this agreement?')) cancel.mutate() }}>Cancel this agreement</button>
       ) : null}

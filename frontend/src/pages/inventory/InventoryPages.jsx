@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { bedApi, propertyApi, roomApi, tenantApi, allocationApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
+import { RoomMap } from './RoomMap'
 import { ConfirmDialog } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
@@ -13,6 +14,7 @@ import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
+import { useRefreshRooms } from './RoomMapForms'
 
 const ROOM_TYPES = ['SINGLE', 'DOUBLE', 'TRIPLE', 'DORMITORY']
 const ROOM_STATUS = ['ACTIVE', 'MAINTENANCE', 'INACTIVE']
@@ -23,8 +25,10 @@ export function RoomListPage() {
   const [status, setStatus] = useState('ACTIVE')
   const [search, setSearch] = useState('')
   const [floor, setFloor] = useState('')
+  const [view, setView] = useState('MAP')
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const rooms = useQuery({
+    enabled: view === 'LIST',
     queryKey: ['rooms', { propertyId, status }],
     queryFn: () => roomApi.list({ ...(propertyId ? { propertyId } : {}), status }),
   })
@@ -37,15 +41,17 @@ export function RoomListPage() {
   return (
     <div>
       <PageHeader
-        title="Rooms"
+        title="Rooms & Beds"
         actions={
-          can(user, PERMISSIONS.ADD_ROOMS) ? (
+          view === 'LIST' && can(user, PERMISSIONS.ADD_ROOMS) ? (
             <Link to="/rooms/new">
               <Button>Add room</Button>
             </Link>
           ) : null
         }
       />
+      <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'MAP', label: 'Floor map' }, { id: 'LIST', label: 'Room list' }]} /></div>
+      {view === 'MAP' ? <RoomMap propertyId={propertyId} /> : <>
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Input placeholder="Search room number…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -80,6 +86,7 @@ export function RoomListPage() {
           { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
         ]}
       />
+      </>}
     </div>
   )
 }
@@ -200,6 +207,26 @@ export function RoomFormPage({ mode }) {
   )
 }
 
+// Removes a room or bed for good, after asking.
+function DeleteButton({ what, label, run }) {
+  const navigate = useNavigate()
+  const refresh = useRefreshRooms()
+  const remove = useMutation({
+    mutationFn: run,
+    onSuccess: () => {
+      toast.success('Deleted.')
+      refresh()
+      navigate('/rooms')
+    },
+    onError: (e) => toast.error(e.message),
+  })
+  return (
+    <Button variant="danger" loading={remove.isPending} onClick={() => { if (window.confirm(`Delete ${what}? This cannot be undone.`)) remove.mutate() }}>
+      {label}
+    </Button>
+  )
+}
+
 export function RoomDetailPage() {
   const { roomId } = useParams()
   const user = useAuthStore((s) => s.user)
@@ -240,9 +267,12 @@ export function RoomDetailPage() {
               </Link>
             ) : null}
             {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
-              <Button variant="danger" onClick={() => setConfirm(true)}>
-                Deactivate
-              </Button>
+              <>
+                <Button variant="secondary" onClick={() => setConfirm(true)}>
+                  Deactivate
+                </Button>
+                <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
+              </>
             ) : null}
           </>
         }
@@ -289,64 +319,6 @@ export function RoomDetailPage() {
         onConfirm={() => deactivate.mutate()}
         loading={deactivate.isPending}
       />
-    </div>
-  )
-}
-
-export function BedListPage() {
-  const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('')
-  const rooms = useQuery({
-    queryKey: ['rooms', { propertyId, status: 'ALL' }],
-    queryFn: () => roomApi.list({ ...(propertyId ? { propertyId } : {}), status: 'ALL' }),
-  })
-  const [selectedRoom, setSelectedRoom] = useState('')
-  const beds = useQuery({
-    queryKey: ['beds', selectedRoom, status],
-    queryFn: () => bedApi.listByRoom(selectedRoom, status ? { status } : {}),
-    enabled: Boolean(selectedRoom),
-  })
-
-  return (
-    <div>
-      <PageHeader
-        title="Beds"
-        description="Beds are listed per room. Choose a room to inspect occupancy."
-        actions={
-          <Link to={selectedRoom ? `/beds/new?roomId=${selectedRoom}` : '/rooms'}>
-            <Button>Add bed</Button>
-          </Link>
-        }
-      />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Select value={selectedRoom} onChange={(e) => setSelectedRoom(e.target.value)}>
-          <option value="">Select room</option>
-          {asArray(rooms.data).map((r) => (
-            <option key={r._id} value={r._id}>
-              {r.roomNumber} · {nameOf(r.property)}
-            </option>
-          ))}
-        </Select>
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          {['AVAILABLE', 'OCCUPIED', 'MAINTENANCE', 'INACTIVE'].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </Select>
-      </div>
-      {!selectedRoom ? (
-        <Card className="p-10 text-center text-sm text-ink-600">Select a room to view its beds.</Card>
-      ) : (
-        <div className="flex flex-wrap gap-3">
-          {asArray(beds.data).map((bed) => (
-            <Link key={bed._id} to={`/beds/${bed._id}`} className="min-w-36 rounded-xl border border-line bg-card p-4">
-              <p className="font-medium">{bed.bedNumber}</p>
-              <StatusBadge status={bed.status} />
-            </Link>
-          ))}
-          {beds.data?.length === 0 ? <p className="text-sm text-ink-400">No beds in this room.</p> : null}
-        </div>
-      )}
     </div>
   )
 }
@@ -413,7 +385,7 @@ export function BedDetailPage() {
     mutationFn: () => bedApi.deactivate(bedId),
     onSuccess: () => {
       toast.success('Bed deactivated.')
-      navigate('/beds')
+      navigate('/rooms')
     },
     onError: (e) => toast.error(e.message),
   })
@@ -438,9 +410,12 @@ export function BedDetailPage() {
             Save
           </Button>
           {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
-            <Button variant="danger" onClick={() => setConfirm(true)}>
-              Deactivate
-            </Button>
+            <>
+              <Button variant="secondary" onClick={() => setConfirm(true)}>
+                Deactivate
+              </Button>
+              <DeleteButton what={`bed ${b?.bedNumber || ''}`} label="Delete bed" run={() => bedApi.remove(bedId)} />
+            </>
           ) : null}
         </div>
       </Card>

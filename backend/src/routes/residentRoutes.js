@@ -6,6 +6,7 @@ import { authorizeRoles } from '../middlewares/roleMiddleware.js'
 import { validate, validateParams } from '../middlewares/validateMiddleware.js'
 import { handle } from '../utils/http.js'
 import { getMyTenancy, giveMyNotice, withdrawMyNotice } from '../services/residentService.js'
+import { getResidentDashboard } from '../services/residentDashboardService.js'
 import { getMenuForResident } from '../services/foodMenuService.js'
 import { tenantForUser } from '../services/access.js'
 import { residentDocsRouter } from './residentDocsRouter.js'
@@ -18,6 +19,8 @@ const router = express.Router()
 router.use(protect, authorizeRoles('TENANT'))
 
 router.get('/tenancy', handle((req) => getMyTenancy(req.user)))
+
+router.get('/dashboard', handle((req) => getResidentDashboard(req.user)))
 
 router.post(
   '/notice',
