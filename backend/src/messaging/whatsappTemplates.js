@@ -1,3 +1,5 @@
+import { showDate } from '../utils/showDate.js'
+
 // WhatsApp only delivers a business's own messages as templates that Meta has approved. Each entry here is the
 // wording to submit in Twilio, and how the app fills its numbered blanks when sending.
 //
@@ -5,7 +7,7 @@
 // has enough fixed words around its blanks, and the filled-in values contain no line breaks.
 
 const inr = (n) => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`
-const date = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : null)
+const date = (d) => showDate(d)
 const lower = (value) => String(value || '').replaceAll('_', ' ').toLowerCase()
 
 // A value fit for a template blank: one line, never empty, not too long.

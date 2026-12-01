@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { showDate } from './showDate.js'
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
   'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
@@ -29,7 +30,7 @@ export const numberToIndianWords = (value) => {
 export const formatRupees = (value) => `Rs. ${Number(value || 0).toLocaleString('en-IN')}/- (Rupees ${numberToIndianWords(value)} only)`
 
 export const formatDocDate = (value) =>
-  value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '________'
+  showDate(value) || '________'
 
 // Fills {{name}} placeholders. Unknown values (undefined or null) become a blank line to fill in by hand,
 // never "undefined"; an empty string means "leave this out" (for example no late fee).

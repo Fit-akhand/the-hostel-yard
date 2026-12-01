@@ -11,6 +11,7 @@ import {
   accessiblePropertyIds, checkPropertyAccess, createError, isDemoOrganization, isOwner,
   notifyStaff, notifyTenantInApp, tenantForUser,
 } from './access.js'
+import { showDate } from '../utils/showDate.js'
 
 const GATE = [PERMISSIONS.VIEW_TENANTS]
 const frontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')
@@ -125,7 +126,7 @@ const decide = async (pass, { decision, reason }, via) => {
     property: saved.property,
     type: 'GUEST_DECIDED',
     title: approved ? 'Guest approved' : 'Guest declined',
-    message: `${tenant?.name || 'A resident'} ${approved ? 'approved' : 'declined'} ${saved.visitorName} for ${saved.visitDate}.`,
+    message: `${tenant?.name || 'A resident'} ${approved ? 'approved' : 'declined'} ${saved.visitorName} for ${showDate(saved.visitDate)}.`,
     data: { passId: saved._id },
     external: false,
   })
@@ -348,7 +349,7 @@ export const checkIn = async ({ user, id }) => {
   const status = effectiveStatus(pass)
   if (status === 'PENDING') throw createError('The resident has not approved this visit yet.', 400)
   if (status !== 'APPROVED') throw createError(`This pass is ${status.toLowerCase().replace('_', ' ')}.`, 400)
-  if (pass.visitDate !== todayInIndia()) throw createError(`This pass is for ${pass.visitDate}, not today.`, 400)
+  if (pass.visitDate !== todayInIndia()) throw createError(`This pass is for ${showDate(pass.visitDate)}, not today.`, 400)
   pass.status = 'CHECKED_IN'
   pass.checkedInAt = new Date()
   pass.checkedInBy = user._id

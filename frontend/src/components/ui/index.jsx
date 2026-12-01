@@ -1,4 +1,5 @@
 import { cx } from '../../utils/format'
+import { DateInput, DateTimeInput } from './DateInput'
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/10'
@@ -101,17 +102,17 @@ const controlBase = [
 ].join(' ')
 
 export function Input({ className, ...props }) {
-  return (
-    <input
-      className={cx(
-        'h-11 w-full rounded-[10px] px-3.5 text-[15px]',
-        'placeholder:text-ink-400',
-        controlBase,
-        className
-      )}
-      {...props}
-    />
+  const look = cx(
+    'h-11 w-full rounded-[10px] px-3.5 text-[15px]',
+    'placeholder:text-ink-400',
+    controlBase
   )
+
+  // Date boxes are our own, so they read day/month/year on every device.
+  if (props.type === 'date') return <DateInput {...props} className={className} inputClassName={look} />
+  if (props.type === 'datetime-local') return <DateTimeInput {...props} className={className} inputClassName={look} />
+
+  return <input className={cx(look, className)} {...props} />
 }
 
 export function Textarea({ className, ...props }) {

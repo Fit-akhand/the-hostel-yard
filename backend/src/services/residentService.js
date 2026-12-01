@@ -2,6 +2,7 @@ import Allocation from '../models/Allocation.js'
 import FinanceSettings from '../models/FinanceSettings.js'
 import { withdrawNotice } from './tenantService.js'
 import { createError, daysBetween, notifyStaff, startOfDay, tenantForUser } from './access.js'
+import { showDate } from '../utils/showDate.js'
 
 const noticePeriodFor = async (organization) =>
   (await FinanceSettings.findOne({ organization }).select('noticePeriodDays').lean())?.noticePeriodDays ?? 30
@@ -72,7 +73,7 @@ export const giveMyNotice = async (user, { expectedMoveOutDate, reason }) => {
     property: tenant.property?._id || tenant.property,
     type: 'MOVE_OUT_NOTICE',
     title: 'Move-out notice',
-    message: `${tenant.name} will move out on ${moveOut.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}${shortBy ? ` (${shortBy} days short of notice)` : ''}.`,
+    message: `${tenant.name} will move out on ${showDate(moveOut)}${shortBy ? ` (${shortBy} days short of notice)` : ''}.`,
     data: { tenantId: tenant._id },
     vars: { name: tenant.name, property: propertyName, room: allocation?.room?.roomNumber, moveOutDate: moveOut, reason: tenant.moveOutReason, shortBy },
     dedupeKey: `move-out:${tenant._id}:${moveOut.toISOString().slice(0, 10)}`,
