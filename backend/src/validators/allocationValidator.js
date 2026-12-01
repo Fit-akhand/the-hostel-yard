@@ -39,3 +39,14 @@ export const endAllocationSchema =
       message: 'Enter a valid end date',
     }),
   })
+
+export const shiftAllocationSchema =
+  z.object({
+    tenantId: objectId,
+
+    bedId: objectId,
+
+    date: z.coerce.date({
+      message: 'Enter a valid shifting date',
+    }),
+  })

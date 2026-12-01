@@ -18,6 +18,7 @@ import { DepositPanel } from './DepositPages'
 import { TenantProfile } from './TenantProfile'
 import { KycPanel } from '../kyc/KycPanel'
 import { TenantCards } from './TenantCards'
+import { mayShift, ShiftRoomModal } from '../../components/people/ShiftRoomModal'
 
 export function TenantListPage() {
   const user = useAuthStore((s) => s.user)
@@ -239,6 +240,7 @@ export function TenantDetailPage() {
   const [inviteLink, setInviteLink] = useState('')
   const [noticeOpen, setNoticeOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [shiftOpen, setShiftOpen] = useState(false)
   const [noticeDate, setNoticeDate] = useState('')
   const [moveDate, setMoveDate] = useState(toInputDate(new Date()))
   const tenant = useQuery({ queryKey: ['tenant', tenantId], queryFn: () => tenantApi.get(tenantId) })
@@ -314,6 +316,11 @@ export function TenantDetailPage() {
                 <Button variant="secondary">Edit</Button>
               </Link>
             ) : null}
+            {t && t.status !== 'LEFT' && active && mayShift(user) ? (
+              <Button variant="secondary" onClick={() => setShiftOpen(true)}>
+                Shift room
+              </Button>
+            ) : null}
             <Button variant="secondary" onClick={() => { setInviteOpen(true); setInviteLink('') }}>
               Invite
             </Button>
@@ -335,6 +342,7 @@ export function TenantDetailPage() {
           </>
         }
       />
+      {shiftOpen ? <ShiftRoomModal tenant={t} propertyId={t.property?._id || t.property} onClose={() => setShiftOpen(false)} /> : null}
       <div className="mb-4 flex flex-wrap gap-2">
         <StatusBadge status={t?.status} />
         {active ? (

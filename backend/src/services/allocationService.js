@@ -10,6 +10,8 @@ import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 
 import { PERMISSIONS } from '../constants/permissions.js'
 import { openBookingForBed } from './bookingHolds.js'
+import RentPlan from '../models/RentPlan.js'
+import { todayInIndia } from '../utils/passRules.js'
 
 const getError = (
   message,
@@ -119,6 +121,7 @@ const createAllocationRecord = async ({
   startDate,
   notes = null,
   session = null,
+  tenantStatuses = ['ACTIVE'],
 }) => {
   const tenant =
     await Tenant.findOne({
@@ -133,7 +136,7 @@ const createAllocationRecord = async ({
     )
   }
 
-  if (tenant.status !== 'ACTIVE') {
+  if (!tenantStatuses.includes(tenant.status)) {
     throw getError(
       'Only an active tenant can be allocated a bed.',
       400
@@ -538,4 +541,92 @@ export const endAllocation = async ({
   await bed.save()
 
   return allocation
+}
+
+// Moves a resident to another free bed in the same property. Only the bed changes: the monthly rent, deposit,
+// bills, payments and papers stay with the resident. The old bed's history is kept.
+export const shiftAllocation = async ({
+  user,
+  tenantId,
+  bedId,
+  date,
+}) => {
+  const current = await Allocation.findOne({
+    organization: user.organization,
+    tenant: tenantId,
+    status: 'ACTIVE',
+  })
+
+  if (!current) {
+    throw getError('This resident has no bed to shift from. Give them a bed first.', 409)
+  }
+
+  for (const permission of [PERMISSIONS.ADD_ALLOCATIONS, PERMISSIONS.REMOVE_ALLOCATIONS]) {
+    await checkPropertyAccess({ user, propertyId: current.property, permission })
+  }
+
+  const day = todayInIndia(new Date(date))
+
+  if (day < todayInIndia(new Date(current.startDate))) {
+    throw getError('The shifting date cannot be before they got the present bed.', 400)
+  }
+
+  if (day > todayInIndia()) {
+    throw getError('The shifting date cannot be in the future.', 400)
+  }
+
+  const bed = await Bed.findOne({ _id: bedId, organization: user.organization, deletedAt: null })
+
+  if (!bed) {
+    throw getError('Bed not found.', 404)
+  }
+
+  if (String(bed._id) === String(current.bed)) {
+    throw getError('They are already on this bed.', 400)
+  }
+
+  if (String(bed.property) !== String(current.property)) {
+    throw getError('Choose a bed in the same property.', 400)
+  }
+
+  const session = await mongoose.startSession()
+
+  try {
+    let created = null
+
+    await session.withTransaction(async () => {
+      const old = await Allocation.findOneAndUpdate(
+        { _id: current._id, status: 'ACTIVE' },
+        { $set: { status: 'ENDED', endDate: date } },
+        { session, returnDocument: 'after' }
+      )
+
+      if (!old) {
+        throw getError('This resident was just moved. Reload and try again.', 409)
+      }
+
+      await Bed.updateOne({ _id: old.bed }, { $set: { status: 'AVAILABLE' } }, { session })
+
+      created = await createAllocationRecord({
+        organizationId: user.organization,
+        tenantId,
+        bedId,
+        startDate: date,
+        session,
+        // Someone serving notice still lives here, so they may change beds.
+        tenantStatuses: ['ACTIVE', 'NOTICE_PERIOD'],
+      })
+
+      // Later months are billed against the new bed. Earlier bills keep their history.
+      await RentPlan.updateMany(
+        { organization: user.organization, tenant: tenantId, status: 'ACTIVE' },
+        { $set: { allocation: created._id } },
+        { session }
+      )
+    })
+
+    return getAllocationById({ user, allocationId: created._id })
+  } finally {
+    await session.endSession()
+  }
 }

@@ -71,6 +71,7 @@ export const allocationApi = {
   get: (id) => get(`/allocations/${id}`, undefined, 'allocation'),
   create: (body) => mutate('post', '/allocations', body, 'allocation'),
   end: (id, body) => mutate('post', `/allocations/${id}/end`, body, 'allocation'),
+  shift: (body) => mutate('post', '/allocations/shift', body, 'allocation'),
 }
 
 export const bookingApi = {

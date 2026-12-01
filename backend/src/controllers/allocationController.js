@@ -3,6 +3,7 @@ import {
   getAllocations as getAllocationsService,
   getAllocationById as getAllocationByIdService,
   endAllocation as endAllocationService,
+  shiftAllocation as shiftAllocationService,
 } from '../services/allocationService.js'
 
 export const createAllocation = async (
@@ -100,6 +101,33 @@ export const endAllocation = async (
       success: true,
       message:
         'Bed allocation ended successfully.',
+      data: {
+        allocation,
+      },
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const shiftAllocation = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const allocation =
+      await shiftAllocationService({
+        user: req.user,
+        tenantId: req.body.tenantId,
+        bedId: req.body.bedId,
+        date: req.body.date,
+      })
+
+    res.status(200).json({
+      success: true,
+      message:
+        'Resident shifted successfully.',
       data: {
         allocation,
       },
