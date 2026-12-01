@@ -42,7 +42,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { useAuthStore } from '../store/authStore'
@@ -60,6 +60,7 @@ import { initials, nameOf } from '../utils/format'
 import { asArray, asNumber } from '../utils/collections'
 import { Button } from '../components/ui'
 import { ErrorBoundary } from '../app/ErrorBoundary'
+import { PageLoading } from '../app/PageLoading'
 import { todayIndia } from '../utils/dates'
 
 /* =========================================================
@@ -861,7 +862,9 @@ export function DashboardLayout() {
           </nav>
 
           <ErrorBoundary>
-            <Outlet />
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>
@@ -984,7 +987,9 @@ export function TenantLayout() {
         {/* Content */}
         <main className="px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
           <ErrorBoundary>
-            <Outlet />
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>

@@ -6,6 +6,16 @@ import { setUpApp } from './native/setup'
 
 setUpApp()
 
+// A new release replaces the screen files. A tab opened before it reloads once to get the new ones.
+window.addEventListener('vite:preloadError', () => {
+  if (!navigator.onLine) return
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('thy-reloaded') || 0) < 60000) return
+    sessionStorage.setItem('thy-reloaded', String(Date.now()))
+  } catch { return }
+  window.location.reload()
+})
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
