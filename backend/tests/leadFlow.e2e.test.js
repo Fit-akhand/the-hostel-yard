@@ -1071,6 +1071,46 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual([String(list.propertyId), list.amount, list.paidAmount, list.balance], [String(base.property), 8000, 100, 7900])
   })
 
+  it('lets the owner erase a resident’s password and invite them again', async () => {
+    const { Room, Tenant, User } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const tenant = await Tenant.create({ organization: first.organization, property: first.property, name: 'Forgot Pass', phone: '9700300001', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    const invite = (as, body = {}) => call(as, 'POST', `/tenants/${tenant._id}/invite`, body)
+    const accept = (result, password) => call('owner', 'POST', '/tenants/accept-invitation', { token: new URL(result.data.invitationUrl).searchParams.get('token'), password })
+    const signIn = async (password) => {
+      const response = await fetch(`${base_url()}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier: '9700300001', password }) })
+      return { status: response.status, token: /accessToken=([^;]+)/.exec(response.headers.get('set-cookie') || '')?.[1] }
+    }
+    const accountStatus = async () => (await ok('owner', 'GET', `/tenants/${tenant._id}`)).tenant.accountStatus
+    assert.equal(await accountStatus(), null)
+
+    const sent = await invite('owner')
+    assert.equal(sent.status, 201)
+    assert.equal((await accept(sent, 'First-Pass-1')).status, 200)
+    const before = await signIn('First-Pass-1')
+    assert.deepEqual([before.status, await accountStatus()], [200, 'ACTIVE'])
+
+    // Without asking for a reset, an active account is left alone. Only the owner may ask.
+    assert.equal((await invite('owner')).status, 409)
+    assert.equal((await invite('manager', { resetPassword: true })).status, 403)
+    assert.equal((await invite('staff', { resetPassword: true })).status, 403)
+    assert.equal((await signIn('First-Pass-1')).status, 200)
+
+    const again = await invite('owner', { resetPassword: true })
+    assert.equal(again.status, 201)
+    assert.equal(await accountStatus(), 'INVITED')
+    assert.equal((await signIn('First-Pass-1')).status, 401, 'the old password is erased')
+    assert.notEqual((await fetch(`${base_url()}/api/auth/me`, { headers: { cookie: `accessToken=${before.token}` } })).status, 200, 'the old sign-in stops')
+    assert.equal((await accept(again, 'Second-Pass-2')).status, 200)
+    assert.deepEqual([(await signIn('Second-Pass-2')).status, (await signIn('First-Pass-1')).status], [200, 401])
+    assert.equal(await User.countDocuments({ phone: '9700300001' }), 1)
+
+    // Someone who has moved out is not let back in this way.
+    await Tenant.updateOne({ _id: tenant._id }, { status: 'LEFT' })
+    assert.equal((await invite('owner', { resetPassword: true })).status, 409)
+    assert.equal((await signIn('Second-Pass-2')).status, 200)
+  })
+
   it('signs the phone apps in with a token, and never trusts their cookies', async () => {
     const bcrypt = (await import('bcryptjs')).default
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('App-Test-1', 4) })

@@ -61,7 +61,7 @@ export const tenantApi = {
   update: (id, body) => mutate('put', `/tenants/${id}`, body, 'tenant'),
   notice: (id, body) => mutate('post', `/tenants/${id}/notice`, body, 'tenant'),
   moveOut: (id, body) => mutate('post', `/tenants/${id}/move-out`, body, 'tenant'),
-  invite: (id) => mutate('post', `/tenants/${id}/invite`, {}, 'invitationLink'),
+  invite: (id, body = {}) => mutate('post', `/tenants/${id}/invite`, body, 'invitationLink'),
   cancelNotice: (id) => mutate('post', `/tenants/${id}/notice/cancel`, {}, 'tenant'),
   acceptInvite: (body) => apiClient.post('/tenants/accept-invitation', body).then(unwrap),
 }

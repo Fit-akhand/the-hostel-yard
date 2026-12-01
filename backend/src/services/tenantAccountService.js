@@ -6,6 +6,7 @@ import crypto from 'crypto'
 import User from '../models/User.js'
 import Tenant from '../models/Tenant.js'
 import TenantInvitation from '../models/TenantInvitation.js'
+import PasswordResetToken from '../models/PasswordResetToken.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 
 import { PERMISSIONS } from '../constants/permissions.js'
@@ -90,6 +91,7 @@ export const inviteTenant =
   async ({
     user,
     tenantId,
+    resetPassword = false,
   }) => {
     const tenant =
       await Tenant.findOne({
@@ -112,15 +114,28 @@ export const inviteTenant =
     })
 
     // A tenant who has not accepted yet can be invited again (lost link, expired link). One who has an
-    // active account cannot.
+    // active account can only be invited again when the owner asks to reset their password.
     let tenantUser = null
+    let resetting = false
     if (tenant.user) {
       tenantUser = await User.findById(tenant.user)
       if (tenantUser && tenantUser.status !== 'INVITED') {
-        throw createError(
-          'This tenant already has an account.',
-          409
-        )
+        if (!resetPassword || tenantUser.status !== 'ACTIVE') {
+          throw createError(
+            'This tenant already has an account.',
+            409
+          )
+        }
+        if (user.role !== 'BUSINESS_OWNER') {
+          throw createError('Only the owner can reset a resident’s password.', 403)
+        }
+        if (tenantUser.role !== 'TENANT') {
+          throw createError('This is not a resident account, so its password cannot be reset here.', 409)
+        }
+        if (tenant.status === 'LEFT') {
+          throw createError('This resident has moved out.', 409)
+        }
+        resetting = true
       }
     }
 
@@ -139,6 +154,16 @@ export const inviteTenant =
         'An account already exists with this phone number or e-mail.',
         409
       )
+    }
+
+    if (resetting) {
+      // The old password and any sign-in made with it stop working now. The link sets the new password.
+      tenantUser.passwordHash = null
+      tenantUser.status = 'INVITED'
+      tenantUser.tokenVersion = (tenantUser.tokenVersion || 0) + 1
+      tenantUser.phone = tenant.phone
+      await tenantUser.save()
+      await PasswordResetToken.deleteMany({ user: tenantUser._id })
     }
 
     if (tenantUser && tenantUser.phone !== tenant.phone) {

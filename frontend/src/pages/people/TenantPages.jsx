@@ -253,17 +253,19 @@ export function TenantDetailPage() {
     queryFn: () => complaintApi.list({ tenantId }),
   })
   const t = tenant.data
+  const hasAccount = t?.accountStatus === 'ACTIVE'
   const stay = asArray(allocations.data).filter((a) => (a.tenant?._id || a.tenant) === tenantId)
   const active = stay.find((a) => a.status === 'ACTIVE')
 
   const invite = useMutation({
-    mutationFn: () => tenantApi.invite(tenantId),
+    mutationFn: (body) => tenantApi.invite(tenantId, body),
     onSuccess: (link) => {
       // The server answers with { invitationUrl, expiresAt, ... }. Show only the link, never the raw response.
       const url = typeof link === 'string' ? link : link?.invitationUrl || link?.invitationLink
       if (!url) { toast.error('The invitation was created but no link came back. Try again.'); return }
       setInviteLink(url)
       toast.success('Invitation created.')
+      qc.invalidateQueries({ queryKey: ['tenant', tenantId] })
     },
     onError: (e) => toast.error(e.message),
   })
@@ -414,13 +416,14 @@ export function TenantDetailPage() {
 
       <Modal
         open={inviteOpen}
-        title={`Invite ${t?.name || 'tenant'} to the portal`}
+        title={hasAccount && !inviteLink ? `Reset password for ${t?.name || 'tenant'}` : `Invite ${t?.name || 'tenant'} to the portal`}
         onClose={() => setInviteOpen(false)}
         footer={
           !inviteLink ? (
             <>
               <Button variant="secondary" onClick={() => setInviteOpen(false)}>Cancel</Button>
-              <Button loading={invite.isPending} onClick={() => invite.mutate()}>Create invitation link</Button>
+              {!hasAccount ? <Button loading={invite.isPending} onClick={() => invite.mutate({})}>Create invitation link</Button> : null}
+              {hasAccount && user?.role === ROLES.BUSINESS_OWNER ? <Button variant="danger" loading={invite.isPending} onClick={() => invite.mutate({ resetPassword: true })}>Erase password and create link</Button> : null}
             </>
           ) : (
             <Button onClick={() => setInviteOpen(false)}>Done</Button>
@@ -429,6 +432,11 @@ export function TenantDetailPage() {
       >
         {inviteLink ? (
           <InviteShare link={inviteLink} name={t?.name} phone={t?.phone} role="a resident" property={nameOf(t?.property)} inviter={user?.name} />
+        ) : hasAccount ? (
+          <div className="grid gap-2 text-sm leading-6 text-ink-600">
+            <p>{t?.name} already has an account. This <strong className="text-ink-950">erases the old password</strong>, signs them out, and makes a one-time link to create a new password.</p>
+            <p>{user?.role === ROLES.BUSINESS_OWNER ? 'They cannot sign in until they open the link and set the new password. Send it on WhatsApp.' : 'Only the owner can do this. The resident can also use “Forgot password” on the sign-in page.'}</p>
+          </div>
         ) : (
           <p className="text-sm text-ink-600">This makes a one-time link for {t?.name} to set a password and open the resident portal. No e-mail is needed: send it on WhatsApp. The link works for 3 days, and you can create a new one any time before it is used.</p>
         )}

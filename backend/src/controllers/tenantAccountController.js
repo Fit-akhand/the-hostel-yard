@@ -15,6 +15,8 @@ export const inviteTenant =
           user: req.user,
           tenantId:
             req.params.tenantId,
+          resetPassword:
+            req.body?.resetPassword === true,
         })
 
       res.status(201).json({

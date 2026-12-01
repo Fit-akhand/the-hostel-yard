@@ -1,3 +1,4 @@
+import User from '../models/User.js'
 import {
   createTenant as createTenantService,
   getTenants as getTenantsService,
@@ -68,11 +69,13 @@ export const getTenantById = async (
         tenantId: req.params.tenantId,
       })
 
+    const account = tenant.user ? await User.findById(tenant.user).select('status').lean() : null
+
     res.status(200).json({
       success: true,
       message: 'Tenant retrieved successfully.',
       data: {
-        tenant,
+        tenant: { ...tenant.toJSON(), accountStatus: account?.status || null },
       },
     })
   } catch (error) {
