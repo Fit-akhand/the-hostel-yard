@@ -6,6 +6,7 @@ import { PERMISSIONS } from "../constants/permissions.js";
 import Allocation from "../models/Allocation.js";
 import Bed from "../models/Bed.js";
 import RentPlan from "../models/RentPlan.js";
+import { planPhoneChange, saveWithPhone } from "./tenantContactService.js";
 
 const UPDATABLE_TENANT_FIELDS = [
   "name",
@@ -367,8 +368,11 @@ export const updateTenant = async ({ user, tenantId, tenantData }) => {
     permission: TENANT_UPDATE_PERMISSIONS,
   });
 
+  // Checked before anything changes, so a refused number leaves the whole record as it was.
+  const phoneChange = tenantData.phone === undefined ? null : await planPhoneChange(tenant, tenantData.phone);
+
   for (const field of UPDATABLE_TENANT_FIELDS) {
-    if (tenantData[field] === undefined) {
+    if (tenantData[field] === undefined || field === "phone") {
       continue;
     }
 
@@ -390,7 +394,8 @@ export const updateTenant = async ({ user, tenantId, tenantData }) => {
     tenant[field] = tenantData[field];
   }
 
-  await tenant.save();
+  if (phoneChange) tenant.$locals.signInNote = await saveWithPhone(tenant, phoneChange);
+  else await tenant.save();
 
   return tenant;
 };

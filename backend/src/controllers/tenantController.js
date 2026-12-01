@@ -93,11 +93,13 @@ export const updateTenant = async (
         tenantData: req.body,
       })
 
+    const signInNote = tenant.$locals.signInNote || null
+
     res.status(200).json({
       success: true,
       message: 'Tenant updated successfully.',
       data: {
-        tenant,
+        tenant: signInNote ? { ...tenant.toJSON(), signInNote } : tenant,
       },
     })
   } catch (error) {

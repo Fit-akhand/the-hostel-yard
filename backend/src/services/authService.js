@@ -4,6 +4,7 @@ import User from '../models/User.js'
 import Organization from '../models/Organization.js'
 import SetupVerification from '../models/SetupVerification.js'
 import { generateAccessToken, sessionFor } from '../utils/token.js'
+import { phoneForms } from '../utils/loginPhone.js'
 
 import { createOtp, verifyOtp } from './otpService.js'
 import { sendPasswordResetMessage } from '../messaging/messenger.js'
@@ -384,12 +385,17 @@ export const loginUser = async ({
     .trim()
     .toLowerCase()
 
-  const user = await User.findOne({
+  let user = await User.findOne({
     $or: [
       { email: normalizedIdentifier },
       { phone: normalizedIdentifier },
     ],
   }).select('+passwordHash')
+
+  if (!user && !normalizedIdentifier.includes('@')) {
+    const forms = phoneForms(normalizedIdentifier)
+    if (forms.length) user = await User.findOne({ phone: { $in: forms } }).select('+passwordHash')
+  }
 
   if (!user || !user.passwordHash) {
     const error = new Error(

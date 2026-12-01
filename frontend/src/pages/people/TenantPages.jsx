@@ -148,7 +148,7 @@ export function TenantFormPage({ mode }) {
         navigate(`/allocations/new?tenantId=${tenant._id}&propertyId=${form.propertyId}`)
         return
       }
-      toast.success('Tenant updated successfully.')
+      toast.success(tenant.signInNote ? `Saved. ${tenant.signInNote}` : 'Tenant updated successfully.')
       navigate(`/tenants/${tenant._id || tenantId}`)
     },
     onError: (err) => {
@@ -184,7 +184,7 @@ export function TenantFormPage({ mode }) {
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Phone" required error={errors.phone}>
+            <Field label="Phone" required error={errors.phone} hint={mode === 'edit' ? 'Residents with the app sign in with this number.' : undefined}>
               <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </Field>
             <Field label="Email" error={errors.email}>

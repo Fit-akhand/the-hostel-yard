@@ -961,6 +961,49 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.ok(staffList.every((d) => d.canVerify === false))
   })
 
+  it('moves a resident’s sign-in to the new mobile number when it is edited', async () => {
+    const { Tenant, User, TenantInvitation } = mongoose.models
+    const bcrypt = (await import('bcryptjs')).default
+    const tenant = await Tenant.findById(ids.tenant)
+    const account = await User.findById(tenant.user)
+    account.passwordHash = await bcrypt.hash('Move-Number-1', 4)
+    account.status = 'ACTIVE'
+    await account.save()
+    const signIn = async (identifier) => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier, password: 'Move-Number-1' }) })).status
+    const before = tenant.phone
+
+    const saved = (await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '+91 97000 11122' })).tenant
+    assert.deepEqual([saved.phone, (await User.findById(account._id)).phone], ['9700011122', '9700011122'])
+    assert.match(saved.signInNote, /sign in with the new mobile number/)
+    assert.deepEqual([await signIn('9700011122'), await signIn('+919700011122'), await signIn(before)], [200, 200, 401])
+
+    // A number that signs in elsewhere, or a dummy one, changes nothing at all.
+    const owner = await User.findOne({ role: 'BUSINESS_OWNER', email: 'business_owner1@hy-e2e.test' })
+    await User.updateOne({ _id: owner._id }, { phone: '9700099999' })
+    assert.equal((await call('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700099999', name: 'Should Not Save' })).status, 409)
+    assert.equal((await call('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '0000000009' })).status, 400)
+    const kept = await Tenant.findById(ids.tenant)
+    assert.deepEqual([kept.phone, kept.name === 'Should Not Save', await signIn('9700011122')], ['9700011122', false, 200])
+
+    // An account left on an older number is brought into line when the resident is saved.
+    await User.updateOne({ _id: account._id }, { phone: '9700033344' })
+    await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700011122' })
+    assert.equal((await User.findById(account._id)).phone, '9700011122')
+
+    // A waiting invitation sent to the old number stops working.
+    await User.updateOne({ _id: account._id }, { status: 'INVITED' })
+    const invite = await TenantInvitation.create({ organization: kept.organization, property: kept.property, tenant: kept._id, user: account._id, tokenHash: 'e2e-old-link', status: 'PENDING', invitedBy: owner._id, expiresAt: new Date(Date.now() + 86400000) })
+    const moved = (await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700055566' })).tenant
+    assert.match(moved.signInNote, /Send a new invitation/)
+    assert.equal((await TenantInvitation.findById(invite._id)).status, 'CANCELLED')
+
+    // A resident without the app: only their record changes, and a dummy number may stay as it is.
+    const plain = await Tenant.create({ organization: kept.organization, property: kept.property, name: 'No App', phone: '0000000042', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    await ok('owner', 'PUT', `/tenants/${plain._id}`, { phone: '0000000042', name: 'No App Edited' })
+    assert.equal((await ok('owner', 'PUT', `/tenants/${plain._id}`, { phone: '9700077788' })).tenant.phone, '9700077788')
+    await Tenant.deleteOne({ _id: plain._id })
+  })
+
   it('signs the phone apps in with a token, and never trusts their cookies', async () => {
     const bcrypt = (await import('bcryptjs')).default
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('App-Test-1', 4) })
