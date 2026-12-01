@@ -28,7 +28,7 @@ async function prepare(file) {
   return canvas
 }
 
-// The photo is read here on this device. It is not uploaded anywhere.
+// The photo is read here on this device; reading it uploads nothing.
 async function readPhoto(file, onProgress) {
   const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('eng', 1, {
@@ -47,7 +47,7 @@ async function readPhoto(file, onProgress) {
 }
 
 // "Read from payment photo": takes or picks a UPI payment screenshot and hands back the amount and UTR.
-export function UpiPhoto({ onRead, expected = 0 }) {
+export function UpiPhoto({ onRead, onFile, expected = 0 }) {
   const input = useRef(null)
   const [state, setState] = useState({ busy: false, progress: 0 })
 
@@ -57,6 +57,7 @@ export function UpiPhoto({ onRead, expected = 0 }) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
+    onFile?.(file)
     const preview = URL.createObjectURL(file)
     setState({ busy: true, progress: 0, preview })
     try {

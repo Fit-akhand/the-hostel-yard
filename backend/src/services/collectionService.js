@@ -37,6 +37,11 @@ export const listCollectable = async ({ user, propertyId = null }) => {
     .filter((d) => d.tenant && d.amount - d.paidAmount > 0)
     .map((d) => ({
       rentDueId: d._id,
+      tenantId: d.tenant._id,
+      propertyId: d.property?._id || null,
+      amount: d.amount,
+      paidAmount: d.paidAmount,
+      dueDate: d.dueDate,
       name: d.tenant.name,
       phone: d.tenant.phone,
       place: place.get(id(d.tenant)) || null,

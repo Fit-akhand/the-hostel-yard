@@ -11,6 +11,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => {
   let server, base, mongoose, today
+  const base_url = () => base
   const who = {}
   const ids = {}
 
@@ -1002,6 +1003,72 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     await ok('owner', 'PUT', `/tenants/${plain._id}`, { phone: '0000000042', name: 'No App Edited' })
     assert.equal((await ok('owner', 'PUT', `/tenants/${plain._id}`, { phone: '9700077788' })).tenant.phone, '9700077788')
     await Tenant.deleteOne({ _id: plain._id })
+  })
+
+  it('lets the owner correct or remove a wrongly entered payment, and keeps its photo private', async () => {
+    const { Room, Bed, Tenant, Allocation, RentPlan, RentDue, Payment } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const room = await Room.create({ ...base, roomNumber: 'FIX1', floor: 8, type: 'SINGLE', capacity: 1 })
+    const bed = await Bed.create({ ...base, room: room._id, bedNumber: 'A', status: 'OCCUPIED' })
+    const tenant = await Tenant.create({ ...base, name: 'Wrong Entry', phone: '9700200001', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    const allocation = await Allocation.create({ ...base, tenant: tenant._id, room: room._id, bed: bed._id, startDate: new Date(), status: 'ACTIVE' })
+    const rentPlan = await RentPlan.create({ ...base, tenant: tenant._id, allocation: allocation._id, monthlyRent: 8000, dueDay: 5, startDate: new Date() })
+    const month = (offset) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + offset); return d }
+    const bill = (offset) => RentDue.create({ ...base, tenant: tenant._id, allocation: allocation._id, rentPlan: rentPlan._id, billingMonth: month(offset).toISOString().slice(0, 7), dueDate: month(offset), amount: 8000 })
+    const [later, past] = [await bill(2), await bill(-2)]
+    const pay = async (due, amount) => (await ok('owner', 'POST', '/payments', { rentDueId: String(due._id), amount, method: 'CASH', paymentDate: today })).payment
+    const verified = async (due, amount) => { const p = await pay(due, amount); await ok('owner', 'POST', `/payments/${p._id}/verify`); return p }
+    const state = async (due) => { const d = await RentDue.findById(due._id); return [d.paidAmount, d.status] }
+
+    const whole = await verified(later, 8000)
+    assert.deepEqual(await state(later), [8000, 'PAID'])
+    const fix = (as, id, body) => call(as, 'PATCH', `/payments/${id}/correct`, { reason: 'only 4000 was received', ...body })
+    assert.equal((await fix('staff', whole._id, { amount: 4000 })).status, 403)
+    assert.equal((await call('owner', 'PATCH', `/payments/${whole._id}/correct`, { amount: 4000 })).status, 400, 'a reason is needed')
+    assert.equal((await fix('owner', whole._id, { amount: 8000 })).status, 400, 'nothing changed')
+    assert.equal((await fix('owner', whole._id, { amount: 9000 })).status, 400, 'more than the rent')
+    assert.deepEqual(await state(later), [8000, 'PAID'])
+
+    assert.equal((await fix('owner', whole._id, { amount: 4000 })).status, 200)
+    assert.deepEqual(await state(later), [4000, 'PARTIAL'])
+    const kept = await Payment.findById(whole._id)
+    assert.deepEqual([kept.amount, kept.status, kept.corrections.length, kept.corrections[0].from.amount, kept.corrections[0].to.amount], [4000, 'VERIFIED', 1, 8000, 4000])
+
+    // A second payment fills part of the room left; the first cannot then grow over it.
+    const second = await verified(later, 3000)
+    assert.equal((await fix('owner', whole._id, { amount: 5500 })).status, 400)
+    assert.equal((await fix('owner', second._id, { amount: 3000, method: 'UPI' })).status, 400, 'UPI needs its reference')
+
+    const remove = (as, id) => call(as, 'POST', `/payments/${id}/remove`, { reason: 'entered twice' })
+    assert.equal((await remove('staff', second._id)).status, 403)
+    assert.equal((await remove('owner', second._id)).status, 200)
+    assert.deepEqual(await state(later), [4000, 'PARTIAL'])
+    assert.equal((await Payment.findById(second._id)).status, 'REJECTED')
+    assert.equal((await remove('owner', second._id)).status, 409)
+    assert.equal((await call('owner', 'GET', `/receipts/${second._id}`)).status, 409, 'no receipt for a removed payment')
+    await remove('owner', whole._id)
+    assert.deepEqual(await state(later), [0, 'PENDING'])
+
+    // Past its due date the month becomes overdue again, and a payment still waiting does not count.
+    const old = await verified(past, 8000)
+    await fix('owner', old._id, { amount: 100 })
+    assert.deepEqual(await state(past), [100, 'OVERDUE'])
+    const waiting = await pay(past, 500)
+    assert.equal((await fix('owner', waiting._id, { amount: 700 })).status, 200)
+    assert.deepEqual(await state(past), [100, 'OVERDUE'])
+
+    const photo = (name, type) => { const form = new FormData(); form.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type }), name); return form }
+    assert.equal((await call('owner', 'POST', `/payments/${old._id}/proof`, photo('a.txt', 'text/plain'))).status, 400)
+    assert.equal((await call('owner', 'POST', `/payments/${old._id}/proof`, photo('a.png', 'image/png'))).status, 201)
+    assert.equal((await call('owner', 'POST', `/payments/${old._id}/proof`, photo('b.png', 'image/png'))).status, 409, 'a verified photo stays')
+    assert.equal((await call('viewer', 'GET', `/payments/${old._id}/proof`)).status, 403)
+    const seen = await fetch(`${base_url()}/api/payments/${old._id}/proof`, { headers: { cookie: `accessToken=${who.owner}` } })
+    assert.deepEqual([seen.status, seen.headers.get('content-type'), (await Payment.findById(old._id)).hasProof], [200, 'image/png', true])
+    assert.equal((await fetch(`${base_url()}/api/payments/${old._id}/proof`)).status, 401)
+
+    const list = (await ok('owner', 'GET', '/payments/collectable')).dues.find((d) => String(d.tenantId) === String(tenant._id) && String(d.rentDueId) === String(past._id))
+    assert.deepEqual([String(list.propertyId), list.amount, list.paidAmount, list.balance], [String(base.property), 8000, 100, 7900])
   })
 
   it('signs the phone apps in with a token, and never trusts their cookies', async () => {

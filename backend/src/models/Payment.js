@@ -53,6 +53,41 @@ const paymentSchema = new mongoose.Schema(
       index: true,
     },
 
+    // An optional photo of the payment. Read only through the signed-in route that checks who is asking.
+    proof: {
+      type: new mongoose.Schema({
+        storage: { type: String, enum: ['cloudinary', 'database'], required: true },
+        publicId: String,
+        resourceType: String,
+        format: String,
+        fileId: mongoose.Schema.Types.ObjectId,
+        mimeType: String,
+        bytes: Number,
+        uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        uploadedAt: Date,
+      }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+    hasProof: {
+      type: Boolean,
+      default: false,
+    },
+
+    // Every time a wrong entry was put right: what it was, what it became, who did it and why.
+    corrections: {
+      type: [new mongoose.Schema({
+        at: { type: Date, default: Date.now },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        byName: String,
+        reason: { type: String, trim: true, maxlength: 200 },
+        removed: { type: Boolean, default: false },
+        from: { type: mongoose.Schema.Types.Mixed },
+        to: { type: mongoose.Schema.Types.Mixed },
+      }, { _id: false })],
+      default: undefined,
+    },
+
     // Issued when the payment is verified, e.g. THY-2026-000123.
     receiptNumber: {
       type: String,

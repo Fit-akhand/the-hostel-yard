@@ -238,3 +238,8 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
   .printable, .printable * { color: #000 !important; border-color: #bbb !important; }
   .printable { border: 0 !important; padding: 0 !important; }
 }
+
+/* A section that slides down under the thing that was tapped. */
+@keyframes thy-open { from { opacity: 0; transform: translateY(-8px) } to { opacity: 1; transform: translateY(0) } }
+.thy-open { animation: thy-open .22s ease-out }
+@media (prefers-reduced-motion: reduce) { .thy-open { animation: none } }

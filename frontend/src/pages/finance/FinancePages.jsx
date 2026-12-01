@@ -15,6 +15,8 @@ import { monthLabel, todayIndia } from '../../utils/dates'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
+import { DueList } from '../../components/money/DueList'
+import { PaymentRow } from '../../components/money/PaymentRows'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -26,16 +28,40 @@ import { useAuthStore } from '../../store/authStore'
 export function RentPage() {
   const user = useAuthStore((s) => s.user)
   const [status, setStatus] = useState('')
-  const dues = useQuery({
-    queryKey: ['rent-dues', status],
-    queryFn: () => rentApi.dues(status ? { status } : {}),
-  })
+  const dues = useQuery({ queryKey: ['rent-dues'], queryFn: () => rentApi.dues() })
   const plans = useQuery({ queryKey: ['rent-plans'], queryFn: () => rentApi.plans() })
   const qc = useQueryClient()
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const inProperty = (row) =>
     !currentPropertyId || (row.property?._id || row.property) === currentPropertyId
   const visibleDues = asArray(dues.data).filter(inProperty)
+  const [search, setSearch] = useState('')
+  const [ofMonth, setOfMonth] = useState('')
+  // Where each resident sleeps, so a room number can be searched too.
+  const stays = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list(), retry: false })
+  const place = new Map(asArray(stays.data).filter((a) => a.status === 'ACTIVE' && a.room && a.bed).map((a) => [String(a.tenant?._id || a.tenant), `Room ${a.room.roomNumber} · Bed ${a.bed.bedNumber}`]))
+  const months = [...new Set(visibleDues.map((d) => d.billingMonth))].sort().reverse()
+  const words = search.trim().toLowerCase()
+  const rentRows = visibleDues
+    .map((d) => ({
+      rentDueId: d._id,
+      name: d.tenant?.name || 'Resident',
+      phone: d.tenant?.phone,
+      place: place.get(String(d.tenant?._id)) || null,
+      property: d.property?.name,
+      propertyId: d.property?._id || d.property,
+      billingMonth: d.billingMonth,
+      amount: d.amount,
+      paidAmount: d.paidAmount,
+      dueDate: d.dueDate,
+      status: d.status,
+      canCollect: d.status !== 'CANCELLED' && can(user, PERMISSIONS.COLLECT_RENT),
+      canVerify: can(user, PERMISSIONS.VERIFY_PAYMENTS),
+    }))
+  const listed = rentRows
+    .filter((d) => !ofMonth || d.billingMonth === ofMonth)
+    .filter((d) => !status || d.status === status)
+    .filter((d) => !words || [d.name, d.phone, d.place].join(' ').toLowerCase().includes(words))
   const visiblePlans = asArray(plans.data).filter(inProperty)
   const [genOpen, setGenOpen] = useState(false)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
@@ -93,28 +119,21 @@ export function RentPage() {
           </div>
         </div>
       </Modal>
-      <div className="mb-4">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_12rem_12rem]">
+        <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search rent by name, phone or room" />
+        <Select value={ofMonth} aria-label="Month" onChange={(e) => setOfMonth(e.target.value)}>
+          <option value="">All months</option>
+          {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+        </Select>
+        <Select value={status} aria-label="Status" onChange={(e) => setStatus(e.target.value)}>
           <option value="">All dues</option>
           {['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
-      <DataTable
-        loading={dues.isLoading}
-        error={dues.error}
-        rows={visibleDues}
-        rowTo={(d) => `/rent/${d._id}`}
-        emptyTitle="No rent dues"
-        emptyDescription="Create rent plans for your tenants, then use Generate monthly dues."
-        columns={[
-          { key: 'tenant', header: 'Tenant', render: (d) => nameOf(d.tenant) },
-          { key: 'billingMonth', header: 'Month' },
-          { key: 'amount', header: 'Amount', render: (d) => <span>{formatINR(d.amount)}{d.lateFee ? <span className="block text-xs text-warning">incl. late fee {formatINR(d.lateFee)}</span> : null}</span> },
-          { key: 'paidAmount', header: 'Paid', render: (d) => formatINR(d.paidAmount) },
-          { key: 'status', header: 'Status', render: (d) => <StatusBadge status={d.status} /> },
-          { key: 'dueDate', header: 'Due', render: (d) => formatDate(d.dueDate) },
-        ]}
-      />
+      {dues.isLoading ? <TableSkeleton rows={5} /> : null}
+      {dues.isError ? <ErrorState message={dues.error.message} onRetry={dues.refetch} /> : null}
+      {dues.data && !listed.length ? <EmptyState title="No rent dues" description={search || ofMonth || status ? 'Nothing matches. Clear the search or the filters.' : 'Create rent plans for your tenants, then use Generate monthly dues.'} /> : null}
+      <DueList dues={listed} all={rentRows} resetKey={`${search}|${ofMonth}|${status}`} />
       <h2 className="mt-10 font-display text-2xl">Rent plans</h2>
       <DataTable
         rows={visiblePlans}
@@ -357,6 +376,7 @@ export function PaymentDetailPage() {
         <p>{formatDate(p?.paymentDate)}</p>
         <p>Reference {p?.transactionReference || '—'}</p>
         <p>{p?.notes || ''}</p>
+        {p ? <ul className="border-t border-line"><PaymentRow payment={p} canAddPhoto={can(user, PERMISSIONS.COLLECT_RENT) || can(user, PERMISSIONS.VERIFY_PAYMENTS)} /></ul> : null}
         {p?.status === 'VERIFIED' ? <Link to={`/receipts/${paymentId}`}><Button variant="secondary">View receipt {p.receiptNumber ? `(${p.receiptNumber})` : ''}</Button></Link> : null}
         {p?.status === 'PENDING' && can(user, PERMISSIONS.VERIFY_PAYMENTS) ? (
           <Button onClick={() => verify.mutate()} loading={verify.isPending}>Verify</Button>

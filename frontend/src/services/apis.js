@@ -119,6 +119,14 @@ export const paymentApi = {
   create: (body) => mutate('post', '/payments', body, 'payment'),
   verify: (id) => mutate('post', `/payments/${id}/verify`, {}, 'payment'),
   reject: (id, body) => mutate('post', `/payments/${id}/reject`, body, 'payment'),
+  correct: (id, body) => mutate('patch', `/payments/${id}/correct`, body),
+  remove: (id, body) => mutate('post', `/payments/${id}/remove`, body),
+  proofUrl: (id) => `${apiClient.defaults.baseURL}/payments/${id}/proof`,
+  addProof: (id, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post(`/payments/${id}/proof`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
   tenantSummary: () => get('/payments/tenant/summary', undefined, 'information'),
   tenantCreate: (body) => mutate('post', '/payments/tenant', body, 'payment'),
   tenantHistory: async (params) => {
