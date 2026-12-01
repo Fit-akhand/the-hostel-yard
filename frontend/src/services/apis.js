@@ -415,6 +415,20 @@ export const listingApi = {
   save: (propertyId, body) => mutate('put', `/listings/${propertyId}`, body),
 }
 
+// The resident's own profile picture, and the team's view of it.
+export const pictureApi = {
+  info: () => get('/me/photo/info'),
+  mineUrl: () => `${apiClient.defaults.baseURL}/me/photo`,
+  // The date in the address makes a new picture show at once.
+  residentUrl: (tenantId, at) => `${apiClient.defaults.baseURL}/tenants/${tenantId}/profile-picture${at ? `?v=${encodeURIComponent(at)}` : ''}`,
+  save: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post('/me/photo', form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
+  remove: () => apiClient.delete('/me/photo').then((r) => pickData(unwrap(r))),
+}
+
 // Signed-in resident (tenant portal).
 export const residentApi = {
   dashboard: () => get('/me/dashboard'),

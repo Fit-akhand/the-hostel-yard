@@ -320,7 +320,7 @@ export const getRentDues = async ({
     await RentDue.find(filter)
       .populate(
         'tenant',
-        'name phone email status'
+        'name phone email status profilePictureAt'
       )
       .populate(
         'property',

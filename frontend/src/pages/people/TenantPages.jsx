@@ -18,6 +18,7 @@ import { DepositPanel } from './DepositPages'
 import { TenantProfile } from './TenantProfile'
 import { KycPanel } from '../kyc/KycPanel'
 import { TenantCards } from './TenantCards'
+import { ResidentAvatar } from '../../components/people/ResidentAvatar'
 import { mayShift, ShiftRoomModal } from '../../components/people/ShiftRoomModal'
 
 export function TenantListPage() {
@@ -343,7 +344,8 @@ export function TenantDetailPage() {
         }
       />
       {shiftOpen ? <ShiftRoomModal tenant={t} propertyId={t.property?._id || t.property} onClose={() => setShiftOpen(false)} /> : null}
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {t?.profilePictureAt ? <ResidentAvatar tenantId={t._id} name={t.name} pictureAt={t.profilePictureAt} className="h-16 w-16 rounded-full" /> : null}
         <StatusBadge status={t?.status} />
         {active ? (
           <span className="text-sm text-ink-600">

@@ -5,11 +5,17 @@ import { kycApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, StatusBadge, TableSkeleton } from '../../components/ui'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { PrivateImage } from '../../components/docs/PrivateFile'
+import { ResidentAvatar } from '../../components/people/ResidentAvatar'
 
 const PAGE = 24
 const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
+// The resident's own photo first, then the one taken at booking, then initials.
 function Photo({ tenant }) {
+  return <ResidentAvatar tenantId={tenant._id} name={tenant.name} pictureAt={tenant.profilePictureAt} className="h-20 w-20 rounded-2xl text-2xl" fallback={<BookingPhoto tenant={tenant} />} />
+}
+
+function BookingPhoto({ tenant }) {
   const [broken, setBroken] = useState(false)
   if (tenant.photoId && !broken) {
     return <PrivateImage src={kycApi.fileUrl(tenant._id, tenant.photoId)} alt={`Photo of ${tenant.name}`} loading="lazy" onError={() => setBroken(true)} className="h-20 w-20 shrink-0 rounded-2xl border border-line object-cover" />

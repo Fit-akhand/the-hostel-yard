@@ -8,6 +8,7 @@ import { myGuestApi, residentApi, residentDocsApi } from '../../services/apis'
 import { Badge, Button, Card, ErrorState, Skeleton } from '../../components/ui'
 import { DocumentThumbs } from '../../components/docs/DocumentThumbs'
 import { Empty, Greeting, IconCircle, Line, Panel, QuickActions, Stat } from '../../components/dashboard/parts'
+import { AddPictureReminder } from '../../components/people/ProfilePicture'
 import { floorName } from '../inventory/RoomMapForms'
 import { formatDate, formatINR } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
@@ -22,9 +23,9 @@ const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 <
 
 function Fact({ icon: Icon, label, children }) {
   return (
-    <li className="flex items-center gap-2.5 text-sm">
-      <Icon size={16} className="shrink-0 text-ink-500" aria-hidden="true" />
-      <span className="text-ink-600">{label}:</span> <span className="min-w-0 truncate font-semibold text-ink-950">{children}</span>
+    <li className="flex min-w-0 items-start gap-2.5 text-sm">
+      <Icon size={16} className="mt-0.5 shrink-0 text-ink-500" aria-hidden="true" />
+      <span className="shrink-0 text-ink-600">{label}:</span> <span className="min-w-0 break-words font-semibold text-ink-950">{children}</span>
     </li>
   )
 }
@@ -102,6 +103,7 @@ export function TenantDashboardPage() {
       </Greeting>
 
       <Notices />
+      <AddPictureReminder name={data.name} />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat icon={CalendarClock} tone="red" label={nextDue?.overdue ? 'Rent overdue' : 'Next rent due'} value={nextDue ? formatINR(nextDue.amount) : rent ? formatINR(rent.monthly) : '—'} colorValue={Boolean(nextDue)}
@@ -113,15 +115,15 @@ export function TenantDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <Card className="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[180px_minmax(0,1fr)_230px] xl:col-span-8">
-          <div className="flex min-h-36 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-red-500/15 via-orange-500/10 to-blue-500/15 text-center">
+        <Card className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:flex-wrap xl:col-span-8">
+          <div className="flex min-h-36 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-red-500/15 via-orange-500/10 to-blue-500/15 text-center md:w-[180px] md:shrink-0">
             <BedDouble size={48} strokeWidth={1.5} className="text-brand" aria-hidden="true" />
             <p className="mt-2 text-3xl font-bold text-ink-950">{stay?.roomNumber || '—'}</p>
             <p className="text-sm text-ink-700">{stay ? `Bed ${stay.bedNumber}` : 'No bed yet'}</p>
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 md:grow-[999] md:basis-[270px]">
             <h2 className="mb-3 text-xl font-bold text-ink-950">{stay ? `Room ${stay.roomNumber} · Bed ${stay.bedNumber}` : 'Your bed is not given yet'}</h2>
-            <ul className="grid gap-2">
+            <ul className="grid grid-cols-1 gap-2">
               {data.property ? <Fact icon={Building2} label="Property">{data.property}</Fact> : null}
               {stay ? <Fact icon={Users} label="Room type">{ROOM_TYPE[stay.type] || stay.type}</Fact> : null}
               {stay ? <Fact icon={Layers} label="Floor">{floorName(stay.floor)}</Fact> : null}
@@ -130,7 +132,7 @@ export function TenantDashboardPage() {
             </ul>
             <Link to="/tenant/stay" className="mt-3 inline-block"><Button variant="secondary" size="sm">Room details and move-out</Button></Link>
           </div>
-          <div className="flex flex-col gap-3 rounded-xl border border-line p-4 md:col-span-2 lg:col-span-1">
+          <div className="flex flex-col gap-3 rounded-xl border border-line p-4 md:grow md:basis-[240px]">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-ink-950">Agreement</h3><Badge tone={agreementTone}>{agreementLabel}</Badge></div>
             <dl className="grid gap-2 text-sm">
               <div className="flex justify-between gap-2"><dt className="text-ink-600">Moved in</dt><dd className="font-semibold text-ink-950">{formatDate(agreement.start)}</dd></div>

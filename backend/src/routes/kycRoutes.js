@@ -1,3 +1,4 @@
+import { residentPicture } from '../services/profilePictureService.js'
 import express from 'express'
 import { z } from 'zod'
 
@@ -33,6 +34,14 @@ const termsSchema = z.object({
   bedNumber: z.string().trim().max(20).optional().default(''),
   roomType: z.string().trim().max(20).optional().default(''),
 }).strict()
+
+router.get('/:tenantId/profile-picture', protect, tenantParam, async (req, res, next) => {
+  try {
+    await sendKycFile(res, await residentPicture(req.user, req.params.tenantId))
+  } catch (error) {
+    next(error)
+  }
+})
 
 router.get('/:tenantId/kyc', protect, tenantParam, handle(async (req) => kycView(await loadTenantForStaff(req.user, req.params.tenantId))))
 

@@ -1,4 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
+import { MyProfilePicture } from '../../components/people/ProfilePicture'
+import { useAuthStore } from '../../store/authStore'
+import { ProfilePage } from '../properties/PropertyPages'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
@@ -298,4 +301,12 @@ export function TenantNotificationsPage() {
   )
 }
 
-export { ProfilePage as TenantProfilePage } from '../properties/PropertyPages'
+export function TenantProfilePage() {
+  const user = useAuthStore((s) => s.user)
+  return (
+    <div className="grid max-w-xl gap-4">
+      <MyProfilePicture name={user?.name} />
+      <ProfilePage />
+    </div>
+  )
+}

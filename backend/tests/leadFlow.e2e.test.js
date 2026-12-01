@@ -1162,6 +1162,42 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await shift('owner', { tenantId: String(other.tenant._id), bedId: String(bedA._id) })).status, 409)
   })
 
+  it('keeps a resident’s own profile photo, shown to them and the team only', async () => {
+    const { Room, Tenant, User } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const account = await User.create({ name: 'Photo Person', phone: '9700400001', role: 'TENANT', status: 'ACTIVE', organization: base.organization })
+    const tenant = await Tenant.create({ ...base, user: account._id, name: 'Photo Person', phone: '9700400001', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    const { generateAccessToken } = await import('../src/utils/token.js')
+    who.pictured = generateAccessToken(account)
+    const photo = (name, type) => { const form = new FormData(); form.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type }), name); return form }
+    const see = async (as, path) => { const r = await fetch(`${base_url()}/api${path}`, { headers: as ? { cookie: `accessToken=${who[as]}` } : {} }); return [r.status, r.headers.get('content-type')?.split(';')[0]] }
+    const theirs = `/tenants/${tenant._id}/profile-picture`
+
+    assert.equal((await call('pictured', 'GET', '/me/photo/info')).data.updatedAt, null)
+    assert.equal((await call('pictured', 'POST', '/me/photo', photo('a.pdf', 'application/pdf'))).status, 400)
+    assert.equal((await call('owner', 'POST', '/me/photo', photo('a.png', 'image/png'))).status, 403, 'only the resident changes it')
+    assert.equal((await call('pictured', 'POST', '/me/photo', photo('a.png', 'image/png'))).status, 201)
+    assert.deepEqual(await see('pictured', '/me/photo'), [200, 'image/png'])
+    assert.deepEqual(await see('owner', theirs), [200, 'image/png'])
+    assert.deepEqual(await see('manager', theirs), [200, 'image/png'])
+    assert.equal((await see('viewer', theirs))[0], 200, 'staff who may view residents')
+    assert.equal((await see(null, theirs))[0], 401)
+    // Another resident cannot open it.
+    const other = await User.create({ name: 'Other Person', phone: '9700400002', role: 'TENANT', status: 'ACTIVE', organization: base.organization })
+    await Tenant.create({ ...base, user: other._id, name: 'Other Person', phone: '9700400002', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    who.other = generateAccessToken(other)
+    assert.equal((await see('other', theirs))[0], 403)
+
+    const card = (await ok('owner', 'GET', '/tenants/cards?status=ACTIVE')).tenants.find((t) => String(t._id) === String(tenant._id))
+    const detail = (await ok('owner', 'GET', `/tenants/${tenant._id}`)).tenant
+    assert.ok(card.profilePictureAt && detail.profilePictureAt)
+    assert.equal(detail.profilePicture, undefined, 'where the file is kept is never sent')
+
+    assert.equal((await call('pictured', 'DELETE', '/me/photo')).status, 200)
+    assert.equal((await see('owner', theirs))[0], 404)
+  })
+
   it('signs the phone apps in with a token, and never trusts their cookies', async () => {
     const bcrypt = (await import('bcryptjs')).default
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('App-Test-1', 4) })

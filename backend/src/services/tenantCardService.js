@@ -73,6 +73,7 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
       expectedMoveOutDate: t.expectedMoveOutDate,
       agreementEndDate: t.agreementEndDate,
       photoId: photo?._id || null,
+      profilePictureAt: t.profilePictureAt || null,
       ...(seesRooms.has(property) ? { stay: here ? { roomNumber: here.room?.roomNumber || null, bedNumber: here.bed?.bedNumber || null, floor: here.room?.floor ?? null } : null } : {}),
       ...(seesMoney.has(property) ? { rent: plan.get(id) ? { monthly: plan.get(id).monthlyRent, dueDay: plan.get(id).dueDay } : null, pending: pending.get(id) || { amount: 0, overdue: false } } : {}),
       ...(isOwner(user) || seesDeposits.has(property) ? { deposit: held ? { received: held.amount, agreed: held.agreedAmount || held.amount, settled: held.status === 'SETTLED' } : null } : {}),

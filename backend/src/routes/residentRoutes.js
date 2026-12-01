@@ -7,6 +7,9 @@ import { validate, validateParams } from '../middlewares/validateMiddleware.js'
 import { handle } from '../utils/http.js'
 import { getMyTenancy, giveMyNotice, withdrawMyNotice } from '../services/residentService.js'
 import { getResidentDashboard } from '../services/residentDashboardService.js'
+import { kycUpload } from '../middlewares/kycUpload.js'
+import { sendKycFile } from '../services/kycStorage.js'
+import { myPicture, myPictureInfo, removeMyPicture, saveMyPicture } from '../services/profilePictureService.js'
 import { getMenuForResident } from '../services/foodMenuService.js'
 import { tenantForUser } from '../services/access.js'
 import { residentDocsRouter } from './residentDocsRouter.js'
@@ -34,6 +37,18 @@ router.post(
 router.post('/notice/withdraw', handle((req) => withdrawMyNotice(req.user), { message: 'Your notice has been withdrawn.' }))
 
 router.get('/food-menu', handle((req) => getMenuForResident(req.user)))
+
+// The resident's own profile picture.
+router.get('/photo/info', handle((req) => myPictureInfo(req.user)))
+router.get('/photo', async (req, res, next) => {
+  try {
+    await sendKycFile(res, await myPicture(req.user))
+  } catch (error) {
+    next(error)
+  }
+})
+router.post('/photo', kycUpload, handle((req) => saveMyPicture(req.user, req.file), { status: 201, message: 'Picture saved.' }))
+router.delete('/photo', handle((req) => removeMyPicture(req.user), { message: 'Picture removed.' }))
 
 // Guests: approve or decline requests, and invite your own guests.
 router.get('/guests', handle((req) => listMyPasses(req.user)))

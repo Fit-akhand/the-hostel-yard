@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Badge, Button, StatusBadge } from '../ui'
 import { PayPanel } from './PayPanel'
-import { formatINR, cx, initials } from '../../utils/format'
+import { ResidentAvatar } from '../people/ResidentAvatar'
+import { formatINR, cx } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
 
 const STEP = 40
@@ -16,7 +17,7 @@ function Row({ due, open, onToggle }) {
   return (
     <li ref={box} className={cx('min-w-0 rounded-2xl border bg-card transition-colors', open ? 'border-brand' : 'border-line')}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3 text-left">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand">{initials(due.name)}</span>
+        <ResidentAvatar tenantId={due.tenantId} name={due.name} pictureAt={due.profilePictureAt} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold text-ink-950">{due.name}</span>
           <span className="block truncate text-xs text-ink-500">{[monthLabel(due.billingMonth), due.place || due.property].filter(Boolean).join(' · ')}</span>

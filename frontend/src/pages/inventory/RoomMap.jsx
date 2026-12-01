@@ -14,6 +14,7 @@ import { PERMISSIONS } from '../../config/permissions'
 import { cx, formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { mayShift, ShiftRoomModal } from '../../components/people/ShiftRoomModal'
+import { ResidentAvatar } from '../../components/people/ResidentAvatar'
 
 // One colour per bed state. Occupied is quiet grey and vacant glows red, so free beds stand out.
 export const BED_STATES = {
@@ -144,7 +145,7 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift
             </div>
             {/* Tapping the name opens the resident. */}
             {bed.resident
-              ? <p className="text-sm text-ink-700"><Link to={`/tenants/${bed.resident._id}`} className="font-semibold text-ink-950 underline decoration-ink-300 underline-offset-4 hover:text-brand">{bed.resident.name}</Link>{bedLine(bed).slice(bed.resident.name.length)}</p>
+              ? <p className="flex flex-wrap items-center gap-2 text-sm text-ink-700"><ResidentAvatar tenantId={bed.resident._id} name={bed.resident.name} pictureAt={bed.resident.profilePictureAt} className="h-8 w-8 rounded-full text-xs" /><Link to={`/tenants/${bed.resident._id}`} className="font-semibold text-ink-950 underline decoration-ink-300 underline-offset-4 hover:text-brand">{bed.resident.name}</Link>{bedLine(bed).slice(bed.resident.name.length)}</p>
               : <p className="text-sm text-ink-700">{bedLine(bed)}</p>}
             {bed.resident ? <p className="text-sm text-ink-600">{bed.resident.phone} · since {formatDate(bed.resident.moveInDate)}{bed.monthlyRent != null ? ` · rent ${formatINR(bed.monthlyRent)}` : ''}{bed.pending != null ? (bed.pending ? <strong className="text-danger"> · due {formatINR(bed.pending)}</strong> : ' · nothing due') : ''}</p> : null}
             {bed.booking && bed.state === 'VACATING' ? <p className="text-sm text-info">Booked by {bed.booking.name} for {formatDate(bed.booking.moveInDate)}</p> : null}

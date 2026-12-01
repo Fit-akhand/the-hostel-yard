@@ -61,6 +61,8 @@ import { asArray, asNumber } from '../utils/collections'
 import { Button } from '../components/ui'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { PageLoading } from '../app/PageLoading'
+import { useMyPicture } from '../components/people/ProfilePicture'
+import { PrivateImage } from '../components/docs/PrivateFile'
 import { todayIndia } from '../utils/dates'
 
 /* =========================================================
@@ -247,6 +249,8 @@ function NotificationButton({ to, count }) {
 ========================================================= */
 
 function UserAvatar({ user, dark = false }) {
+  const { url } = useMyPicture(user?.role === 'TENANT')
+  if (user?.role === 'TENANT' && url) return <PrivateImage src={url} alt="Your profile photo" className="h-10 w-10 shrink-0 rounded-full border border-line object-cover" />
   return (
     <div
       className={[

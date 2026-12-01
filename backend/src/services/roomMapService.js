@@ -37,7 +37,7 @@ export const getRoomMap = async ({ user, propertyId }) => {
     Property.find({ _id: { $in: ids }, organization: user.organization, status: 'ACTIVE' }).select('name floors').sort({ name: 1 }).lean(),
     Room.find({ ...scope, deletedAt: null }).select('property roomNumber floor type capacity status').lean(),
     Bed.find({ ...scope, deletedAt: null }).select('room bedNumber status').lean(),
-    Allocation.find({ ...scope, status: 'ACTIVE' }).select('bed tenant').populate('tenant', 'name phone status moveInDate expectedMoveOutDate').lean(),
+    Allocation.find({ ...scope, status: 'ACTIVE' }).select('bed tenant').populate('tenant', 'name phone status moveInDate expectedMoveOutDate profilePictureAt').lean(),
     Booking.find({ ...scope, status: { $in: OPEN_BOOKING_STATUSES }, bed: { $ne: null } }).select('bed guest.name guest.phone expectedMoveInDate').lean(),
   ])
   const tenantIds = allocations.map((a) => a.tenant?._id).filter(Boolean)
@@ -72,7 +72,7 @@ export const getRoomMap = async ({ user, propertyId }) => {
       bookable: !booking && room.status === 'ACTIVE' && (state === 'VACANT' || (state === 'VACATING' && Boolean(resident.expectedMoveOutDate))),
       booked: Boolean(booking),
       ...(resident && seesPeople.has(property)
-        ? { resident: { _id: resident._id, name: resident.name, phone: resident.phone, moveInDate: resident.moveInDate } }
+        ? { resident: { _id: resident._id, name: resident.name, phone: resident.phone, moveInDate: resident.moveInDate, profilePictureAt: resident.profilePictureAt || null } }
         : {}),
       ...(booking && seesBookings.has(property)
         ? { booking: { _id: booking._id, name: booking.guest?.name || null, phone: booking.guest?.phone || null, moveInDate: day(booking.expectedMoveInDate) } }

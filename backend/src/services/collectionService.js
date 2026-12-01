@@ -21,7 +21,7 @@ export const listCollectable = async ({ user, propertyId = null }) => {
 
   const dues = await RentDue.find({ organization: user.organization, property: { $in: ids }, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } })
     .select('tenant property billingMonth dueDate amount paidAmount status')
-    .populate('tenant', 'name phone')
+    .populate('tenant', 'name phone profilePictureAt')
     .populate('property', 'name')
     .sort({ dueDate: 1 })
     .lean()
@@ -38,6 +38,7 @@ export const listCollectable = async ({ user, propertyId = null }) => {
     .map((d) => ({
       rentDueId: d._id,
       tenantId: d.tenant._id,
+      profilePictureAt: d.tenant.profilePictureAt || null,
       propertyId: d.property?._id || null,
       amount: d.amount,
       paidAmount: d.paidAmount,

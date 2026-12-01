@@ -45,6 +45,8 @@ export function RentPage() {
   const rentRows = visibleDues
     .map((d) => ({
       rentDueId: d._id,
+      tenantId: d.tenant?._id,
+      profilePictureAt: d.tenant?.profilePictureAt,
       name: d.tenant?.name || 'Resident',
       phone: d.tenant?.phone,
       place: place.get(String(d.tenant?._id)) || null,
