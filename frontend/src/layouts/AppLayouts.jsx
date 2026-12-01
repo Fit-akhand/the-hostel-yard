@@ -1,5 +1,6 @@
 import { LoginVisual } from '../components/auth/LoginVisual'
 import { DemoBanner } from '../components/ui/DemoBanner'
+import { MaintenanceBanner } from '../components/ui/MaintenanceBanner'
 import { GlobalSearch } from '../components/ui/GlobalSearch'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useThemeStore } from '../store/themeStore'
@@ -57,6 +58,8 @@ import {
   residentApi,
 } from '../services/apis'
 import { initials, nameOf } from '../utils/format'
+import { useMyPicture } from '../components/people/ProfilePicture'
+import { PrivateImage } from '../components/docs/PrivateFile'
 import { asArray, asNumber } from '../utils/collections'
 import { Button } from '../components/ui'
 import { ErrorBoundary } from '../app/ErrorBoundary'
@@ -246,6 +249,8 @@ function NotificationButton({ to, count }) {
 ========================================================= */
 
 function UserAvatar({ user, dark = false }) {
+  const picture = useMyPicture(user?.role === ROLES.TENANT && !user?.isDemo)
+  if (picture) return <PrivateImage src={picture} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
   return (
     <div
       className={[
@@ -775,6 +780,7 @@ export function DashboardLayout() {
 
       <div className="lg:pl-[264px]">
         <DemoBanner />
+        <MaintenanceBanner />
         {/* Header */}
         <header className="safe-top sticky top-0 z-20 border-b border-line bg-card">
           <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">
@@ -938,6 +944,7 @@ export function TenantLayout() {
 
       <div className="lg:pl-[264px]">
         <DemoBanner />
+        <MaintenanceBanner />
         {/* Header */}
         <header className="safe-top sticky top-0 z-20 border-b border-line bg-card">
           <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">

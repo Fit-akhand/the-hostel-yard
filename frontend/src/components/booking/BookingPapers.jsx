@@ -9,7 +9,6 @@ import { PhotoButton } from '../camera/PhotoButton'
 import { IdCheck } from './IdCheck'
 import { compressImage } from '../../utils/imageCompress'
 import { toast } from '../../store/toastStore'
-import { toInputDate } from '../../utils/format'
 import { isFullName, missingPersonDetails } from '../../utils/licence'
 
 export const PAPER_PHOTOS = { PHOTO: 'Their photo', ID_FRONT: 'ID card (front)', ID_BACK: 'ID card (back)' }
@@ -18,14 +17,13 @@ export const papersForm = (details = {}) => ({
   fatherName: details.fatherName || '',
   motherName: details.motherName || '',
   singleNameOk: Boolean(details.singleNameOk),
-  dateOfBirth: details.dateOfBirth ? toInputDate(details.dateOfBirth) : '',
   permanentAddress: details.permanentAddress || '',
   idType: details.idType || '',
   idNumber: '',
 })
 
 // Only what was typed is sent, so saving again does not wipe the stored last 4 digits.
-export const papersBody = (form) => Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== '' || !['idNumber', 'dateOfBirth', 'idType'].includes(key)))
+export const papersBody = (form) => Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== '' || !['idNumber', 'idType'].includes(key)))
 export const hasPapers = (form) => Object.values(form).some((v) => v !== false && String(v).trim() !== '')
 
 // With `required`, every detail the licence agreement needs must be filled in.
@@ -40,7 +38,6 @@ export function PapersFields({ value, onChange, idLast4, required }) {
         <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" checked={value.singleNameOk} onChange={(e) => onChange({ ...value, singleNameOk: e.target.checked })} />
         A person here has only one name on their ID
       </label>
-      <Field label="Date of birth"><Input type="date" value={value.dateOfBirth} onChange={set('dateOfBirth')} /></Field>
       <Field label="ID type" required={required}><Select value={value.idType} onChange={set('idType')} required={required}><option value="">Choose…</option>{Object.entries(ID_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
       <Field label="ID number" required={required && !idLast4} hint={idLast4 ? `Saved: ending ${idLast4}. Type again only to change it.` : 'Only the last 4 characters are stored.'}><Input value={value.idNumber} onChange={set('idNumber')} required={required && !idLast4} minLength={4} maxLength={30} autoComplete="off" /></Field>
       <div className="sm:col-span-2"><Field label="Permanent address" required={required}><Textarea rows={2} value={value.permanentAddress} onChange={set('permanentAddress')} required={required} maxLength={400} /></Field></div>

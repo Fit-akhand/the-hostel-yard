@@ -19,16 +19,13 @@ export const createTenantPaymentSchema =
       ),
 
     method: z
-      .literal('UPI'),
+      .enum(['UPI', 'BANK_TRANSFER']),
 
-    // A UPI reference (UTR) is always 12 digits. GPay, PhonePe, Paytm and every bank show the same number.
+    // Checked below: the rule depends on how the money was sent.
     transactionReference: z
       .string()
       .trim()
-      .regex(
-        /^\d{12}$/,
-        'Enter the 12 digit UPI reference number (UTR) from your payment app'
-      ),
+      .toUpperCase(),
 
     paymentDate: z
       .string()
@@ -45,4 +42,16 @@ export const createTenantPaymentSchema =
         'Notes cannot exceed 500 characters'
       )
       .optional(),
+  })
+  .superRefine((data, ctx) => {
+    // A UPI reference (UTR) is always 12 digits. GPay, PhonePe, Paytm and every bank show the same number.
+    // Bank transfers (IMPS, NEFT, RTGS) give 12 to 22 letters and digits.
+    const upi = data.method === 'UPI'
+    if (!(upi ? /^\d{12}$/ : /^[A-Z0-9]{12,22}$/).test(data.transactionReference)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['transactionReference'],
+        message: upi ? 'Enter the 12 digit UPI reference number (UTR) from your payment app' : 'Enter the 12 to 22 character reference number of your bank transfer',
+      })
+    }
   })

@@ -1,14 +1,17 @@
 import crypto from 'crypto'
 
+import Allocation from '../models/Allocation.js'
 import GuestPass from '../models/GuestPass.js'
 import Property from '../models/Property.js'
 import Tenant from '../models/Tenant.js'
+import '../models/Bed.js'
+import '../models/Room.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { deliver } from '../messaging/deliveryService.js'
 import { normalizePhone } from '../messaging/phone.js'
 import { effectiveStatus, newCode, readLink, signLink, todayInIndia, visitDateProblem } from '../utils/passRules.js'
 import {
-  accessiblePropertyIds, checkPropertyAccess, createError, isDemoOrganization, isOwner,
+  accessiblePropertyIds, checkPropertyAccess, createError, isDemoOrganization,
   notifyStaff, notifyTenantInApp, tenantForUser,
 } from './access.js'
 
@@ -128,6 +131,7 @@ const decide = async (pass, { decision, reason }, via) => {
     message: `${tenant?.name || 'A resident'} ${approved ? 'approved' : 'declined'} ${saved.visitorName} for ${saved.visitDate}.`,
     data: { passId: saved._id },
     external: false,
+    includeOwner: false,
   })
   if (approved && tenant) background(tellVisitor(saved, tenant, property?.name))
   return saved
@@ -297,8 +301,17 @@ export const cancelMine = async (user, id) => {
 }
 
 // --------------------------------------------------
-// OWNER / MANAGER / STAFF (the gate)
+// MANAGER / STAFF (the gate)
 // --------------------------------------------------
+
+// Where the resident being visited sleeps. For the team only: never added to anything a visitor can open.
+const withStay = async (passes) => {
+  const tenants = passes.map((p) => p.tenant?._id || p.tenant).filter(Boolean)
+  const stays = await Allocation.find({ tenant: { $in: tenants }, status: 'ACTIVE' })
+    .select('tenant room bed').populate('room', 'roomNumber floor').populate('bed', 'bedNumber').lean()
+  const byTenant = new Map(stays.map((s) => [String(s.tenant), { room: s.room?.roomNumber || null, bed: s.bed?.bedNumber || null, floor: s.room?.floor ?? null }]))
+  return passes.map((p) => ({ ...p, stay: byTenant.get(String(p.tenant?._id || p.tenant)) || null }))
+}
 
 const VIEWS = {
   today: (today) => ({ visitDate: today, tenant: { $ne: null } }),
@@ -322,7 +335,7 @@ export const listPasses = async ({ user, view: name = 'today', propertyId }) => 
     GuestPass.countDocuments({ ...base, ...VIEWS.inside() }),
     GuestPass.countDocuments({ ...base, status: 'APPROVED', visitDate: today }),
   ])
-  return { passes: passes.map(view), counts: { waiting, inside, expected }, today }
+  return { passes: await withStay(passes.map(view)), counts: { waiting, inside, expected }, today }
 }
 
 const gatePass = async (user, id) => {
@@ -332,7 +345,7 @@ const gatePass = async (user, id) => {
   return pass
 }
 
-const populated = async (pass) => view(await pass.populate([{ path: 'tenant', select: 'name phone' }, { path: 'property', select: 'name' }]))
+const populated = async (pass) => (await withStay([view(await pass.populate([{ path: 'tenant', select: 'name phone' }, { path: 'property', select: 'name' }]))]))[0]
 
 export const verifyCode = async ({ user, code }) => {
   const allowed = await accessiblePropertyIds(user, GATE)
@@ -406,10 +419,10 @@ export const requestAtGate = async ({ user, data }) => {
   }
 }
 
-// The link behind the gate QR code. A new code (owner only) makes old printed posters stop working.
+// The link behind the gate QR code. A new code (managers only) makes old printed posters stop working.
 export const getGateLink = async ({ user, propertyId, reset = false }) => {
   await checkPropertyAccess({ user, propertyId, permission: GATE })
-  if (reset && !isOwner(user)) throw createError('Only the owner can replace the gate QR code.', 403)
+  if (reset && user.role !== 'PROPERTY_MANAGER') throw createError('Only a property manager can replace the gate QR code.', 403)
   const property = await Property.findById(propertyId)
   if (!property.visitorCode || reset) {
     property.visitorCode = crypto.randomBytes(9).toString('base64url')

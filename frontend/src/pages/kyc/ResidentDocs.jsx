@@ -13,6 +13,9 @@ import { toast } from '../../store/toastStore'
 import { formatDate } from '../../utils/format'
 import { PublicMessage, PublicShell } from '../public/PublicShell'
 
+// Photo and ID, and anything else already on file.
+const VIEW_KINDS = (documents) => ['PHOTO', 'ID_FRONT', 'ID_BACK', ...new Set(documents.map((d) => d.kind).filter((kind) => !['PHOTO', 'ID_FRONT', 'ID_BACK'].includes(kind)))]
+
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 
 const STATES = {
@@ -90,6 +93,13 @@ function ResidentDocsHome({ api, docPath }) {
         </Card>
       ) : null}
 
+      {!editable && kyc.documents.length ? (
+        <Card className="p-5">
+          <h2 className="mb-4 font-display text-xl text-ink-950">Your photo and ID</h2>
+          <KycUploads documents={kyc.documents} fileUrl={api.fileUrl} kinds={VIEW_KINDS(kyc.documents)} />
+        </Card>
+      ) : null}
+
       {editable ? (
         <>
           <Card className="p-5">
@@ -102,9 +112,9 @@ function ResidentDocsHome({ api, docPath }) {
           </Card>
           <Card className="p-5">
             <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand">Step 2 of 3</p>
-            <h2 className="mb-1 font-display text-xl text-ink-950">Upload your photo and ID</h2>
-            <p className="mb-4 text-sm text-ink-600">Clear photos are fine. Files are stored privately.</p>
-            <KycUploads documents={kyc.documents} fileUrl={api.fileUrl} editable onUpload={async (kind, file) => { await api.upload(kind, file); await refresh() }} onRemove={async (id) => { await api.remove(id); await refresh() }} />
+            <h2 className="mb-1 font-display text-xl text-ink-950">Your photo and ID</h2>
+            <p className="mb-4 text-sm text-ink-600">Your property team adds these. Give your photo and ID to your manager; you can view them here.</p>
+            <KycUploads documents={kyc.documents} fileUrl={api.fileUrl} kinds={VIEW_KINDS(kyc.documents)} />
           </Card>
           <Card className="p-5">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-brand">Step 3 of 3 · read and sign</p>

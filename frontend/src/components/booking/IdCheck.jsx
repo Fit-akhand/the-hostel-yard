@@ -87,7 +87,11 @@ export function IdCheck({ propertyId, onFill, bookedName }) {
   if (!status.data) return null
   const { aadhaar, pan } = status.data
 
-  const done = (person, from) => {
+  const done = (result, from) => {
+    // Date of birth is not part of the booking details, so it is not carried over.
+    const papers = { ...(result.papers || {}) }
+    delete papers.dateOfBirth
+    const person = { ...result, papers }
     onFill(person)
     setFound({ ...person, from })
     setMethod(null)

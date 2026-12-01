@@ -6,6 +6,8 @@ import { Button, Card, Field, Input, PageHeader, Select } from '../../components
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
+import { MyProfilePicture } from '../../components/people/ProfilePicture'
+import { ROLES } from '../../config/permissions'
 
 const TYPES = ['PG', 'HOSTEL', 'HOTEL', 'FLAT', 'OTHER']
 
@@ -131,6 +133,7 @@ export function ProfilePage() {
   return (
     <div className="max-w-xl">
       <PageHeader title="Profile" />
+      {user?.role === ROLES.TENANT ? <MyProfilePicture name={user?.name} /> : null}
       <Card className="p-6">
         <dl className="grid gap-4">
           <Item label="Name" value={user?.name} />

@@ -2,387 +2,136 @@ import PaymentSettings from '../models/PaymentSettings.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { listChanges, recordChange } from './changeLogService.js'
+import { createError, isOwner } from './access.js'
 
-// --------------------------------------------------
-// PROPERTY ACCESS
-// --------------------------------------------------
+// Where each property's money is paid: UPI ID, QR and bank account. Only the owner changes it; managers who
+// may view payment settings can read it. Money always goes straight to the business account.
 
-const checkPropertyAccess = async ({
-  user,
-  propertyId,
-  permission = null,
-}) => {
-  if (!user.organization) {
-    const error = new Error(
-      'User is not associated with an organization.'
-    )
+const EMPTY_BANK = { holder: null, accountNumber: null, ifsc: null, bankName: null }
+const TEXT_FIELDS = ['upiId', 'accountName', 'qrImageUrl', 'paymentInstructions', 'isEnabled']
+const DEFAULT_INSTRUCTIONS = 'Scan the QR and pay your rent.'
 
-    error.statusCode = 400
-    throw error
-  }
-
-  const property = await Property.findOne({
-    _id: propertyId,
-    organization: user.organization,
-  })
-
-  if (!property) {
-    const error = new Error(
-      'Property not found.'
-    )
-
-    error.statusCode = 404
-    throw error
-  }
-
-  // Business Owner has access to
-  // every property in organization.
-  if (
-    user.role === 'BUSINESS_OWNER'
-  ) {
-    return property
-  }
-
-  // Property Manager requires
-  // active assignment.
-  if (
-    user.role === 'PROPERTY_MANAGER'
-  ) {
-    const assignment =
-      await PropertyManagerAssignment.findOne({
-        manager: user._id,
-        property: property._id,
-        status: 'ACTIVE',
-      })
-
-    if (!assignment) {
-      const error = new Error(
-        'You are not assigned to this property.'
-      )
-
-      error.statusCode = 403
-      throw error
-    }
-
-    if (permission) {
-      const requiredPermissions =
-        Array.isArray(permission)
-          ? permission
-          : [permission]
-
-      const hasPermission =
-        requiredPermissions.some(
-          (required) =>
-            assignment.permissions.includes(
-              required
-            )
-        )
-
-      if (!hasPermission) {
-        const error = new Error(
-          'You do not have permission to perform this action.'
-        )
-
-        error.statusCode = 403
-        throw error
-      }
-    }
-
-    return property
-  }
-
-  const error = new Error(
-    'You are not authorized to access this property.'
-  )
-
-  error.statusCode = 403
-  throw error
-}
-
-// --------------------------------------------------
-// CREATE PAYMENT SETTINGS
-// --------------------------------------------------
-
-export const createPaymentSettings = async ({
-  user,
-  propertyId,
-  settingsData,
-}) => {
-  await checkPropertyAccess({
-  user,
-  propertyId,
-  permission:
-    PERMISSIONS.MANAGE_PAYMENT_SETTINGS,
+const snapshot = (settings) => ({
+  ...Object.fromEntries(TEXT_FIELDS.map((f) => [f, settings?.[f] ?? null])),
+  ...Object.fromEntries(Object.keys(EMPTY_BANK).map((f) => [`bank.${f}`, settings?.bank?.[f] ?? null])),
 })
 
-  const existing =
-    await PaymentSettings.findOne({
-      property: propertyId,
-      organization: user.organization,
-    })
+// Records the names of what changed. Values are never recorded or logged.
+const note = async ({ user, property, action, before, after }) => {
+  const fields = Object.keys(after).filter((key) => before[key] !== after[key])
+  if (fields.length) await recordChange({ user, area: 'PAYMENT_DETAILS', action, property, fields })
+}
 
-  if (existing) {
-    const error = new Error(
-      'Payment settings already exist for this property.'
-    )
+const findProperty = async (user, propertyId) => {
+  if (!user.organization) throw createError('User is not associated with an organization.', 400)
+  const property = await Property.findOne({ _id: propertyId, organization: user.organization })
+  if (!property) throw createError('Property not found.', 404)
+  return property
+}
 
-    error.statusCode = 409
-    throw error
+const requireOwner = (user) => {
+  if (!isOwner(user)) throw createError('Only the owner can change payment details.', 403)
+}
+
+const checkViewAccess = async (user, propertyId) => {
+  const property = await findProperty(user, propertyId)
+  if (isOwner(user)) return property
+  if (user.role === 'PROPERTY_MANAGER') {
+    const assignment = await PropertyManagerAssignment.findOne({ manager: user._id, property: property._id, status: 'ACTIVE' })
+    if (!assignment) throw createError('You are not assigned to this property.', 403)
+    if (!assignment.permissions.includes(PERMISSIONS.VIEW_PAYMENT_SETTINGS)) throw createError('You do not have permission to perform this action.', 403)
+    return property
   }
+  throw createError('You are not authorized to access this property.', 403)
+}
 
-  const paymentSettings =
-  await PaymentSettings.create({
+const findSettings = async (user, propertyId) => {
+  const settings = await PaymentSettings.findOne({ property: propertyId, organization: user.organization })
+  if (!settings) throw createError('Payment settings not configured for this property.', 404)
+  return settings
+}
+
+export const createPaymentSettings = async ({ user, propertyId, settingsData }) => {
+  requireOwner(user)
+  await findProperty(user, propertyId)
+  if (await PaymentSettings.exists({ property: propertyId, organization: user.organization })) {
+    throw createError('Payment settings already exist for this property.', 409)
+  }
+  const settings = await PaymentSettings.create({
     organization: user.organization,
     property: propertyId,
-
-    upiId:
-      settingsData.upiId ?? null,
-
-    accountName:
-      settingsData.accountName ?? null,
-
-    qrImageUrl: null,
-
+    upiId: settingsData.upiId ?? null,
+    accountName: settingsData.accountName ?? null,
+    qrImageUrl: settingsData.qrImageUrl ?? null,
     qrImagePublicId: null,
+    bank: settingsData.bank || EMPTY_BANK,
+    paymentInstructions: settingsData.paymentInstructions ?? DEFAULT_INSTRUCTIONS,
+    isEnabled: settingsData.isEnabled ?? true,
+  })
+  await note({ user, property: propertyId, action: 'Added payment details', before: snapshot(null), after: snapshot(settings) })
+  return settings
+}
 
-    paymentInstructions:
-      settingsData.paymentInstructions ??
-      'Scan the QR and pay your rent.',
+export const getPaymentSettings = async ({ user, propertyId }) => {
+  await checkViewAccess(user, propertyId)
+  const settings = await findSettings(user, propertyId)
+  return settings.populate('property', 'name type city state address pincode status')
+}
 
-    isEnabled:
-      settingsData.isEnabled ?? true,
+const change = async ({ user, propertyId, action, apply }) => {
+  requireOwner(user)
+  await findProperty(user, propertyId)
+  const settings = await findSettings(user, propertyId)
+  const before = snapshot(settings)
+  apply(settings)
+  await settings.save()
+  await note({ user, property: propertyId, action, before, after: snapshot(settings) })
+  return settings
+}
+
+export const updatePaymentSettings = ({ user, propertyId, settingsData }) =>
+  change({
+    user, propertyId, action: 'Changed payment details',
+    apply: (settings) => {
+      for (const field of TEXT_FIELDS) if (settingsData[field] !== undefined) settings[field] = settingsData[field]
+      if (settingsData.bank !== undefined) settings.bank = settingsData.bank || EMPTY_BANK
+    },
   })
 
-  return paymentSettings
+export const uploadPaymentQr = async ({ user, propertyId, file }) => {
+  if (!file) throw createError('Payment QR image is required.', 400)
+  return change({ user, propertyId, action: 'Uploaded a QR picture', apply: (settings) => { settings.qrImageUrl = file.path || file.location || file.filename } })
 }
 
-// --------------------------------------------------
-// GET PAYMENT SETTINGS
-// --------------------------------------------------
+export const enablePaymentSettings = ({ user, propertyId }) =>
+  change({ user, propertyId, action: 'Turned payments on', apply: (settings) => { settings.isEnabled = true } })
 
-export const getPaymentSettings = async ({
-  user,
-  propertyId,
-}) => {
-  await checkPropertyAccess({
-  user,
-  propertyId,
-  permission:
-    PERMISSIONS.VIEW_PAYMENT_SETTINGS,
-})
+export const disablePaymentSettings = ({ user, propertyId }) =>
+  change({ user, propertyId, action: 'Turned payments off', apply: (settings) => { settings.isEnabled = false } })
 
-  const paymentSettings =
-    await PaymentSettings.findOne({
-      property: propertyId,
-      organization: user.organization,
-    }).populate(
-      'property',
-      'name type city state address pincode status'
-    )
-
-  if (!paymentSettings) {
-    const error = new Error(
-      'Payment settings not configured for this property.'
-    )
-
-    error.statusCode = 404
-    throw error
+// "Use for all": copies this property's payment details to every other active property.
+export const applyToAllProperties = async ({ user, propertyId }) => {
+  requireOwner(user)
+  await findProperty(user, propertyId)
+  const source = await findSettings(user, propertyId)
+  const copy = {
+    upiId: source.upiId, accountName: source.accountName, qrImageUrl: source.qrImageUrl, qrImagePublicId: source.qrImagePublicId,
+    bank: source.bank?.accountNumber ? source.toObject().bank : EMPTY_BANK, paymentInstructions: source.paymentInstructions, isEnabled: source.isEnabled,
   }
-
-  return paymentSettings
+  const others = await Property.find({ organization: user.organization, status: 'ACTIVE', _id: { $ne: propertyId } }).select('_id').lean()
+  for (const { _id } of others) {
+    const settings = (await PaymentSettings.findOne({ property: _id })) || new PaymentSettings({ organization: user.organization, property: _id })
+    const before = settings.isNew ? snapshot(null) : snapshot(settings)
+    settings.set(copy)
+    await settings.save()
+    await note({ user, property: _id, action: 'Copied from another property', before, after: snapshot(settings) })
+  }
+  return { updated: others.length }
 }
 
-// --------------------------------------------------
-// UPDATE PAYMENT SETTINGS
-// --------------------------------------------------
-
-export const updatePaymentSettings = async ({
-  user,
-  propertyId,
-  settingsData,
-}) => {
-await checkPropertyAccess({
-  user,
-  propertyId,
-  permission:
-    PERMISSIONS.MANAGE_PAYMENT_SETTINGS,
-})
-
-  const paymentSettings =
-    await PaymentSettings.findOne({
-      property: propertyId,
-      organization: user.organization,
-    })
-
-  if (!paymentSettings) {
-    const error = new Error(
-      'Payment settings not configured for this property.'
-    )
-
-    error.statusCode = 404
-    throw error
-  }
-
-  if (
-    settingsData.upiId !== undefined
-  ) {
-    paymentSettings.upiId =
-      settingsData.upiId
-  }
-
-  if (
-    settingsData.accountName !==
-    undefined
-  ) {
-    paymentSettings.accountName =
-      settingsData.accountName
-  }
-
-  if (
-    settingsData.paymentInstructions !==
-    undefined
-  ) {
-    paymentSettings.paymentInstructions =
-      settingsData.paymentInstructions
-  }
-
-  if (
-    settingsData.isEnabled !==
-    undefined
-  ) {
-    paymentSettings.isEnabled =
-      settingsData.isEnabled
-  }
-
-  await paymentSettings.save()
-
-  return paymentSettings
-}
-
-// --------------------------------------------------
-// UPLOAD PAYMENT QR
-// --------------------------------------------------
-
-export const uploadPaymentQr = async ({
-  user,
-  propertyId,
-  file,
-}) => {
-  await checkPropertyAccess({
-    user,
-    propertyId,
-    permission:
-      PERMISSIONS.MANAGE_PAYMENT_SETTINGS,
-  })
-
-  if (!file) {
-    const error = new Error(
-      'Payment QR image is required.'
-    )
-
-    error.statusCode = 400
-    throw error
-  }
-
-  const paymentSettings =
-    await PaymentSettings.findOne({
-      property: propertyId,
-      organization: user.organization,
-    })
-
-  if (!paymentSettings) {
-    const error = new Error(
-      'Payment settings not configured for this property.'
-    )
-
-    error.statusCode = 404
-    throw error
-  }
-
-  // Store the URL/path generated by the upload middleware.
-  paymentSettings.qrImageUrl =
-    file.path || file.location || file.filename
-
-  // Keep public ID null for now.
-  // Cloudinary will populate this later.
-  paymentSettings.qrImagePublicId =
-    paymentSettings.qrImagePublicId || null
-
-  await paymentSettings.save()
-
-  return paymentSettings
-}
-
-// --------------------------------------------------
-// ENABLE PAYMENT SETTINGS
-// --------------------------------------------------
-
-export const enablePaymentSettings = async ({
-  user,
-  propertyId,
-}) => {
- await checkPropertyAccess({
-  user,
-  propertyId,
-  permission:
-    PERMISSIONS.MANAGE_PAYMENT_SETTINGS,
-})
-
-  const paymentSettings =
-    await PaymentSettings.findOne({
-      property: propertyId,
-      organization: user.organization,
-    })
-
-  if (!paymentSettings) {
-    const error = new Error(
-      'Payment settings not configured for this property.'
-    )
-
-    error.statusCode = 404
-    throw error
-  }
-
-  paymentSettings.isEnabled = true
-
-  await paymentSettings.save()
-
-  return paymentSettings
-}
-
-// --------------------------------------------------
-// DISABLE PAYMENT SETTINGS
-// --------------------------------------------------
-
-export const disablePaymentSettings = async ({
-  user,
-  propertyId,
-}) => {
-  await checkPropertyAccess({
-  user,
-  propertyId,
-  permission:
-    PERMISSIONS.MANAGE_PAYMENT_SETTINGS,
-})
-
-  const paymentSettings =
-    await PaymentSettings.findOne({
-      property: propertyId,
-      organization: user.organization,
-    })
-
-  if (!paymentSettings) {
-    const error = new Error(
-      'Payment settings not configured for this property.'
-    )
-
-    error.statusCode = 404
-    throw error
-  }
-
-  paymentSettings.isEnabled = false
-
-  await paymentSettings.save()
-
-  return paymentSettings
+export const getPaymentHistory = async ({ user, propertyId }) => {
+  requireOwner(user)
+  await findProperty(user, propertyId)
+  return { changes: await listChanges({ organization: user.organization, area: 'PAYMENT_DETAILS', property: propertyId }) }
 }

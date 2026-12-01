@@ -19,7 +19,7 @@ import { monthLabel, todayIndia } from '../../utils/dates'
 
 const shortMonth = (month) => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
 const dayOnly = (day) => Number(day.slice(8))
-const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online' }
+const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'Advance' }
 
 const lastMonths = (count = 12) => {
   const [year, month] = todayIndia().split('-').map(Number)

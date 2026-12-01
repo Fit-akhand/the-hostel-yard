@@ -13,7 +13,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { normalizePhone } from '../messaging/phone.js'
 import { bedState, bookingAccess, canBook, paymentStatusFor, tokenPaid } from '../utils/bookingRules.js'
 import { todayInIndia } from '../utils/passRules.js'
-import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS, DEFAULT_LOCK_IN_MONTHS } from '../utils/agreementDates.js'
+import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS } from '../utils/agreementDates.js'
 import { accessiblePropertyIds, checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { heldBedIds } from './bookingHolds.js'
 import { buildReferral } from './referralService.js'
@@ -36,7 +36,7 @@ const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
 // The agreement terms of a booking. The move-out date follows from the move-in date and the length, unless
 // someone sets a different one.
-const termsFor = ({ moveInDay, agreementMonths = DEFAULT_AGREEMENT_MONTHS, lockInMonths = DEFAULT_LOCK_IN_MONTHS, expectedMoveOutDate }) => {
+const termsFor = ({ moveInDay, agreementMonths = DEFAULT_AGREEMENT_MONTHS, lockInMonths = agreementMonths, expectedMoveOutDate }) => {
   if (lockInMonths > agreementMonths) throw createError('The lock-in period cannot be longer than the agreement.', 400)
   const moveOutDay = expectedMoveOutDate ? dayOf(expectedMoveOutDate) : agreementEndDay(moveInDay, agreementMonths)
   if (moveOutDay <= moveInDay) throw createError('The move-out date must be after the move-in date.', 400)
@@ -46,8 +46,12 @@ const termsFor = ({ moveInDay, agreementMonths = DEFAULT_AGREEMENT_MONTHS, lockI
 // Every bed of a property with whether it can be booked for the given day.
 export const bedOptions = async ({ user, propertyId, moveInDate, bookingId = null }) => {
   await checkPropertyAccess({ user, propertyId, permission: BED_VIEW })
-  const moveInDay = moveInDate ? dayOf(moveInDate) : todayInIndia()
+  const rooms = await bedStatesFor(propertyId, moveInDate ? dayOf(moveInDate) : todayInIndia(), bookingId)
+  return rooms.map(({ status, ...room }) => room)
+}
 
+// Every room and bed of a property with its state on a day. No access check: callers decide who may ask.
+export const bedStatesFor = async (propertyId, moveInDay, bookingId = null) => {
   const [rooms, beds, allocations, held] = await Promise.all([
     Room.find({ property: propertyId, status: { $in: ['ACTIVE', 'MAINTENANCE'] } }).select('roomNumber floor type status').sort({ roomNumber: 1 }).collation({ locale: 'en', numericOrdering: true }).lean(),
     Bed.find({ property: propertyId, deletedAt: null }).select('room bedNumber status').sort({ bedNumber: 1 }).collation({ locale: 'en', numericOrdering: true }).lean(),
@@ -66,6 +70,7 @@ export const bedOptions = async ({ user, propertyId, moveInDate, bookingId = nul
       roomNumber: room.roomNumber,
       floor: room.floor,
       type: room.type,
+      status: room.status,
       beds: beds
         .filter((bed) => String(bed.room) === String(room._id))
         .map((bed) => {
@@ -174,9 +179,9 @@ const view = async (user, booking) => bookingView(await booking.populate(POPULAT
 export const upiDetails = async ({ user, propertyId }) => {
   await checkPropertyAccess({ user, propertyId, permission: [PERMISSIONS.MANAGE_BOOKINGS, PERMISSIONS.COLLECT_RENT] })
   const settings = await PaymentSettings.findOne({ organization: user.organization, property: propertyId, isEnabled: true })
-    .select('upiId accountName qrImageUrl')
+    .select('upiId accountName qrImageUrl bank')
     .lean()
-  return { upiId: settings?.upiId || null, accountName: settings?.accountName || null, qrImageUrl: settings?.qrImageUrl || null }
+  return { upiId: settings?.upiId || null, accountName: settings?.accountName || null, qrImageUrl: settings?.qrImageUrl || null, bank: settings?.bank?.accountNumber ? settings.bank : null }
 }
 
 // Money taken on a booking cannot exceed the first month's rent plus the deposit, when those are set.
@@ -374,7 +379,8 @@ export const updateBooking = async ({ user, id, data }) => {
     Object.assign(booking, termsFor({
       moveInDay: dayOf(booking.expectedMoveInDate),
       agreementMonths: data.agreementMonths ?? booking.agreementMonths,
-      lockInMonths: data.lockInMonths ?? booking.lockInMonths,
+      // A lock-in that matches the agreement keeps matching it; a changed one is kept.
+      lockInMonths: data.lockInMonths ?? (booking.lockInMonths === booking.agreementMonths ? undefined : booking.lockInMonths),
       expectedMoveOutDate: data.expectedMoveOutDate || (recalculate ? booking.expectedMoveOutDate : null),
     }))
   }

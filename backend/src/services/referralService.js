@@ -174,7 +174,7 @@ export const payReward = async ({ user, enquiryId, method }) => {
   try {
     const expense = await Expense.create({
       organization: user.organization, property: lead.property, category: 'MARKETING', amount, paymentMethod: method,
-      expenseDate: new Date(todayInIndia()), description: `Referral reward to ${lead.referral.name} for ${lead.name}`.slice(0, 500), recordedBy: user._id,
+      expenseDate: new Date(todayInIndia()), description: `Referral reward to ${lead.referral.name} for ${lead.name}`.slice(0, 500), recordedBy: user._id, source: 'REFERRAL', paidTo: lead.referral.name,
     })
     await remember(lead, { amount, kind: 'PAID_OUT', method, expense: expense._id, by: user._id, byName: user.name })
     return { applied: amount, remaining: 0 }

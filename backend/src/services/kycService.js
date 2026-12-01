@@ -37,7 +37,6 @@ export const missingForSubmit = (tenant) => {
   const kinds = new Set((tenant.kyc?.documents || []).map((doc) => doc.kind))
   const missing = []
   if (!d.fatherName) missing.push("Father's or guardian's name")
-  if (!d.dateOfBirth) missing.push('Date of birth')
   if (!d.permanentAddress) missing.push('Permanent address')
   if (!d.idType) missing.push('ID type')
   if (!d.idLast4) missing.push('Last 4 digits of the ID')

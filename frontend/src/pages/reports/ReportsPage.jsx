@@ -94,11 +94,21 @@ function People({ name, rows, columns, filter }) {
 const state = (map) => (row) => <Badge tone={map[row.state]?.[1]}>{map[row.state]?.[0] || row.state}</Badge>
 const yes = (value) => (value ? <span className="text-success">Yes</span> : <span className="font-semibold text-danger">Missing</span>)
 
-function Rent({ data, month }) {
+function Rent({ data, month, onMonth }) {
   const [filter, setFilter] = useState('')
   const billed = data.rows.length - (data.counts.NOT_BILLED || 0)
   return (
     <div className="grid grid-cols-1 gap-4">
+      {data.hasRent === false ? (
+        <Card className="grid gap-2 border-warning/50 p-4" role="status">
+          <p className="font-semibold text-ink-950">No rent has been raised for {monthLabel(month)}.</p>
+          <p className="text-sm text-ink-600">That is why the figures below are zero. Rent is raised from the Rent page.</p>
+          <div className="flex flex-wrap gap-2">
+            {data.lastRentMonth ? <Button size="sm" onClick={() => onMonth(data.lastRentMonth)}>Show {monthLabel(data.lastRentMonth)}</Button> : null}
+            <Link to="/rent"><Button size="sm" variant="secondary">Open Rent</Button></Link>
+          </div>
+        </Card>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat icon={IndianRupee} tone="blue" label="Rent for the month" value={formatINR(data.billed)} hint={`${billed} residents`} />
         <Stat icon={CheckCircle2} tone="green" label="Collected" value={formatINR(data.collected)} hint={`${data.counts.PAID || 0} paid in full`} colorValue />
@@ -200,6 +210,16 @@ function Money({ data, month }) {
         {'expenses' in now ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={monthLabel(month)} /> : null}
         {'collection' in now && 'expenses' in now ? <Stat icon={CheckCircle2} tone="green" label="Left" value={formatINR(now.collection - now.expenses)} hint="Collection minus expenses" colorValue={now.collection >= now.expenses} /> : null}
       </div>
+      {data.advance ? (
+        <Panel title="Advance rent">
+          <div className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-4">
+            {[[`Received in ${monthLabel(month)}`, data.advance.received], [`Used for rent in ${monthLabel(month)}`, data.advance.used], [`Given back in ${monthLabel(month)}`, data.advance.refunded], ['Still held now', data.advance.held]].map(([label, value]) => (
+              <div key={label}><p className="text-ink-600">{label}</p><p className="text-lg font-bold text-ink-950">{formatINR(value)}</p></div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-ink-500">“Collected” counts rent when it is paid, including rent paid from an advance.</p>
+        </Panel>
+      ) : null}
       <Panel title="Last six months">
         <div className="mb-2 flex gap-4">{lines.map(([key, label]) => <span key={key} className="inline-flex items-center gap-1.5 text-xs text-ink-700"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colors[key] }} aria-hidden="true" />{label}</span>)}</div>
         <div className="h-64">
@@ -286,7 +306,7 @@ export function ReportsPage() {
         <>
           <div className="mb-4 overflow-x-auto"><Tabs value={tab} onChange={(next) => setParams({ tab: next }, { replace: true })} tabs={tabs} /></div>
           <div className={query.isPlaceholderData ? 'opacity-60' : ''}>
-            {tab === 'rent' ? <Rent data={data.rent} month={data.month} /> : null}
+            {tab === 'rent' ? <Rent data={data.rent} month={data.month} onMonth={setMonth} /> : null}
             {tab === 'documents' ? <Documents data={data.documents} /> : null}
             {tab === 'agreements' ? <Agreements data={data.agreements} /> : null}
             {tab === 'money' ? <Money data={data.money} month={data.month} /> : null}

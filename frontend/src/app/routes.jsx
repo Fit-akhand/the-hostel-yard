@@ -31,16 +31,20 @@ import {
   TenantListPage,
 } from '../pages/people/TenantPages'
 import {
-  ExpenseDetailPage,
   ExpenseFormPage,
   ExpenseListPage,
   PaymentDetailPage,
   PaymentListPage,
-  PaymentSettingsPage,
   RentDueDetailPage,
   RentPage,
   RentPlanCreatePage,
 } from '../pages/finance/FinancePages'
+import { PaymentSettingsPage } from '../pages/finance/PaymentSettingsPage'
+import { PricesPage } from '../pages/pricing/PricesPage'
+import { MaintenancePage } from '../pages/settings/MaintenancePage'
+import { ReservePage, ReservationStatusPage } from '../pages/public/ReservePages'
+import { ReservationsPage } from '../pages/bookings/ReservationsPage'
+import { ExpenseDetailPage } from '../pages/finance/ExpenseDetailPage'
 import {
   AnnouncementDetailPage,
   AnnouncementFormPage,
@@ -148,6 +152,8 @@ export function AppRoutes() {
       <Route path="/stays/:orgSlug" element={<StaysPage />} />
       <Route path="/id-check/done" element={<IdCheckDonePage />} />
       <Route path="/stays/:orgSlug/:slug" element={<StayDetailPage />} />
+      <Route path="/stays/:orgSlug/:slug/reserve" element={<ReservePage />} />
+      <Route path="/reservation/:token" element={<ReservationStatusPage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<StaffAppGate />}>
@@ -207,8 +213,11 @@ export function AppRoutes() {
               <Route path="/tenants/:tenantId/sign" element={<SignAgreementPage />} />
             </Route>
 
-            <Route element={<RoleRoute permission={PERMISSIONS.VIEW_TENANTS} />}>
+            <Route element={<RoleRoute roles={[ROLES.PROPERTY_MANAGER, ROLES.STAFF]} permission={PERMISSIONS.VIEW_TENANTS} />}>
               <Route path="/visitors" element={<GatePage />} />
+            </Route>
+
+            <Route element={<RoleRoute permission={PERMISSIONS.VIEW_TENANTS} />}>
               <Route path="/documents" element={<DocumentListPage />} />
               <Route path="/agreements-ending" element={<AgreementsEndingPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
@@ -222,6 +231,10 @@ export function AppRoutes() {
               <Route path="/allocations" element={<AllocationListPage />} />
               <Route path="/allocations/new" element={<AllocationCreatePage />} />
               <Route path="/allocations/:allocationId" element={<AllocationDetailPage />} />
+            </Route>
+
+            <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
+              <Route path="/reservations" element={<ReservationsPage />} />
             </Route>
 
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_BOOKINGS} />}>
@@ -244,6 +257,10 @@ export function AppRoutes() {
             </Route>
 
             <Route path="/payment-settings" element={<PaymentSettingsPage />} />
+            <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD]} />}>
+              <Route path="/prices" element={<PricesPage />} />
+              <Route path="/maintenance-access" element={<MaintenancePage />} />
+            </Route>
 
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_EXPENSES} />}>
               <Route path="/expenses" element={<ExpenseListPage />} />

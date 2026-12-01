@@ -8,6 +8,8 @@ import Allocation from '../models/Allocation.js'
 import User from '../models/User.js'
 import { notifyPaymentOutcome, notifyPaymentSubmitted } from './eventMessaging.js'
 import { nextReceiptNumber } from './receiptNumber.js'
+import { applyAdvancesFor } from './advanceService.js'
+import { referenceUsedElsewhere } from './transactionReferences.js'
 import {
   createNotification,
   createNotifications,
@@ -354,8 +356,11 @@ export const createPayment = async ({
   }
 
   const reference = paymentData.transactionReference?.trim()
+  if (reference && paymentData.method !== 'CASH' && (await referenceUsedElsewhere(rentDue.organization, reference))) {
+    throw createError('This transaction number has already been used for another payment.', 409)
+  }
   if (
-    paymentData.method === 'UPI' &&
+    ['UPI', 'BANK_TRANSFER'].includes(paymentData.method) &&
     reference &&
     (await Payment.exists({ organization: rentDue.organization, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
   ) {
@@ -560,10 +565,10 @@ export const createTenantPayment = async ({
   // ------------------------------------------------
 
   if (
-    paymentData.method !== 'UPI'
+    !['UPI', 'BANK_TRANSFER'].includes(paymentData.method)
   ) {
     throw createError(
-      'Tenants can only submit UPI payments through this endpoint.',
+      'Report a UPI payment or a bank transfer here.',
       400
     )
   }
@@ -588,6 +593,10 @@ export const createTenantPayment = async ({
       'Online payment is currently unavailable for this property.',
       400
     )
+  }
+
+  if (paymentData.method === 'BANK_TRANSFER' && !paymentSettings.bank?.accountNumber) {
+    throw createError('No bank account is set up for this property.', 400)
   }
 
   // ------------------------------------------------
@@ -617,6 +626,10 @@ export const createTenantPayment = async ({
     )
   }
 
+  if (await referenceUsedElsewhere(user.organization, paymentData.transactionReference)) {
+    throw createError('This transaction number has already been used for another payment.', 409)
+  }
+
   // ------------------------------------------------
   // CREATE PAYMENT
   // ------------------------------------------------
@@ -639,7 +652,7 @@ export const createTenantPayment = async ({
       paymentData.amount,
 
     method:
-      'UPI',
+      paymentData.method,
 
     transactionReference:
       paymentData.transactionReference,
@@ -746,7 +759,7 @@ export const getTenantPaymentInformation = async ({
 
       isEnabled: true,
     }).select(
-      'upiId accountName qrImageUrl paymentInstructions isEnabled'
+      'upiId accountName qrImageUrl bank paymentInstructions isEnabled'
     )
 
   return {
@@ -1279,6 +1292,8 @@ try {
 }
 
 await notifyPaymentOutcome(payment, 'REJECTED')
+    // The month is no longer waiting, so advance money can pay it.
+    await applyAdvancesFor([payment.tenant])
 
 return payment
 }

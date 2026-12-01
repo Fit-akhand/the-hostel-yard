@@ -5,7 +5,6 @@ import {
   allocationApi,
   expenseApi,
   paymentApi,
-  paymentSettingsApi,
   propertyApi,
   rentApi,
   tenantApi,
@@ -15,9 +14,13 @@ import { monthLabel, todayIndia } from '../../utils/dates'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
+import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentPhoto'
+import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { ExpenseSummary } from './ExpenseSummary'
+import { EXPENSE_CATEGORIES, EXPENSE_METHODS, expenseWords as words } from '../../utils/expenses'
 import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
@@ -197,6 +200,7 @@ export function RentPlanCreatePage() {
 }
 
 export function RentDueDetailPage() {
+  const [photo, setPhoto] = useState(null)
   const { rentDueId } = useParams()
   const user = useAuthStore((s) => s.user)
   const dues = useQuery({ queryKey: ['rent-dues'], queryFn: () => rentApi.dues() })
@@ -212,17 +216,20 @@ export function RentDueDetailPage() {
   const [payOpen, setPayOpen] = useState(false)
   const [pay, setPay] = useState({ amount: '', method: 'CASH', transactionReference: '', paymentDate: toInputDate(new Date()), notes: '' })
   const collect = useMutation({
-    mutationFn: () =>
-      paymentApi.create({
+    mutationFn: async () => {
+      const payment = await paymentApi.create({
         rentDueId,
         amount: Number(pay.amount),
         method: pay.method,
         transactionReference: pay.method === 'UPI' ? pay.transactionReference : undefined,
         paymentDate: pay.paymentDate,
         notes: pay.notes || undefined,
-      }),
+      })
+      await attachPaymentPhoto(payment._id, photo)
+    },
     onSuccess: () => {
       toast.success('Payment recorded successfully.')
+      setPhoto(null)
       setPayOpen(false)
     },
     onError: (e) => toast.error(e.message),
@@ -277,11 +284,12 @@ export function RentDueDetailPage() {
               <option>UPI</option>
             </Select>
           </Field>
-          <UpiPhoto expected={due ? due.amount - due.paidAmount : 0} onRead={(r) => { if (r.amount || r.utr) setPay((p) => ({ ...p, method: 'UPI', amount: r.amount ?? p.amount, transactionReference: r.utr ?? p.transactionReference })) }} />
+          <UpiPhoto expected={due ? due.amount - due.paidAmount : 0} onFile={setPhoto} onRead={(r) => { if (r.amount || r.utr) setPay((p) => ({ ...p, method: 'UPI', amount: r.amount ?? p.amount, transactionReference: r.utr ?? p.transactionReference })) }} />
           {pay.method === 'UPI' ? (
             <Field label="UPI reference"><Input value={pay.transactionReference} onChange={(e) => setPay({ ...pay, transactionReference: e.target.value })} /></Field>
           ) : null}
           <Field label="Payment date"><Input type="date" value={pay.paymentDate} onChange={(e) => setPay({ ...pay, paymentDate: e.target.value })} /></Field>
+          <PhotoAttach file={photo} onChange={setPhoto} />
         </div>
       </Modal>
     </div>
@@ -355,6 +363,11 @@ export function PaymentDetailPage() {
         <p>{formatDate(p?.paymentDate)}</p>
         <p>Reference {p?.transactionReference || '—'}</p>
         <p>{p?.notes || ''}</p>
+        {p?.hasProof ? (
+          <PrivateFileLink href={paymentApi.proofUrl(paymentId)} className="text-sm font-semibold text-brand hover:underline">View payment photo</PrivateFileLink>
+        ) : p?.status === 'PENDING' && (can(user, PERMISSIONS.COLLECT_RENT) || can(user, PERMISSIONS.VERIFY_PAYMENTS)) ? (
+          <PhotoAttach file={null} onChange={async (file) => { await attachPaymentPhoto(paymentId, file); qc.invalidateQueries({ queryKey: ['payment', paymentId] }) }} />
+        ) : null}
         {p?.status === 'VERIFIED' ? <Link to={`/receipts/${paymentId}`}><Button variant="secondary">View receipt {p.receiptNumber ? `(${p.receiptNumber})` : ''}</Button></Link> : null}
         {p?.status === 'PENDING' && can(user, PERMISSIONS.VERIFY_PAYMENTS) ? (
           <Button onClick={() => verify.mutate()} loading={verify.isPending}>Verify</Button>
@@ -370,8 +383,6 @@ export function PaymentDetailPage() {
   )
 }
 
-const EXPENSE_CATEGORIES = ['ELECTRICITY','WATER','INTERNET','FOOD','MAINTENANCE','SALARY','CLEANING','SUPPLIES','TAX','MARKETING','OTHER']
-const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
 
 // A month of expenses, one block per day with that day's total.
 function DailyExpenses({ propertyId, category }) {
@@ -402,7 +413,7 @@ function DailyExpenses({ propertyId, category }) {
                 {day.items.map((e) => (
                   <li key={e._id}>
                     <Link to={`/expenses/${e._id}`} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm hover:text-brand">
-                      <span>{words(e.category)}{e.description ? ` · ${e.description}` : ''}<span className="block text-xs text-ink-500">{nameOf(e.property)} · {words(e.paymentMethod)} · {e.recordedBy?.name || '—'}</span></span>
+                      <span>{words(e.category)}{e.description ? ` · ${e.description}` : ''}<span className="block text-xs text-ink-500">{e.paidTo ? `To ${e.paidTo} · ` : ''}{nameOf(e.property)} · {words(e.paymentMethod)} · added by {e.recordedBy?.name || '—'}</span></span>
                       <span>{formatINR(e.amount)}</span>
                     </Link>
                   </li>
@@ -433,12 +444,14 @@ export function ExpenseListPage() {
         title="Expenses"
         actions={can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new"><Button>Record expense</Button></Link> : null}
       />
-      <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'DAILY', label: 'Day by day' }, { id: 'ALL', label: 'All entries' }]} /></div>
-      <Select className="mb-4 max-w-xs" aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
-        <option value="">All categories</option>
-        {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
-      </Select>
-      {view === 'DAILY' ? <DailyExpenses propertyId={propertyId} category={category} /> : <DataTable
+      <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'DAILY', label: 'Day by day' }, { id: 'SUMMARY', label: 'Summary' }, { id: 'ALL', label: 'All entries' }]} /></div>
+      {view !== 'SUMMARY' ? (
+        <Select className="mb-4 max-w-xs" aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
+        </Select>
+      ) : null}
+      {view === 'SUMMARY' ? <ExpenseSummary propertyId={propertyId} /> : view === 'DAILY' ? <DailyExpenses propertyId={propertyId} category={category} /> : <DataTable
         loading={query.isLoading}
         error={query.error}
         rows={query.data || []}
@@ -447,7 +460,9 @@ export function ExpenseListPage() {
         columns={[
           { key: 'amount', header: 'Amount', render: (e) => formatINR(e.amount) },
           { key: 'category', header: 'Category' },
+          { key: 'paidTo', header: 'Paid to', render: (e) => e.paidTo || '—' },
           { key: 'property', header: 'Property', render: (e) => nameOf(e.property) },
+          { key: 'addedBy', header: 'Added by', render: (e) => e.recordedBy?.name || '—' },
           { key: 'expenseDate', header: 'Date', render: (e) => formatDate(e.expenseDate) },
           { key: 'status', header: 'Status', render: (e) => <StatusBadge status={e.status} /> },
         ]}
@@ -465,6 +480,7 @@ export function ExpenseFormPage() {
     amount: '',
     paymentMethod: 'UPI',
     expenseDate: toInputDate(new Date()),
+    paidTo: '',
     description: '',
   })
   const [error, setError] = useState('')
@@ -486,16 +502,17 @@ export function ExpenseFormPage() {
           </Field>
           <Field label="Category">
             <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-              {['ELECTRICITY','WATER','INTERNET','FOOD','MAINTENANCE','SALARY','CLEANING','SUPPLIES','TAX','MARKETING','OTHER'].map((c) => <option key={c}>{c}</option>)}
+              {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
             </Select>
           </Field>
           <Field label="Amount"><Input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <Field label="Payment method">
             <Select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>
-              {['CASH','UPI','BANK_TRANSFER','CARD','OTHER'].map((m) => <option key={m}>{m}</option>)}
+              {EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}
             </Select>
           </Field>
           <Field label="Date"><Input type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
+          <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
           <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           {error ? <p className="text-sm text-danger">{error}</p> : null}
           <Button type="submit" loading={mutation.isPending}>Save</Button>
@@ -505,101 +522,3 @@ export function ExpenseFormPage() {
   )
 }
 
-export function ExpenseDetailPage() {
-  const { expenseId } = useParams()
-  const [reason, setReason] = useState('')
-  const [voidOpen, setVoidOpen] = useState(false)
-  const query = useQuery({ queryKey: ['expense', expenseId], queryFn: () => expenseApi.get(expenseId) })
-  const e = query.data
-  const voidExp = useMutation({
-    mutationFn: () => expenseApi.void(expenseId, { reason }),
-    onSuccess: () => { toast.success('Expense voided.'); setVoidOpen(false) },
-    onError: (err) => toast.error(err.message),
-  })
-  return (
-    <div className="max-w-xl">
-      <PageHeader title="Expense" actions={<Button variant="danger" onClick={() => setVoidOpen(true)}>Void</Button>} />
-      <Card className="grid gap-2 p-6">
-        <p className="font-display text-3xl">{formatINR(e?.amount)}</p>
-        <p>{e?.category} · {e?.paymentMethod}</p>
-        <p>{nameOf(e?.property)} · {formatDate(e?.expenseDate)}</p>
-        <p>{e?.description || '—'}</p>
-        <StatusBadge status={e?.status} />
-      </Card>
-      <Modal open={voidOpen} title="Void expense" onClose={() => setVoidOpen(false)} footer={
-        <>
-          <Button variant="secondary" onClick={() => setVoidOpen(false)}>Cancel</Button>
-          <Button variant="danger" loading={voidExp.isPending} onClick={() => voidExp.mutate()}>Void</Button>
-        </>
-      }>
-        <Field label="Reason" required><Textarea value={reason} onChange={(ev) => setReason(ev.target.value)} /></Field>
-      </Modal>
-    </div>
-  )
-}
-
-export function PaymentSettingsPage() {
-  const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
-  const current = usePropertyStore((s) => s.currentPropertyId)
-  const [propertyId, setPropertyId] = useState(current)
-  useEffect(() => { if (current) setPropertyId(current) }, [current])
-  const settings = useQuery({
-    queryKey: ['payment-settings', propertyId],
-    queryFn: () => paymentSettingsApi.get(propertyId),
-    enabled: Boolean(propertyId),
-    retry: false,
-  })
-  const [form, setForm] = useState({ upiId: '', accountName: '', qrImageUrl: '', paymentInstructions: '', isEnabled: true })
-  useEffect(() => {
-    if (settings.data) {
-      setForm({
-        upiId: settings.data.upiId || '',
-        accountName: settings.data.accountName || '',
-        qrImageUrl: settings.data.qrImageUrl || '',
-        paymentInstructions: settings.data.paymentInstructions || '',
-        isEnabled: settings.data.isEnabled !== false,
-      })
-    }
-  }, [settings.data])
-  const save = useMutation({
-    mutationFn: () => {
-      const body = { ...form }
-      if (settings.isError || !settings.data) return paymentSettingsApi.create(propertyId, body)
-      return paymentSettingsApi.update(propertyId, body)
-    },
-    onSuccess: () => toast.success('Payment settings saved.'),
-    onError: (e) => toast.error(e.message),
-  })
-  return (
-    <div className="max-w-xl">
-      <PageHeader title="Payment settings" description="UPI collection details per property. No payment gateway is configured in the backend." />
-      <Field label="Property">
-        <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
-          <option value="">Select</option>
-          {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-        </Select>
-      </Field>
-      {propertyId ? (
-        <Card className="mt-4 grid gap-4 p-6">
-          <Field label="UPI ID"><Input value={form.upiId} onChange={(e) => setForm({ ...form, upiId: e.target.value })} /></Field>
-          <Field label="Account name"><Input value={form.accountName} onChange={(e) => setForm({ ...form, accountName: e.target.value })} /></Field>
-          <Field label="QR image URL"><Input value={form.qrImageUrl} onChange={(e) => setForm({ ...form, qrImageUrl: e.target.value })} /></Field>
-          <Field label="Instructions"><Textarea value={form.paymentInstructions} onChange={(e) => setForm({ ...form, paymentInstructions: e.target.value })} /></Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={form.isEnabled} onChange={(e) => setForm({ ...form, isEnabled: e.target.checked })} />
-            Enabled
-          </label>
-          <div className="flex gap-2">
-            <Button onClick={() => save.mutate()} loading={save.isPending}>Save</Button>
-            {settings.data ? (
-              <>
-                <Button variant="secondary" onClick={() => paymentSettingsApi.enable(propertyId).then(() => toast.success('Enabled.'))}>Enable</Button>
-                <Button variant="secondary" onClick={() => paymentSettingsApi.disable(propertyId).then(() => toast.success('Disabled.'))}>Disable</Button>
-              </>
-            ) : null}
-          </div>
-        </Card>
-      ) : null}
-    </div>
-  )
-}

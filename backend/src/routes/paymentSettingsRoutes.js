@@ -9,6 +9,8 @@ import {
 } from '../controllers/paymentSettingsController.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
+import { handle } from '../utils/http.js'
+import { applyToAllProperties, getPaymentHistory } from '../services/paymentSettingsService.js'
 
 import {
   validate,
@@ -92,6 +94,24 @@ router.patch(
     propertyIdParamSchema
   ),
   disablePaymentSettings
+)
+
+// --------------------------------------------------
+// USE FOR ALL PROPERTIES, AND CHANGE RECORD (owner only)
+// --------------------------------------------------
+
+router.post(
+  '/property/:propertyId/apply-all',
+  protect,
+  validateParams(propertyIdParamSchema),
+  handle((req) => applyToAllProperties({ user: req.user, propertyId: req.params.propertyId }), { message: 'Copied to your other properties.' })
+)
+
+router.get(
+  '/property/:propertyId/history',
+  protect,
+  validateParams(propertyIdParamSchema),
+  handle((req) => getPaymentHistory({ user: req.user, propertyId: req.params.propertyId }))
 )
 
 export default router

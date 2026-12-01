@@ -94,6 +94,8 @@ export const paymentListQuerySchema = z.object({
       'CASH',
       'UPI',
       'ONLINE',
+      'BANK_TRANSFER',
+      'ADVANCE',
     ])
     .optional(),
 
@@ -136,6 +138,6 @@ export const tenantPaymentHistoryQuerySchema = z.object({
     .optional(),
 
   method: z
-    .enum(['CASH', 'UPI', 'ONLINE'])
+    .enum(['CASH', 'UPI', 'ONLINE', 'BANK_TRANSFER', 'ADVANCE'])
     .optional(),
 })

@@ -2,7 +2,6 @@
 import { addDays } from './passRules.js'
 
 export const DEFAULT_AGREEMENT_MONTHS = 11
-export const DEFAULT_LOCK_IN_MONTHS = 3
 
 // The same day some months later; the 31st becomes the last day of a shorter month.
 export const addMonthsToDay = (day, months) => {

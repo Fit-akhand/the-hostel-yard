@@ -38,7 +38,7 @@ const paymentSchema = new mongoose.Schema(
 
     method: {
       type: String,
-      enum: ['CASH', 'UPI', 'ONLINE'],
+      enum: ['CASH', 'UPI', 'ONLINE', 'BANK_TRANSFER', 'ADVANCE'],
       required: true,
     },
 
@@ -54,6 +54,27 @@ const paymentSchema = new mongoose.Schema(
     },
 
     // Issued when the payment is verified, e.g. THY-2026-000123.
+    // An optional photo of the payment. Read only through the signed-in route that checks who is asking.
+    proof: {
+      type: new mongoose.Schema({
+        storage: { type: String, enum: ['cloudinary', 'database'], required: true },
+        publicId: String,
+        resourceType: String,
+        format: String,
+        fileId: mongoose.Schema.Types.ObjectId,
+        mimeType: String,
+        bytes: Number,
+        uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        uploadedAt: Date,
+      }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+    hasProof: {
+      type: Boolean,
+      default: false,
+    },
+
     receiptNumber: {
       type: String,
       default: null,

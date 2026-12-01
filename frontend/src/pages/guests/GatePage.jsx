@@ -14,6 +14,7 @@ import { formatDate, formatDateTime, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { printArea } from '../../utils/print'
 import { publicOrigin } from '../../native/platform'
+import { floorName } from '../inventory/RoomMapForms'
 
 const TABS = [
   { id: 'today', label: 'Today' },
@@ -31,6 +32,7 @@ function PassCard({ pass, today, onAction, busy }) {
         <div className="min-w-0">
           <p className="font-semibold text-ink-950">{pass.visitorName}{pass.guests > 1 ? ` + ${pass.guests - 1}` : ''}{pass.relation ? <span className="font-normal text-ink-600"> · {pass.relation}</span> : null}</p>
           <p className="text-sm text-ink-600">{pass.visitorPhone} · visiting <strong className="text-ink-900">{nameOf(pass.tenant)}</strong> · {nameOf(pass.property)}</p>
+          {pass.stay ? <p className="text-sm font-medium text-ink-900">Room {pass.stay.room || '—'} · Bed {pass.stay.bed || '—'}{pass.stay.floor != null ? ` · ${floorName(pass.stay.floor)}` : ''}</p> : null}
           <p className="text-sm text-ink-600">
             {formatDate(pass.visitDate)}{pass.expectedTime ? `, ${pass.expectedTime}` : ''}
             {pass.checkedInAt ? ` · in ${formatDateTime(pass.checkedInAt)}` : ''}
@@ -88,7 +90,7 @@ function GateQrModal({ open, onClose, properties, initial }) {
             </div>
             <p className="break-all text-center text-xs text-ink-600">{link}</p>
             {isLocal ? <p className="text-xs text-warning">This is a localhost address, so phones cannot open it. Print the QR from your live website.</p> : null}
-            {user?.role === ROLES.BUSINESS_OWNER ? (
+            {user?.role === ROLES.PROPERTY_MANAGER ? (
               <button type="button" className="mx-auto text-xs text-ink-600 underline hover:text-ink-950" onClick={() => { if (window.confirm('Create a new QR code? Printed copies of the old one will stop working.')) reset.mutate() }}>Replace this QR code</button>
             ) : null}
           </>

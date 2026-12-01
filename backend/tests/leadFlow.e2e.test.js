@@ -554,20 +554,29 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
 
   it('works out the move-out date from the agreement and keeps one typed by hand', async () => {
     const booking = await ok('staff', 'POST', '/bookings', { propertyId: ids.property, name: 'Term Person', phone: '9812345701', expectedMoveInDate: today, agreementMonths: 6, lockInMonths: 2 })
+    assert.equal(booking.lockInMonths, 2, 'a changed lock-in is kept')
     const { agreementEndDay } = await import('../src/utils/agreementDates.js')
     assert.equal(booking.expectedMoveOutDate.slice(0, 10), agreementEndDay(today, 6))
     const longer = await ok('staff', 'PATCH', `/bookings/${booking._id}`, { agreementMonths: 12 })
     assert.equal(longer.expectedMoveOutDate.slice(0, 10), agreementEndDay(today, 12))
+    assert.equal(longer.lockInMonths, 2)
     const typed = await ok('staff', 'PATCH', `/bookings/${booking._id}`, { expectedMoveOutDate: agreementEndDay(today, 3) })
     assert.equal(typed.expectedMoveOutDate.slice(0, 10), agreementEndDay(today, 3))
     const kept = await ok('staff', 'PATCH', `/bookings/${booking._id}`, { lockInMonths: 1 })
     assert.equal(kept.expectedMoveOutDate.slice(0, 10), agreementEndDay(today, 3))
-    assert.equal((await call('staff', 'PATCH', `/bookings/${booking._id}`, { lockInMonths: 30 })).status, 400)
+    assert.equal((await call('staff', 'PATCH', `/bookings/${booking._id}`, { lockInMonths: 30 })).status, 400, 'longer than the agreement')
     await ok('staff', 'PATCH', `/bookings/${booking._id}/cancel`, {})
+
+    // Left alone, the lock-in is the whole agreement and follows it.
+    const plain = await ok('staff', 'POST', '/bookings', { propertyId: ids.property, name: 'Same Lock', phone: '9812345702', expectedMoveInDate: today, agreementMonths: 9 })
+    assert.equal(plain.lockInMonths, 9)
+    assert.equal((await ok('staff', 'PATCH', `/bookings/${plain._id}`, { agreementMonths: 7 })).lockInMonths, 7)
+    await ok('staff', 'PATCH', `/bookings/${plain._id}/cancel`, {})
 
     const moved = await mongoose.models.Tenant.findById(ids.walkIn)
     assert.ok(moved.agreementEndDate, 'moving in records when the agreement ends')
     assert.equal(moved.agreementMonths, 11)
+    assert.equal(moved.lockInMonths, 11)
   })
 
   it('tells residents a month ahead, once, and gives the owner and manager the count', async () => {
@@ -829,23 +838,61 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('Session-Test-1', 4) })
     const signIn = async (extra) => {
       const response = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier: 'business_owner1@hy-e2e.test', password: 'Session-Test-1', ...extra }) })
-      const cookie = response.headers.get('set-cookie') || ''
-      const token = /accessToken=([^;]+)/.exec(cookie)?.[1]
-      const claims = token ? jwt.decode(token) : {}
-      return { status: response.status, maxAge: Number(/Max-Age=(\d+)/i.exec(cookie)?.[1]), life: claims.exp - claims.iat, token }
+      return { status: response.status, ...cookies(response) }
+    }
+    const cookies = (response) => {
+      const all = response.headers.getSetCookie()
+      const find = (name) => all.find((c) => c.startsWith(`${name}=`) && !c.startsWith(`${name}=;`))
+      const read = (cookie) => cookie && { value: cookie.slice(cookie.indexOf('=') + 1, cookie.indexOf(';')), maxAge: Number(/Max-Age=(\d+)/i.exec(cookie)?.[1]), path: /Path=([^;]+)/i.exec(cookie)?.[1] }
+      const access = read(find('accessToken'))
+      const claims = access ? jwt.decode(access.value) : {}
+      return { token: access?.value, accessMaxAge: access?.maxAge, life: claims?.exp - claims?.iat, refresh: read(find('refreshToken')) }
+    }
+    const renew = async (value) => {
+      const response = await fetch(`${base}/api/auth/refresh`, { method: 'POST', headers: { cookie: `refreshToken=${value}` } })
+      return { status: response.status, ...cookies(response) }
     }
     const day = 24 * 60 * 60
     for (const [extra, days] of [[{}, 1], [{ rememberMe: false }, 1], [{ rememberMe: true }, 15]]) {
       const result = await signIn(extra)
-      assert.deepEqual([result.status, result.maxAge, result.life], [200, days * day, days * day])
+      assert.deepEqual([result.status, result.accessMaxAge, result.life, result.refresh.maxAge, result.refresh.path], [200, 900, 900, days * day, '/api/auth'])
     }
+
+    // Renewing gives a new pair each time; the sign-in still ends when it was going to.
+    const first = await signIn({})
+    const second = await renew(first.refresh.value)
+    assert.equal(second.status, 200)
+    assert.notEqual(second.refresh.value, first.refresh.value)
+    assert.ok(second.refresh.maxAge <= day && second.refresh.maxAge > day - 120)
+    assert.equal((await renew(first.refresh.value)).status, 200, 'two tabs renewing at once')
+    const third = await renew(second.refresh.value)
+    assert.equal((await renew(first.refresh.value)).status, 401, 'an old token coming back ends the sign-in')
+    assert.equal((await renew(third.refresh.value)).status, 401)
+    who.stolen = third.token
+    assert.equal((await call('stolen', 'GET', '/auth/me')).status, 401)
+
+    const leaving = await signIn({})
+    who.leaving = leaving.token
+    assert.equal((await call('leaving', 'GET', '/auth/me')).status, 200)
+    await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { cookie: `refreshToken=${leaving.refresh.value}` } })
+    assert.deepEqual([(await call('leaving', 'GET', '/auth/me')).status, (await renew(leaving.refresh.value)).status], [401, 401])
+    const stale = await signIn({ rememberMe: true })
+    await mongoose.models.Session.updateMany({}, { expiresAt: new Date(Date.now() - 1000) })
+    assert.equal((await renew(stale.refresh.value)).status, 401)
+
+    // A token from before this change is refused, so everyone signs in once.
+    const owner_ = await mongoose.models.User.findOne({ email: 'business_owner1@hy-e2e.test' })
+    who.old = jwt.sign({ userId: String(owner_._id), role: owner_.role, tv: owner_.tokenVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '1d' })
+    assert.equal((await call('old', 'GET', '/auth/me')).status, 401)
     assert.equal((await signIn({ rememberMe: 'yes' })).status, 400)
 
     // A long sign-in still ends at once when the password is reset or the account is switched off.
-    who.remembered = (await signIn({ rememberMe: true })).token
+    const remembered = await signIn({ rememberMe: true })
+    who.remembered = remembered.token
     assert.equal((await call('remembered', 'GET', '/auth/me')).status, 200)
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { $inc: { tokenVersion: 1 } })
     assert.equal((await call('remembered', 'GET', '/auth/me')).status, 401)
+    assert.equal((await renew(remembered.refresh.value)).status, 401)
     // The owner signs in again for the tests that follow.
     const { generateAccessToken } = await import('../src/utils/token.js')
     who.owner = generateAccessToken(await mongoose.models.User.findOne({ email: 'business_owner1@hy-e2e.test' }))
@@ -961,6 +1008,383 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.ok(staffList.every((d) => d.canVerify === false))
   })
 
+  it('keeps guest passes with managers and staff, not the owner, while residents still invite', async () => {
+    for (const [method, path] of [['GET', '/guest-passes'], ['GET', `/guest-passes/gate/${ids.property}`], ['POST', `/guest-passes/gate/${ids.property}/reset`]]) {
+      assert.equal((await call('owner', method, path)).status, 403, `owner ${method} ${path}`)
+    }
+    await ok('manager', 'GET', '/guest-passes')
+    await ok('staff', 'GET', '/guest-passes')
+    const before = await ok('staff', 'GET', `/guest-passes/gate/${ids.property}`)
+    assert.equal((await call('staff', 'POST', `/guest-passes/gate/${ids.property}/reset`)).status, 403, 'staff cannot replace the QR')
+    const after = await ok('manager', 'POST', `/guest-passes/gate/${ids.property}/reset`)
+    assert.notEqual(after.code, before.code)
+
+    const invite = await ok('resident', 'POST', '/me/guests', { visitorName: 'Guest Friend', visitorPhone: '9812340000', visitDate: today })
+    assert.equal(invite.status, 'APPROVED')
+    const seen = (await ok('staff', 'GET', '/guest-passes')).passes.find((p) => p._id === invite._id)
+    assert.ok(seen.stay?.room && seen.stay?.bed, 'the team sees the room and bed')
+    const visitor = await (await fetch(`${base}/api/public/pass/${invite.passUrl.split('/pass/')[1]}`)).json()
+    assert.deepEqual(['stay', 'room', 'bed'].filter((key) => key in visitor.data), [], 'a visitor sees neither')
+  })
+
+  it('lets only the owner change payment details, checks them and records which changed', async () => {
+    const path = `/payment-settings/property/${ids.property}`
+    const bank = { holder: 'Test Holder', accountNumber: '1234 5678 9012', ifsc: 'test0123456', bankName: 'Sample Bank' }
+    await mongoose.models.PaymentSettings.deleteMany({})
+    for (const bad of [{ upiId: 'no-at-sign' }, { bank: { ...bank, ifsc: 'WRONG' } }, { bank: { ...bank, accountNumber: '123' } }, { bank: { holder: 'Only Name' } }, { qrImageUrl: 'http://insecure.example/qr.png' }, {}]) {
+      assert.equal((await call('owner', 'POST', path, bad)).status, 400, JSON.stringify(bad))
+    }
+    const created = (await ok('owner', 'POST', path, { upiId: 'sample@testbank', accountName: '', qrImageUrl: 'https://example.com/qr.png', bank })).paymentSettings
+    assert.deepEqual([created.bank.accountNumber, created.bank.ifsc, created.qrImageUrl, created.accountName], ['123456789012', 'TEST0123456', 'https://example.com/qr.png', null])
+    const moved = (await ok('owner', 'PUT', path, { qrImageUrl: 'https://example.com/new.png' })).paymentSettings
+    assert.equal(moved.qrImageUrl, 'https://example.com/new.png', 'the QR link is saved on update')
+
+    for (const [method, suffix, body] of [['PUT', '', { upiId: 'other@bank' }], ['PATCH', '/disable', {}], ['POST', '/apply-all', {}], ['GET', '/history']]) {
+      assert.equal((await call('manager', method, path + suffix, body)).status, 403, `manager ${method} ${suffix}`)
+    }
+    assert.equal((await ok('manager', 'GET', path)).paymentSettings.upiId, 'sample@testbank', 'a manager may still look')
+
+    const { changes } = await ok('owner', 'GET', `${path}/history`)
+    assert.ok(changes[0].fields.includes('qrImageUrl'))
+    assert.equal(JSON.stringify(changes).includes('123456789012'), false, 'values are never recorded')
+
+    const others = await mongoose.models.Property.countDocuments({ organization: created.organization, status: 'ACTIVE', _id: { $ne: ids.property } })
+    assert.equal((await ok('owner', 'POST', `${path}/apply-all`, {})).updated, others)
+    assert.equal(await mongoose.models.PaymentSettings.countDocuments({ 'bank.accountNumber': '123456789012' }), others + 1)
+
+    // A resident reports a bank transfer, once.
+    const tenant = await mongoose.models.Tenant.findById(ids.tenant)
+    await mongoose.models.PaymentSettings.updateOne({ property: tenant.property }, { $set: { bank: { holder: 'Test Holder', accountNumber: '123456789012', ifsc: 'TEST0123456', bankName: 'Sample Bank' }, isEnabled: true, organization: tenant.organization } }, { upsert: true })
+    const due = await mongoose.models.RentDue.create({ organization: tenant.organization, property: tenant.property, tenant: tenant._id, allocation: new mongoose.Types.ObjectId(), rentPlan: new mongoose.Types.ObjectId(), billingMonth: '2025-01', amount: 5000, paidAmount: 0, dueDate: new Date('2025-01-05'), status: 'OVERDUE' })
+    const info = (await ok('resident', 'GET', `/rent/dues/${due._id}/payment-info`)).paymentInfo
+    const report = { rentDueId: String(due._id), amount: 5000, method: 'BANK_TRANSFER', transactionReference: 'abcd0123456789', paymentDate: today }
+    assert.equal((await call('resident', 'POST', '/payments/tenant', { ...report, transactionReference: 'short' })).status, 400)
+    const paid = (await ok('resident', 'POST', '/payments/tenant', report)).payment
+    assert.deepEqual([paid.method, paid.status, paid.transactionReference], ['BANK_TRANSFER', 'PENDING', 'ABCD0123456789'])
+    assert.equal((await call('resident', 'POST', '/payments/tenant', report)).status, 409, 'the same reference cannot be used twice')
+
+    // The optional photo: only the payer and people who handle this property's money.
+    const form = () => { const data = new FormData(); data.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'paid.png'); return data }
+    await ok('resident', 'POST', `/payments/${paid._id}/proof`, form())
+    const see = (as) => fetch(`${base}/api/payments/${paid._id}/proof`, { headers: { cookie: `accessToken=${who[as]}` } }).then((r) => r.status)
+    assert.deepEqual([await see('resident'), await see('owner'), await see('manager'), await see('viewer'), await see('nobody')], [200, 200, 200, 403, 401])
+    const stored = (await ok('owner', 'GET', `/payments/${paid._id}`)).payment
+    assert.equal(stored.hasProof, true)
+    assert.equal('proof' in stored, false, 'storage details are not sent out')
+    const other = await mongoose.models.User.create({ name: 'Other Resident', phone: '9000000778', email: 'other-resident@hy-e2e.test', role: 'TENANT', status: 'ACTIVE', organization: tenant.organization })
+    await mongoose.models.Tenant.create({ organization: tenant.organization, property: tenant.property, name: 'Other Resident', phone: '9000000778', gender: 'OTHER', user: other._id, status: 'ACTIVE', moveInDate: new Date() })
+    who.other = (await import('../src/utils/token.js')).generateAccessToken(other)
+    assert.equal(await see('other'), 404, 'another resident sees nothing')
+    await mongoose.models.Tenant.deleteOne({ user: other._id })
+    assert.equal(info.paymentSettings.bank.ifsc, 'TEST0123456', 'the resident sees where to transfer')
+
+    const empty = await ok('owner', 'GET', '/reports/summary?month=2019-01')
+    assert.equal(empty.rent.hasRent, false)
+    assert.ok(empty.rent.lastRentMonth, 'offers the latest month that has rent')
+  })
+
+  it('lets only the owner set prices, fills them for bookings and the public page, and changes rent only when chosen', async () => {
+    const { Room, Property, RentPlan } = mongoose.models
+    const base_ = `/pricing/property/${ids.property}`
+    await Property.updateOne({ _id: ids.property }, { $unset: { pricing: '', facilities: '' } })
+    await Room.updateMany({ property: ids.property }, { $unset: { pricing: '', facilities: '' } })
+    assert.equal((await ok('manager', 'GET', base_)).property.monthlyRent, null)
+    for (const who_ of ['manager', 'staff']) {
+      assert.equal((await call(who_, 'PUT', base_, { monthlyRent: 1 })).status, 403, `${who_} cannot set prices`)
+      assert.equal((await call(who_, 'GET', `${base_}/residents`)).status, 403)
+    }
+    assert.equal((await call('owner', 'PUT', base_, { monthlyRent: 99.5 })).status, 400)
+
+    const set = await ok('owner', 'PUT', base_, { monthlyRent: 8000, deposit: 8000, facilities: ['Wi-Fi', 'AC', 'Wi-Fi'] })
+    assert.deepEqual(set.property.facilities, ['Wi-Fi', 'AC'])
+    assert.ok(set.rooms.every((r) => r.price.monthlyRent === 8000))
+    const one = set.rooms.find((r) => String(r._id) === ids.room)
+    const own = await ok('owner', 'PUT', `/pricing/room/${one._id}`, { monthlyRent: 9500, deposit: 0 })
+    const priced = own.rooms.find((r) => String(r._id) === ids.room).price
+    assert.deepEqual([priced.monthlyRent, priced.deposit, priced.facilities], [9500, 0, ['Wi-Fi', 'AC']])
+
+    const plansBefore = await RentPlan.find({ property: ids.property, status: 'ACTIVE' }).select('tenant monthlyRent').lean()
+    const { residents } = await ok('owner', 'GET', `${base_}/residents`)
+    const changed = residents.filter((r) => r.differs)
+    assert.ok(changed.length, 'someone pays a different rent')
+    const untouched = await RentPlan.find({ property: ids.property, status: 'ACTIVE' }).select('tenant monthlyRent').lean()
+    assert.deepEqual(untouched.map((p) => p.monthlyRent), plansBefore.map((p) => p.monthlyRent), 'changing a price changes nobody’s rent')
+
+    const pick = changed[0]
+    assert.equal((await call('owner', 'POST', `${base_}/residents`, { residents: [{ tenantId: pick.tenantId, rent: pick.price }] })).status, 400, 'needs confirmation')
+    assert.equal((await call('owner', 'POST', `${base_}/residents`, { confirm: true, residents: [{ tenantId: pick.tenantId, rent: pick.price + 1 }] })).status, 409)
+    assert.equal((await ok('owner', 'POST', `${base_}/residents`, { confirm: true, residents: [{ tenantId: pick.tenantId, rent: pick.price }] })).updated, 1)
+    assert.equal((await RentPlan.findOne({ tenant: pick.tenantId, status: 'ACTIVE' })).monthlyRent, pick.price)
+
+    const { changes } = await ok('owner', 'GET', `${base_}/history`)
+    assert.deepEqual(changes[0].details.after.residentRent, pick.price)
+    assert.equal((await call('manager', 'GET', `${base_}/history`)).status, 403)
+
+    await ok('owner', 'PUT', `/listings/${ids.property}`, { published: true })
+    const { listings: _l, orgSlug, items } = await ok('owner', 'GET', '/listings')
+    const slug = items.find((i) => String(i.property._id) === ids.property).listing.slug
+    const page = await (await fetch(`${base}/api/public/stays/${orgSlug}/${slug}`)).json()
+    assert.equal(page.data.listing.rentFrom.TRIPLE, 9500)
+    assert.ok(page.data.listing.amenities.includes('Wi-Fi'))
+  })
+
+  it('records who was paid, keeps every change, locks salary amounts and totals a period', async () => {
+    const spend = (extra) => ({ propertyId: ids.property, category: 'FOOD', amount: 1200, paymentMethod: 'CASH', expenseDate: today, paidTo: 'Sharma Store', ...extra })
+    const made = (await ok('manager', 'POST', '/expenses', spend())).expense
+    const changed = (await ok('manager', 'PUT', `/expenses/${made._id}`, { amount: 1500, paidTo: 'Sharma Stores', paymentMethod: 'CASH' })).expense
+    assert.deepEqual(changed.history.map((h) => [h.field, h.from, h.to, h.byName]), [['amount', 1200, 1500, 'Meena Manager'], ['paidTo', 'Sharma Store', 'Sharma Stores', 'Meena Manager']])
+    await ok('manager', 'POST', '/expenses', spend({ amount: 500, paidTo: 'sharma stores' }))
+    const wrong = (await ok('manager', 'POST', '/expenses', spend({ amount: 99, paidTo: 'Mistake' }))).expense
+    assert.equal((await call('manager', 'POST', `/expenses/${wrong._id}/void`, { reason: '' })).status, 400)
+    await ok('owner', 'POST', `/expenses/${wrong._id}/void`, { reason: 'Entered twice' })
+
+    const report = await ok('owner', 'GET', `/expenses/report?range=CUSTOM&from=${today}&to=${today}&propertyId=${ids.property}`)
+    assert.equal(report.byPaidTo.find((g) => g.label.toLowerCase() === 'sharma stores').total, 2000)
+    assert.ok(report.rows.every((r) => r.paidTo !== 'Mistake'))
+    assert.equal(report.byPerson.reduce((sum, g) => sum + g.total, 0), report.total)
+    assert.equal((await call('viewer', 'GET', '/expenses/report')).status, 403)
+    assert.equal((await call('owner', 'GET', '/expenses/report?range=CUSTOM&from=2026-02-02&to=2026-02-01')).status, 400)
+
+    const salary = await mongoose.models.Expense.create({ organization: made.organization, property: ids.property, category: 'SALARY', amount: 9000, paymentMethod: 'CASH', expenseDate: new Date(), recordedBy: made.recordedBy, source: 'PAYROLL' })
+    assert.equal((await call('owner', 'PUT', `/expenses/${salary._id}`, { amount: 1 })).status, 409)
+    assert.equal((await call('owner', 'POST', `/expenses/${salary._id}/void`, { reason: 'x' })).status, 409)
+    assert.equal((await ok('owner', 'PUT', `/expenses/${salary._id}`, { description: 'October' })).expense.description, 'October')
+    assert.equal((await ok('owner', 'GET', `/expenses/${salary._id}`)).expense.linked, 'PAYROLL')
+  })
+
+  it('takes rent in advance, pays unpaid and new months from it once, and gives the rest back', async () => {
+    const { Tenant, RentDue, Payment, RentPlan } = mongoose.models
+    const tenant = await Tenant.findById(ids.tenant)
+    await RentDue.deleteMany({ tenant: tenant._id })
+    await Payment.deleteMany({ tenant: tenant._id })
+    const plan = await RentPlan.findOne({ tenant: tenant._id, status: 'ACTIVE' })
+    await RentPlan.updateOne({ _id: plan._id }, { monthlyRent: 5000 })
+    const due = (billingMonth, extra = {}) => RentDue.create({ organization: tenant.organization, property: tenant.property, tenant: tenant._id, allocation: plan.allocation, rentPlan: plan._id, billingMonth, amount: 5000, paidAmount: 0, dueDate: new Date(`${billingMonth}-05`), status: 'OVERDUE', ...extra })
+    const old = await due('2024-01')
+    const waiting = await due('2024-02')
+    await Payment.create({ organization: tenant.organization, property: tenant.property, tenant: tenant._id, rentDue: waiting._id, amount: 5000, method: 'UPI', status: 'PENDING', paymentDate: new Date(), recordedBy: tenant.user })
+    const path = `/advances/tenant/${tenant._id}`
+    const take = { amount: 12000, method: 'UPI', reference: 'adv0001', receivedOn: today }
+    assert.equal((await call('staff', 'POST', path, take)).status, 403, 'staff cannot')
+    assert.equal((await call('manager', 'POST', path, { ...take, reference: undefined })).status, 400)
+
+    const saved = await ok('manager', 'POST', path, take)
+    assert.deepEqual([saved.balance, saved.months, saved.advances[0].takenByName], [7000, ['2024-01'], 'Meena Manager'])
+    assert.ok(saved.advances[0].receiptNumber)
+    assert.equal((await RentDue.findById(old._id)).status, 'PAID')
+    assert.equal((await RentDue.findById(waiting._id)).paidAmount, 0, 'a month waiting for a check is skipped')
+    assert.equal((await call('manager', 'POST', path, take)).status, 409, 'the same transaction number')
+
+    // New rent is paid as it is raised; two raises at once never overspend.
+    const service = await import('../src/services/advanceService.js')
+    await due('2024-03'); await due('2024-04')
+    await Promise.all([service.applyAdvance(tenant._id), service.applyAdvance(tenant._id), service.applyAdvance(tenant._id)])
+    const after = await ok('owner', 'GET', path)
+    const paidFrom = await Payment.find({ tenant: tenant._id, method: 'ADVANCE' })
+    assert.equal(paidFrom.reduce((sum, p) => sum + p.amount, 0), 12000)
+    assert.deepEqual([after.balance, after.months], [0, ['2024-01', '2024-03', '2024-04']])
+    assert.equal((await RentDue.findById((await RentDue.findOne({ tenant: tenant._id, billingMonth: '2024-04' }))._id)).paidAmount, 2000)
+
+    const second = await ok('owner', 'POST', path, { amount: 9000, method: 'CASH', receivedOn: today })
+    const entry = second.advances.find((a) => a.amount === 9000)
+    assert.equal(entry.balance, 6000, 'the rest of April first')
+    assert.equal((await call('owner', 'POST', `/advances/${entry._id}/cancel`, { reason: 'wrong' })).status, 409, 'used money cannot be cancelled')
+    assert.equal((await call('manager', 'POST', `/advances/${entry._id}/refund`, { amount: 6001, method: 'CASH' })).status, 409)
+    assert.equal((await ok('manager', 'POST', `/advances/${entry._id}/refund`, { amount: 6000, method: 'CASH' })).balance, 0)
+
+    const third = await ok('owner', 'POST', path, { amount: 777, method: 'CASH', receivedOn: today })
+    const unused = third.advances.find((a) => a.amount === 777 && !a.used)
+    if (unused) {
+      assert.equal((await call('manager', 'POST', `/advances/${unused._id}/cancel`, { reason: 'wrong' })).status, 403)
+      await ok('owner', 'POST', `/advances/${unused._id}/cancel`, { reason: 'Entered by mistake' })
+    }
+    const mine = await ok('resident', 'GET', '/advances/me')
+    assert.ok(mine.months.includes('2024-01') && !('takenByName' in mine.advances[0]))
+    const report = await ok('owner', 'GET', `/reports/summary?month=${today.slice(0, 7)}`)
+    assert.ok(report.money.advance.received >= 21000 && report.money.advance.refunded === 6000)
+  })
+
+  it('takes online reservations only when set up, uses a transaction number once, and holds a bed on approval', async () => {
+    const { Reservation, Booking, Property, Room, Bed, PaymentSettings } = mongoose.models
+    const property = await Property.findById(ids.property)
+    const room = await Room.create({ organization: property.organization, property: property._id, roomNumber: '901', floor: 9, type: 'DOUBLE', capacity: 2 })
+    const [bed] = await Bed.create(['A', 'B'].map((bedNumber) => ({ organization: property.organization, property: property._id, room: room._id, bedNumber })))
+    await PaymentSettings.findOneAndUpdate({ property: property._id }, { $set: { organization: property.organization, upiId: 'sample@testbank', isEnabled: true } }, { upsert: true })
+    const listing = { published: true, reservation: { enabled: true, tokenAmount: '', refundRules: '' } }
+    assert.equal((await call('owner', 'PUT', `/listings/${ids.property}`, listing)).status, 400, 'needs an amount and rules')
+    await ok('owner', 'PUT', `/listings/${ids.property}`, { published: true, reservation: { enabled: true, tokenAmount: 2000, refundRules: 'Refunded if cancelled 7 days before.' } })
+    await ok('owner', 'PUT', `/listings/${ids.property}`, { published: true })
+    const { orgSlug, items } = await ok('owner', 'GET', '/listings')
+    const mine = items.find((i) => String(i.property._id) === ids.property)
+    assert.equal(mine.listing.reservation.tokenAmount, 2000, 'saving other fields keeps it')
+    const url = `${base}/api/public/stays/${orgSlug}/${mine.listing.slug}`
+    assert.equal((await (await fetch(url)).json()).data.reservation.tokenAmount, 2000)
+
+    const send = async (extra = {}, withPhoto = false) => {
+      const form = new FormData()
+      Object.entries({ name: 'Online Person', phone: '9812345801', gender: 'FEMALE', moveInDate: today, amount: 2000, utr: '555500001111', acceptRules: 'yes', ...extra }).forEach(([k, v]) => form.append(k, v))
+      if (withPhoto) form.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'paid.png')
+      const response = await fetch(`${url}/reservations`, { method: 'POST', body: form })
+      return { status: response.status, ...(await response.json()) }
+    }
+    const { addDays } = await import('../src/utils/passRules.js')
+    assert.equal((await send({ moveInDate: addDays(today, 61) })).status, 400)
+    assert.equal((await send({ utr: '123' })).status, 400)
+    assert.equal((await send({ amount: 1 })).status, 409)
+    const sent = await send({}, true)
+    assert.equal(sent.status, 201, sent.message)
+    assert.equal((await send({ phone: '9812345802' })).status, 409, 'the same transaction number')
+
+    const link = `${base}/api/public/reservation/${sent.data.token}`
+    assert.equal((await (await fetch(link)).json()).data.status, 'CHECKING')
+    assert.equal((await fetch(`${link}/photo`)).status, 200)
+    assert.equal((await fetch(`${base}/api/public/reservation/${sent.data.token.slice(0, -2)}xx`)).status, 404)
+
+    const row = (await ok('manager', 'GET', '/reservations')).reservations.find((r) => r.utr === '555500001111')
+    assert.equal((await call('staff', 'GET', '/reservations')).status, 403)
+    assert.equal((await call('staff', 'GET', `/reservations/${row._id}/photo`)).status, 403)
+    const place = { moneySeen: true, roomId: String(room._id), bedId: String(bed._id) }
+    assert.equal((await call('manager', 'POST', `/reservations/${row._id}/approve`, { ...place, moneySeen: false })).status, 400)
+    assert.equal((await call('manager', 'POST', `/reservations/${row._id}/approve`, { ...place, moveInDate: addDays(today, 61) })).status, 400)
+    const [first, second] = await Promise.all([call('manager', 'POST', `/reservations/${row._id}/approve`, place), call('owner', 'POST', `/reservations/${row._id}/approve`, place)])
+    assert.deepEqual([first.status, second.status].sort(), [200, 409], 'approved once')
+    const booking = await Booking.findOne({ 'guest.phone': '9812345801' })
+    assert.deepEqual([booking.status, String(booking.bed), booking.receipts[0].amount, booking.receipts[0].reference], ['CONFIRMED', String(bed._id), 2000, '555500001111'])
+    const confirmed = (await (await fetch(link)).json()).data
+    assert.deepEqual([confirmed.status, confirmed.room, confirmed.bed], ['CONFIRMED', '901', 'A'])
+
+    const other = await send({ utr: '555500002222', phone: '9812345803' })
+    const waiting = (await ok('owner', 'GET', '/reservations')).reservations.find((r) => r.utr === '555500002222')
+    assert.equal((await call('owner', 'POST', `/reservations/${waiting._id}/approve`, place)).status >= 400, true, 'a held bed cannot be given again')
+    assert.equal((await ok('owner', 'GET', '/reservations')).waiting >= 1, true, 'it waits again')
+    await ok('owner', 'POST', `/reservations/${waiting._id}/reject`, { reason: 'Money not received' })
+    const no = (await (await fetch(`${base}/api/public/reservation/${other.data.token}`)).json()).data
+    assert.deepEqual([no.status, no.reason], ['NOT_ACCEPTED', 'Money not received'])
+  })
+
+  it('renews from the old agreement with only the months, and handles a request to stay longer', async () => {
+    const { Tenant, SignedDocument, ExtensionRequest, RentPlan } = mongoose.models
+    const { todayInIndia, addDays } = await import('../src/utils/passRules.js')
+    const tenant = await Tenant.findById(ids.tenant)
+    await SignedDocument.updateMany({ tenant: tenant._id, status: { $in: ['SENT', 'TENANT_SIGNED'] } }, { status: 'CANCELLED' })
+    const old = await SignedDocument.findOne({ tenant: tenant._id, kind: 'AGREEMENT', status: 'COMPLETED' }).sort({ completedAt: -1 })
+    assert.ok(old, 'an earlier test signed an agreement')
+    await Tenant.updateOne({ _id: tenant._id }, { status: 'ACTIVE', agreementEndDate: new Date(addDays(today, 20)) })
+    await RentPlan.updateOne({ tenant: tenant._id, status: 'ACTIVE' }, { monthlyRent: 6400 })
+
+    const asked = await ok('resident', 'POST', '/me/extension', { months: 6, message: 'Exams till June' })
+    assert.equal(asked.request.status, 'WAITING')
+    assert.equal((await call('resident', 'POST', '/me/extension', { months: 3 })).status, 409, 'one at a time')
+    assert.equal((await call('staff', 'GET', '/agreements/requests')).status, 403)
+    const list = await ok('manager', 'GET', '/agreements/requests')
+    assert.equal(list.requests.filter((r) => r.tenant._id === ids.tenant).length, 1)
+    assert.ok(await mongoose.models.Notification.exists({ type: 'EXTENSION_REQUEST' }))
+
+    const preview = await ok('manager', 'POST', `/agreements/renewal/${ids.tenant}/preview`, { months: 6 })
+    assert.equal(preview.terms.startDate, addDays(today, 21), 'the day after the old one ends')
+    assert.equal(preview.terms.monthlyRent, 6400)
+    assert.ok(preview.differences.some((d) => d.key === 'monthlyRent'))
+    const made = await ok('manager', 'POST', `/agreements/renewal/${ids.tenant}`, { months: 6 })
+    assert.equal((await ExtensionRequest.findById(asked.request._id)).status, 'RENEWING')
+    assert.equal(todayInIndia((await Tenant.findById(ids.tenant)).agreementEndDate), addDays(today, 20), 'unchanged until both sign')
+
+    await ok('owner', 'POST', `/documents/${made.documentId}/cancel`, { reason: 'wrong rent' })
+    assert.equal((await ExtensionRequest.findById(asked.request._id)).status, 'WAITING', 'waits again')
+    assert.equal((await call('manager', 'POST', `/agreements/requests/${asked.request._id}/decline`, { reason: '' })).status, 400)
+    await ok('manager', 'POST', `/agreements/requests/${asked.request._id}/decline`, { reason: 'Room is booked from July' })
+    assert.equal((await ok('resident', 'GET', '/me/extension')).request.reason, 'Room is booked from July')
+
+    const again = await ok('resident', 'POST', '/me/extension', { months: 4 })
+    await ok('resident', 'POST', `/me/extension/${again.request._id}/withdraw`, {})
+    const third = await ok('resident', 'POST', '/me/extension', { months: 2 })
+    await ok('resident', 'POST', '/me/notice', { expectedMoveOutDate: addDays(today, 40) })
+    assert.equal((await ExtensionRequest.findById(third.request._id)).status, 'WITHDRAWN')
+    assert.equal((await call('resident', 'POST', '/me/extension', { months: 2 })).status, 400, 'none during notice')
+    assert.equal((await call('owner', 'POST', `/agreements/renewal/${ids.tenant}/preview`, { months: 2 })).status, 409)
+    await ok('resident', 'POST', '/me/notice/withdraw', {})
+
+    const final = await ok('resident', 'POST', '/me/extension', { months: 5 })
+    const renewal = await ok('owner', 'POST', `/agreements/renewal/${ids.tenant}`, { months: 5 })
+    const sign = { name: 'Asha Rao', signature: `data:image/png;base64,${'A'.repeat(2000)}`, consent: true }
+    await ok('manager', 'POST', `/documents/${renewal.documentId}/sign-in-person`, sign)
+    await ok('owner', 'POST', `/documents/${renewal.documentId}/countersign`, { ...sign, name: 'Owner One' })
+    assert.equal((await ExtensionRequest.findById(final.request._id)).status, 'DONE')
+    const { agreementEndDay } = await import('../src/utils/agreementDates.js')
+    assert.equal(todayInIndia((await Tenant.findById(ids.tenant)).agreementEndDate), agreementEndDay(addDays(today, 21), 5))
+  })
+
+  it('lets residents only look at their photo and ID, and keep a separate profile picture', async () => {
+    const { Tenant } = mongoose.models
+    const photo = (name = 'me.png', type = 'image/png') => { const form = new FormData(); form.append('kind', 'PHOTO'); form.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type }), name); return form }
+    const before = (await Tenant.findById(ids.tenant)).kyc.documents.length
+    assert.equal((await call('resident', 'POST', '/me/kyc/documents', photo())).status, 403)
+    const existing = (await Tenant.findById(ids.tenant)).kyc.documents[0]
+    assert.equal((await call('resident', 'DELETE', `/me/kyc/documents/${existing._id}`)).status, 403)
+    assert.equal((await Tenant.findById(ids.tenant)).kyc.documents.length, before)
+    // The private joining link follows the same rule.
+    const { createTenantLink } = await import('../src/services/tenantLinkService.js')
+    const owner = await mongoose.models.User.findOne({ role: 'BUSINESS_OWNER', email: 'business_owner1@hy-e2e.test' })
+    const { url } = await createTenantLink({ user: owner, tenantId: ids.tenant })
+    const viaLink = await fetch(`${base}/api/public/resident/${url.split('/r/')[1]}/kyc/documents`, { method: 'POST', body: photo() })
+    assert.equal(viaLink.status, 403)
+
+    assert.equal((await ok('resident', 'GET', '/me/photo/info')).updatedAt, null)
+    assert.equal((await call('resident', 'POST', '/me/photo', photo('x.pdf', 'application/pdf'))).status, 400)
+    await ok('resident', 'POST', '/me/photo', photo())
+    assert.ok((await ok('resident', 'GET', '/me/photo/info')).updatedAt)
+    const see = (as, path) => fetch(`${base}/api${path}`, { headers: { cookie: `accessToken=${who[as]}` } }).then((r) => r.status)
+    assert.deepEqual([await see('resident', '/me/photo'), await see('manager', `/tenants/${ids.tenant}/profile-picture`), await see('nobody', '/me/photo')], [200, 200, 401])
+    assert.equal((await Tenant.findById(ids.tenant)).kyc.documents.length, before, 'the booking photo is untouched')
+    const sent = (await ok('manager', 'GET', `/tenants/${ids.tenant}`))
+    assert.equal(JSON.stringify(sent).includes('"profilePicture"'), false, 'storage details are not sent out')
+    await ok('resident', 'DELETE', '/me/photo')
+    assert.equal(await see('resident', '/me/photo'), 404)
+  })
+
+  it('gives maintenance access that only looks, hides ID and bank numbers, and can be switched off', async () => {
+    const { User, ChangeLog, PaymentSettings, Property, Tenant } = mongoose.models
+    const owner = await User.findOne({ email: 'business_owner1@hy-e2e.test' })
+    const admin = await User.create({ name: 'Support Dev', role: 'MAINTENANCE', phone: '9000000999', email: 'support@hy-e2e.test', status: 'ACTIVE', organization: owner.organization })
+    who.support = (await import('../src/utils/token.js')).generateAccessToken(admin)
+    await PaymentSettings.updateOne({ property: ids.property }, { $set: { organization: owner.organization, bank: { holder: 'Test Holder', accountNumber: '123456789012', ifsc: 'TEST0123456', bankName: 'Sample Bank' } } }, { upsert: true })
+
+    const me = (await ok('support', 'GET', '/auth/me')).user
+    assert.deepEqual([me.role, me.isMaintenance, me.viewingAs], ['BUSINESS_OWNER', true, null])
+    await ok('support', 'GET', '/dashboard/home')
+    const settings = (await ok('support', 'GET', `/payment-settings/property/${ids.property}`)).paymentSettings
+    assert.equal(settings.bank.accountNumber, '••••9012')
+    const kyc = await ok('support', 'GET', `/tenants/${ids.tenant}/kyc`)
+    assert.equal(kyc.details.idLast4 && kyc.details.idLast4 !== '••••', false)
+    const file = kyc.documents[0]
+    assert.equal((await call('support', 'GET', `/tenants/${ids.tenant}/kyc/documents/${file._id}/file`)).status, 403)
+    assert.equal((await call('support', 'GET', `/guest-passes/gate/${ids.property}`)).status, 403)
+
+    const property = await Property.findById(ids.property)
+    for (const [method, path, body] of [['PUT', `/pricing/property/${ids.property}`, { monthlyRent: 1 }], ['PUT', `/payment-settings/property/${ids.property}`, { upiId: 'x@bank' }], ['PUT', `/listings/${ids.property}`, { published: false }], ['POST', '/expenses', {}], ['DELETE', `/rooms/${ids.room}/permanent`], ['POST', '/me/photo']]) {
+      assert.equal((await call('support', method, path, body)).status, 403, `${method} ${path}`)
+    }
+    assert.deepEqual((await Property.findById(ids.property)).pricing?.monthlyRent, property.pricing?.monthlyRent)
+
+    // Looking as someone else: their screens, still look-only, and their account is untouched.
+    const tenant = await Tenant.findById(ids.tenant)
+    const as = (id, path, method = 'GET') => fetch(`${base}/api${path}`, { method, headers: { cookie: `accessToken=${who.support}`, 'x-view-as': String(id) } }).then(async (r) => ({ status: r.status, ...(await r.json()) }))
+    assert.equal((await as(tenant.user, '/me/dashboard')).status, 200)
+    const manager = await User.findOne({ role: 'PROPERTY_MANAGER', organization: owner.organization })
+    assert.equal((await as(manager._id, '/auth/me')).data.user.role, 'PROPERTY_MANAGER')
+    assert.equal((await as(manager._id, '/pricing/property/' + ids.property + '/history')).status, 403, 'only what that person may see')
+    assert.equal((await as(owner._id, '/auth/me')).status, 403, 'the owner’s own account cannot be borrowed')
+    assert.equal((await User.findById(manager._id)).role, 'PROPERTY_MANAGER')
+    assert.equal((await User.findById(admin._id)).role, 'MAINTENANCE')
+
+    const overview = await ok('owner', 'GET', '/maintenance')
+    assert.ok(overview.activity.some((a) => a.action.startsWith('Viewed')) && overview.activity.some((a) => a.action.startsWith('Refused')))
+    assert.equal((await call('manager', 'GET', '/maintenance')).status, 403)
+    assert.equal((await call('support', 'POST', `/maintenance/${admin._id}`, { active: true })).status, 403)
+    await ok('owner', 'POST', `/maintenance/${admin._id}`, { active: false })
+    assert.ok((await call('support', 'GET', '/auth/me')).status >= 401)
+    assert.ok(await ChangeLog.exists({ area: 'MAINTENANCE', action: /Switched off/ }))
+  })
+
   it('signs the phone apps in with a token, and never trusts their cookies', async () => {
     const bcrypt = (await import('bcryptjs')).default
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('App-Test-1', 4) })
@@ -971,7 +1395,10 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     }
     for (const origin of ['capacitor://localhost', 'https://localhost']) {
       const app = await login({ origin, 'x-client': 'app' })
-      assert.deepEqual([app.status, app.cookie, app.allow, Boolean(app.data.token)], [200, null, origin, true])
+      assert.deepEqual([app.status, app.cookie, app.allow, Boolean(app.data.token), Boolean(app.data.refreshToken)], [200, null, origin, true, true])
+      const renewed = await send('/auth/refresh', { origin, 'x-client': 'app' }, { refreshToken: app.data.refreshToken })
+      const body = await renewed.json()
+      assert.deepEqual([renewed.status, Boolean(body.data.token), Boolean(body.data.refreshToken), renewed.headers.get('set-cookie')], [200, true, true, null])
       assert.equal((await send('/auth/me', { origin, authorization: `Bearer ${app.data.token}` })).status, 200)
       assert.equal((await send('/auth/me', { origin, cookie: `accessToken=${app.data.token}` })).status, 401, 'a cookie from an app address is ignored')
     }

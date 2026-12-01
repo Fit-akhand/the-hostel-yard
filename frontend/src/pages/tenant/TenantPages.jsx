@@ -1,5 +1,10 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
+import { BankDetails } from '../../components/money/BankDetails'
+import { MyAdvance } from '../../components/money/AdvanceCard'
+import { MyExtension } from '../../components/agreements/ExtensionRequests'
+import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentPhoto'
+import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { announcementApi, complaintApi, gatewayApi, notificationApi, paymentApi, rentApi, residentApi } from '../../services/apis'
@@ -27,7 +32,10 @@ export function TenantStayPage() {
       ) : (
         <Card className="p-10 text-center text-sm text-ink-600">{tenancy.isLoading ? 'Loading…' : tenancy.isError ? tenancy.error.message : 'No bed is allocated to you yet.'}</Card>
       )}
-      <MoveOutCard />
+      <div className="mt-4 grid gap-4">
+        <MyExtension />
+        <MoveOutCard />
+      </div>
     </div>
   )
 }
@@ -37,6 +45,7 @@ export function TenantRentPage() {
   return (
     <div>
       <PageHeader title="My rent" />
+      <MyAdvance />
       <DataTable
         loading={dues.isLoading}
         rows={dues.data || []}
@@ -86,6 +95,9 @@ export function TenantPaymentsPage() {
   const [params] = useSearchParams()
   const [form, setForm] = useState({ rentDueId: params.get('due') || '', transactionReference: '' })
   const [paying, setPaying] = useState(false)
+  const [bankReference, setBankReference] = useState('')
+  const [upiShot, setUpiShot] = useState(null)
+  const [bankShot, setBankShot] = useState(null)
   const rows = asArray(history.data, 'payments')
   const openDues = asArray(dues.data).filter((d) => d.status !== 'PAID' && d.amount - d.paidAmount > 0)
   // With only one rent to pay there is nothing to choose: select it.
@@ -103,8 +115,11 @@ export function TenantPaymentsPage() {
   }
 
   const submit = useMutation({
-    mutationFn: () => paymentApi.tenantCreate({ rentDueId: form.rentDueId, amount: remaining, method: 'UPI', transactionReference: form.transactionReference, paymentDate: toInputDate(new Date()) }),
-    onSuccess: () => { toast.success('Payment submitted. It will show as paid once the owner verifies it.'); setForm({ ...form, transactionReference: '' }); refresh() },
+    mutationFn: async () => {
+      const payment = await paymentApi.tenantCreate({ rentDueId: form.rentDueId, amount: remaining, method: 'UPI', transactionReference: form.transactionReference, paymentDate: toInputDate(new Date()) })
+      await attachPaymentPhoto(payment._id, upiShot)
+    },
+    onSuccess: () => { toast.success('Payment submitted. It will show as paid once the owner verifies it.'); setForm({ ...form, transactionReference: '' }); setUpiShot(null); refresh() },
     onError: (e) => toast.error(e.message),
   })
 
@@ -135,6 +150,15 @@ export function TenantPaymentsPage() {
       setPaying(false)
     }
   }
+
+  const reportTransfer = useMutation({
+    mutationFn: async () => {
+      const payment = await paymentApi.tenantCreate({ rentDueId: form.rentDueId, amount: remaining, method: 'BANK_TRANSFER', transactionReference: bankReference, paymentDate: toInputDate(new Date()) })
+      await attachPaymentPhoto(payment._id, bankShot)
+    },
+    onSuccess: () => { toast.success('Transfer reported. It will show as paid once it is checked against the bank.'); setBankReference(''); setBankShot(null); refresh() },
+    onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
+  })
 
   const ps = info.data?.paymentSettings || info.data || {}
   const canQr = ps.upiId && remaining > 0
@@ -192,7 +216,7 @@ export function TenantPaymentsPage() {
               {!canQr && ps.qrImageUrl ? <p className="mt-2 text-center text-xs text-ink-600">This QR does not include the amount. Enter {formatINR(remaining)} in your app.</p> : null}
               {ps.paymentInstructions && canQr ? <p className="mt-3 text-xs text-ink-600">{ps.paymentInstructions}</p> : null}
               <div className="mt-4 grid gap-2">
-                <UpiPhoto expected={remaining} onRead={(r) => { if (r.utr) setForm((f) => ({ ...f, transactionReference: r.utr })) }} />
+                <UpiPhoto expected={remaining} onFile={setUpiShot} onRead={(r) => { if (r.utr) setForm((f) => ({ ...f, transactionReference: r.utr })) }} />
                 <Field label="After paying, enter the 12 digit UPI reference number (UTR)" required>
                   <Input
                     value={form.transactionReference}
@@ -203,9 +227,25 @@ export function TenantPaymentsPage() {
                   />
                 </Field>
                 <p className="-mt-1 text-xs text-ink-600">Find it in your payment app: open the payment and look for "UPI Ref No." or "UTR". The owner checks it against the bank and your rent is marked paid.</p>
+                <PhotoAttach file={upiShot} onChange={setUpiShot} />
                 <Button variant="secondary" loading={submit.isPending} disabled={form.transactionReference.length !== 12} onClick={() => submit.mutate()}>I have paid</Button>
               </div>
             </div>
+
+            {ps.bank?.accountNumber ? (
+              <div className="rounded-xl border border-line p-4">
+                <p className="font-medium">Pay by bank transfer</p>
+                <p className="mt-1 text-sm text-ink-600">Send {formatINR(remaining)} to this account, then enter the reference number.</p>
+                <div className="mt-3"><BankDetails bank={ps.bank} /></div>
+                <div className="mt-4 grid gap-2">
+                  <Field label="Bank reference number" hint="12 to 22 letters and digits, from your bank app" required>
+                    <Input value={bankReference} maxLength={22} autoComplete="off" onChange={(e) => setBankReference(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())} />
+                  </Field>
+                  <PhotoAttach file={bankShot} onChange={setBankShot} />
+                  <Button variant="secondary" loading={reportTransfer.isPending} disabled={bankReference.length < 12} onClick={() => reportTransfer.mutate()}>I have transferred</Button>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Card>
@@ -219,6 +259,7 @@ export function TenantPaymentsPage() {
           { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
           { key: 'paymentDate', header: 'Date', render: (p) => formatDate(p.paymentDate) },
           { key: 'receipt', header: '', render: (p) => (p.status === 'VERIFIED' ? <Link to={`/tenant/receipts/${p._id}`} className="text-sm text-brand hover:underline">Receipt</Link> : null) },
+          { key: 'photo', header: '', render: (p) => (p.hasProof ? <PrivateFileLink href={paymentApi.proofUrl(p._id)} className="text-sm text-brand hover:underline">Photo</PrivateFileLink> : null) },
         ]}
       />
     </div>

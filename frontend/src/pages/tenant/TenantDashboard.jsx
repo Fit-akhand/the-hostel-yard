@@ -13,7 +13,7 @@ import { formatDate, formatINR } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
 import { asArray } from '../../utils/collections'
 
-const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online' }
+const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'Advance' }
 const ROOM_TYPE = { SINGLE: 'Single room', DOUBLE: 'Double sharing', TRIPLE: 'Triple sharing', DORMITORY: 'Dormitory' }
 const PAYMENT_STATE = { VERIFIED: ['Paid', 'success'], PENDING: ['Checking', 'warning'], REJECTED: ['Rejected', 'danger'] }
 const MEALS = { BREAKFAST: ['Breakfast', Sun, 'orange'], LUNCH: ['Lunch', Soup, 'green'], SNACKS: ['Evening snacks', Coffee, 'purple'], DINNER: ['Dinner', Moon, 'blue'] }
@@ -113,7 +113,7 @@ export function TenantDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <Card className="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[180px_minmax(0,1fr)_230px] xl:col-span-8">
+        <Card className="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[180px_minmax(0,1fr)_230px] xl:col-span-8 xl:grid-cols-[180px_minmax(0,1fr)] 2xl:grid-cols-[180px_minmax(0,1fr)_230px]">
           <div className="flex min-h-36 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-red-500/15 via-orange-500/10 to-blue-500/15 text-center">
             <BedDouble size={48} strokeWidth={1.5} className="text-brand" aria-hidden="true" />
             <p className="mt-2 text-3xl font-bold text-ink-950">{stay?.roomNumber || '—'}</p>
@@ -130,13 +130,14 @@ export function TenantDashboardPage() {
             </ul>
             <Link to="/tenant/stay" className="mt-3 inline-block"><Button variant="secondary" size="sm">Room details and move-out</Button></Link>
           </div>
-          <div className="flex flex-col gap-3 rounded-xl border border-line p-4 md:col-span-2 lg:col-span-1">
+          <div className="flex flex-col gap-3 rounded-xl border border-line p-4 md:col-span-2 lg:col-span-1 xl:col-span-2 2xl:col-span-1">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-ink-950">Agreement</h3><Badge tone={agreementTone}>{agreementLabel}</Badge></div>
             <dl className="grid gap-2 text-sm">
               <div className="flex justify-between gap-2"><dt className="text-ink-600">Moved in</dt><dd className="font-semibold text-ink-950">{formatDate(agreement.start)}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-ink-600">Agreement ends</dt><dd className="font-semibold text-ink-950">{agreement.end ? formatDate(agreement.end) : 'Not set'}</dd></div>
             </dl>
             <Link to="/tenant/documents" className="mt-auto"><Button variant="secondary" size="sm" className="w-full">View agreement</Button></Link>
+            {agreement.end ? <Link to="/tenant/stay" className="text-center text-sm font-semibold text-brand hover:underline">Ask to extend</Link> : null}
           </div>
         </Card>
         <QuickActions items={actions} className="xl:col-span-4" />

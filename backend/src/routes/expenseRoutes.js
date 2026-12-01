@@ -27,6 +27,9 @@ import {
 import { getExpenseSummary } from '../services/expenseSummaryService.js'
 import { handle, objectId } from '../utils/http.js'
 
+import { getExpenseReport } from '../services/expenseReportService.js'
+import { RANGES } from '../utils/expensePeriods.js'
+
 const router = express.Router()
 
 // --------------------------------------------------
@@ -52,6 +55,19 @@ router.get(
     category: expenseListQuerySchema.shape.category,
   })),
   handle((req) => getExpenseSummary({ user: req.user, ...req.validatedQuery }))
+)
+
+// Totals for a period, for the summary screen, Excel and printing.
+router.get(
+  '/report',
+  protect,
+  validateQuery(z.object({
+    range: z.enum(RANGES).optional(),
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
+    propertyId: objectId.optional(),
+  })),
+  handle((req) => getExpenseReport({ user: req.user, ...req.validatedQuery }))
 )
 
 // --------------------------------------------------

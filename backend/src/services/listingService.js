@@ -8,8 +8,11 @@ import PropertyListing, { ROOM_TYPES } from '../models/PropertyListing.js'
 import Room from '../models/Room.js'
 import Tenant from '../models/Tenant.js'
 import { normalizePhone } from '../messaging/phone.js'
-import { createError, isOwner, notifyStaff } from './access.js'
+import { createError, isDemoOrganization, isOwner, notifyStaff } from './access.js'
+import PaymentSettings from '../models/PaymentSettings.js'
+import { reservationOffer } from '../utils/reservationRules.js'
 import { heldBedIds } from './bookingHolds.js'
+import { priceByType } from '../utils/priceRules.js'
 
 // "Sunrise PG, Sector 58" -> "sunrise-pg-sector-58"
 export const slugify = (value) =>
@@ -111,6 +114,7 @@ export const getListings = async (user) => {
       property,
       listing: byProperty.get(String(property._id)) || defaultListing(property),
       vacancy: await vacancySummary(property._id),
+      upiReady: Boolean(await PaymentSettings.exists({ property: property._id, isEnabled: true, upiId: { $nin: [null, ''] } })),
     }))
   )
   return { orgSlug: org?.publicSlug || null, organizationName: org?.name, items }
@@ -126,6 +130,18 @@ export const saveListing = async ({ user, propertyId, data }) => {
   const property = await Property.findOne({ _id: propertyId, organization: user.organization, status: 'ACTIVE' }).select('name').lean()
   if (!property) throw createError('Property not found.', 404)
 
+  const reservation = data.reservation && {
+    enabled: data.reservation.enabled,
+    tokenAmount: cleanRent(data.reservation.tokenAmount),
+    refundRules: String(data.reservation.refundRules || '').trim().slice(0, 1000),
+  }
+  if (reservation?.enabled) {
+    if (!reservation.tokenAmount || !reservation.refundRules) throw createError('To take online reservations, set the token amount and write the refund rules.', 400)
+    if (!(await PaymentSettings.exists({ property: propertyId, isEnabled: true, upiId: { $nin: [null, ''] } }))) {
+      throw createError('To take online reservations, first save a UPI ID for this property in Payment settings.', 400)
+    }
+  }
+
   const orgSlug = await ensureOrgSlug(user.organization)
   const existing = await PropertyListing.findOne({ property: propertyId })
   const wanted = slugify(data.slug || existing?.slug || property.name)
@@ -133,6 +149,8 @@ export const saveListing = async ({ user, propertyId, data }) => {
 
   const update = {
     organization: user.organization,
+    // Left out, the saved reservation settings stay.
+    ...(reservation ? { reservation } : {}),
     slug,
     published: Boolean(data.published),
     audience: ['BOYS', 'GIRLS', 'ANY'].includes(data.audience) ? data.audience : 'ANY',
@@ -161,7 +179,23 @@ const publicOrg = async (orgSlug) => {
   return org
 }
 
-const publicCard = (property, listing, vacancy) => ({
+// Prices come from the Prices page. A room type with none there uses the "rent from" typed on the public page.
+const publicPrices = async (property, listing) => {
+  const rooms = await Room.find({ property: property._id, status: 'ACTIVE', deletedAt: null }).select('type pricing facilities').lean()
+  const priced = priceByType(property, rooms)
+  return {
+    rentFrom: Object.fromEntries(ROOM_TYPES.map((type) => [type, priced[type]?.monthlyRent || listing.rentFrom?.[type] || null])),
+    deposit: Object.fromEntries(ROOM_TYPES.map((type) => [type, priced[type]?.deposit ?? null])),
+    amenities: [...new Set([...(property.facilities || []), ...(listing.amenities || [])])],
+  }
+}
+
+const lowest = (amounts) => {
+  const priced = amounts.filter((n) => n > 0)
+  return priced.length ? Math.min(...priced) : null
+}
+
+const publicCard = (property, listing, vacancy, prices) => ({
   slug: listing.slug,
   name: property.name,
   city: property.city,
@@ -169,42 +203,44 @@ const publicCard = (property, listing, vacancy) => ({
   type: property.type,
   audience: listing.audience,
   headline: listing.headline,
-  amenities: listing.amenities.slice(0, 6),
+  amenities: prices.amenities.slice(0, 6),
   available: vacancy.available,
   upcoming: vacancy.upcoming,
-  rentFrom: Math.min(...ROOM_TYPES.map((t) => listing.rentFrom?.[t]).filter((n) => n > 0)) || null,
+  rentFrom: lowest(Object.values(prices.rentFrom)),
 })
 
 export const getPublicOrganization = async (orgSlug) => {
   const org = await publicOrg(orgSlug)
   const listings = await PropertyListing.find({ organization: org._id, published: true }).lean()
-  const properties = await Property.find({ _id: { $in: listings.map((l) => l.property) }, status: 'ACTIVE' }).select('name city state type').lean()
+  const properties = await Property.find({ _id: { $in: listings.map((l) => l.property) }, status: 'ACTIVE' }).select('name city state type pricing facilities').lean()
   const byId = new Map(properties.map((p) => [String(p._id), p]))
 
   const cards = []
   for (const listing of listings) {
     const property = byId.get(String(listing.property))
     if (!property) continue
-    cards.push(publicCard(property, listing, await vacancySummary(property._id)))
+    cards.push(publicCard(property, listing, await vacancySummary(property._id), await publicPrices(property, listing)))
   }
   cards.sort((a, b) => b.available - a.available || a.name.localeCompare(b.name))
 
   return { organization: { name: org.name, slug: org.publicSlug, phone: org.phone }, properties: cards }
 }
 
-const findPublicListing = async (orgSlug, propertySlug) => {
+export const findPublicListing = async (orgSlug, propertySlug) => {
   const org = await publicOrg(orgSlug)
   const listing = await PropertyListing.findOne({ organization: org._id, slug: String(propertySlug || '').toLowerCase(), published: true }).lean()
   if (!listing) throw createError('This page does not exist.', 404)
-  const property = await Property.findOne({ _id: listing.property, status: 'ACTIVE' }).select('name address city state pincode type').lean()
+  const property = await Property.findOne({ _id: listing.property, status: 'ACTIVE' }).select('name address city state pincode type pricing facilities').lean()
   if (!property) throw createError('This page does not exist.', 404)
   return { org, listing, property }
 }
 
 export const getPublicProperty = async (orgSlug, propertySlug) => {
   const { org, listing, property } = await findPublicListing(orgSlug, propertySlug)
-  const [vacancy, menu] = await Promise.all([
+  const offer = reservationOffer(listing, await PaymentSettings.findOne({ property: property._id, isEnabled: true }).select('upiId accountName').lean())
+  const [vacancy, prices, menu] = await Promise.all([
     vacancySummary(property._id),
+    publicPrices(property, listing),
     listing.showFoodMenu ? FoodMenu.findOne({ property: property._id }).select('meals timings entries note').lean() : null,
   ])
 
@@ -223,12 +259,15 @@ export const getPublicProperty = async (orgSlug, propertySlug) => {
       audience: listing.audience,
       headline: listing.headline,
       description: listing.description,
-      amenities: listing.amenities,
-      rentFrom: listing.rentFrom,
+      amenities: prices.amenities,
+      rentFrom: prices.rentFrom,
+      deposit: prices.deposit,
       contactPhone: listing.contactPhone || org.phone || '',
       mapUrl: listing.mapUrl,
     },
     vacancy,
+    // Present only while the property takes online reservations.
+    reservation: (await isDemoOrganization(org._id)) ? null : offer,
     foodMenu: menu?.entries?.length ? menu : null,
   }
 }

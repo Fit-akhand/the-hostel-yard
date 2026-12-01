@@ -166,6 +166,17 @@ const tenantSchema = new mongoose.Schema(
       default: null,
     },
 
+    // The resident's own picture, separate from the booking photo. Read only through routes that check who asks.
+    profilePicture: {
+      type: new mongoose.Schema({ storage: String, publicId: String, resourceType: String, format: String, fileId: mongoose.Schema.Types.ObjectId, mimeType: String, bytes: Number }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+    profilePictureAt: {
+      type: Date,
+      default: null,
+    },
+
     // The licence agreement's length and last day. Separate from the move-out date given with a notice.
     agreementMonths: {
       type: Number,

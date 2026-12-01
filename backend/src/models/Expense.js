@@ -58,6 +58,34 @@ const expenseSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Who or where the money went.
+    paidTo: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: null,
+    },
+
+    // Set when Payroll or a referral wrote this expense.
+    source: {
+      type: String,
+      enum: ['PAYROLL', 'REFERRAL', null],
+      default: null,
+    },
+
+    // Every change after saving: the old value, the new value, who and when.
+    history: [
+      {
+        _id: false,
+        field: { type: String, required: true },
+        from: { type: mongoose.Schema.Types.Mixed, default: null },
+        to: { type: mongoose.Schema.Types.Mixed, default: null },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, default: '' },
+        at: { type: Date, default: Date.now },
+      },
+    ],
+
     description: {
       type: String,
       trim: true,

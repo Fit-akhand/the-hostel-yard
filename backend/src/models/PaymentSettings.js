@@ -41,6 +41,14 @@ const paymentSettingsSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Bank account for transfers. Money goes straight to this account.
+    bank: {
+      holder: { type: String, trim: true, maxlength: 100, default: null },
+      accountNumber: { type: String, trim: true, maxlength: 18, default: null },
+      ifsc: { type: String, trim: true, uppercase: true, maxlength: 11, default: null },
+      bankName: { type: String, trim: true, maxlength: 100, default: null },
+    },
+
     paymentInstructions: {
       type: String,
       trim: true,

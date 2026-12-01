@@ -34,7 +34,7 @@ const email = z.string().trim().email().max(120).optional().or(z.literal(''))
 // Agreement terms asked at booking and at move-in.
 const agreementTerms = {
   agreementMonths: z.coerce.number().int().min(1).max(60).optional(),
-  lockInMonths: z.coerce.number().int().min(0).max(36).optional(),
+  lockInMonths: z.coerce.number().int().min(0).max(60).optional(),
   expectedMoveOutDate: z.union([z.literal(''), z.null(), z.coerce.date()]).optional(),
 }
 

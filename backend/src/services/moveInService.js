@@ -84,7 +84,7 @@ export const moveIn = async ({ user, bookingId, data }) => {
   }
 
   const agreementMonths = data.agreementMonths ?? booking.agreementMonths
-  const lockInMonths = data.lockInMonths ?? booking.lockInMonths
+  const lockInMonths = data.lockInMonths ?? (booking.lockInMonths === booking.agreementMonths ? agreementMonths : booking.lockInMonths)
   if (lockInMonths > agreementMonths) throw createError('The lock-in period cannot be longer than the agreement.', 400)
   // Counted from the day they actually move in. A date typed by hand is kept.
   const plannedDay = booking.expectedMoveOutDate ? dayOf(booking.expectedMoveOutDate) : null

@@ -9,16 +9,19 @@ import { toast } from '../../store/toastStore'
 import { formatINR } from '../../utils/format'
 import { monthLabel, todayIndia } from '../../utils/dates'
 import { asArray } from '../../utils/collections'
+import { attachPaymentPhoto, PhotoAttach } from './PaymentPhoto'
 
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 
 function Record({ due, onBack, onDone }) {
+  const [photo, setPhoto] = useState(null)
   const [form, setForm] = useState({ amount: String(due.balance - due.waiting > 0 ? due.balance - due.waiting : due.balance), method: 'CASH', reference: '', date: todayIndia() })
   const [verify, setVerify] = useState(due.canVerify)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const save = useMutation({
     mutationFn: async () => {
       const payment = await paymentApi.create({ rentDueId: due.rentDueId, amount: Number(form.amount), method: form.method, ...(form.method === 'UPI' ? { transactionReference: form.reference.trim() } : {}), paymentDate: form.date })
+      await attachPaymentPhoto(payment._id, photo)
       if (!verify) return false
       // The payment is saved even if verifying it fails; say which happened.
       await paymentApi.verify(payment._id).catch((e) => { throw new Error(`Payment saved but not verified: ${e.message}`) })
@@ -42,6 +45,7 @@ function Record({ due, onBack, onDone }) {
         {form.method === 'UPI' ? <Field label="UPI reference (UTR)" required><Input value={form.reference} onChange={set('reference')} required minLength={6} maxLength={100} autoComplete="off" /></Field> : null}
         <Field label="Received on" required><Input type="date" max={todayIndia()} value={form.date} onChange={set('date')} required /></Field>
       </div>
+      <PhotoAttach file={photo} onChange={setPhoto} />
       {due.canVerify ? (
         <label className="flex items-start gap-2 text-sm text-ink-800"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--color-brand)]" checked={verify} onChange={(e) => setVerify(e.target.checked)} />{form.method === 'UPI' ? 'I have seen this money in the bank. Verify it now.' : 'I have the cash. Verify it now.'}</label>
       ) : <p className="text-sm text-ink-600">The owner or a manager will verify this payment.</p>}

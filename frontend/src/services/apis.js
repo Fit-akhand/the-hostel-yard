@@ -95,6 +95,17 @@ export const bookingApi = {
 
 export const agreementApi = {
   ending: (params) => get('/agreements/ending', params),
+  requests: (params) => get('/agreements/requests', params),
+  requestFor: (tenantId) => get(`/agreements/requests/tenant/${tenantId}`),
+  decline: (id, reason) => mutate('post', `/agreements/requests/${id}/decline`, { reason }),
+  previewRenewal: (tenantId, months) => mutate('post', `/agreements/renewal/${tenantId}/preview`, { months }),
+  renew: (tenantId, months) => mutate('post', `/agreements/renewal/${tenantId}`, { months }),
+}
+
+export const myExtensionApi = {
+  get: () => get('/me/extension'),
+  ask: (body) => mutate('post', '/me/extension', body),
+  withdraw: (id) => mutate('post', `/me/extension/${id}/withdraw`, {}),
 }
 
 export const onboardingApi = {
@@ -121,6 +132,12 @@ export const paymentApi = {
   reject: (id, body) => mutate('post', `/payments/${id}/reject`, body, 'payment'),
   tenantSummary: () => get('/payments/tenant/summary', undefined, 'information'),
   tenantCreate: (body) => mutate('post', '/payments/tenant', body, 'payment'),
+  proofUrl: (id) => `${apiClient.defaults.baseURL}/payments/${id}/proof`,
+  addProof: (id, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post(`/payments/${id}/proof`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
   tenantHistory: async (params) => {
     const payload = unwrap(await apiClient.get('/payments/tenant/history', { params }))
     const data = payload.data || payload
@@ -141,11 +158,14 @@ export const paymentSettingsApi = {
     mutate('patch', `/payment-settings/property/${propertyId}/enable`, {}, 'paymentSettings'),
   disable: (propertyId) =>
     mutate('patch', `/payment-settings/property/${propertyId}/disable`, {}, 'paymentSettings'),
+  applyToAll: (propertyId) => mutate('post', `/payment-settings/property/${propertyId}/apply-all`, {}),
+  history: (propertyId) => get(`/payment-settings/property/${propertyId}/history`),
 }
 
 export const expenseApi = {
   list: (params) => getList('/expenses', params, 'expenses'),
   summary: (params) => get('/expenses/summary', params),
+  report: (params) => get('/expenses/report', params),
   get: (id) => get(`/expenses/${id}`, undefined, 'expense'),
   create: (body) => mutate('post', '/expenses', body, 'expense'),
   update: (id, body) => mutate('put', `/expenses/${id}`, body, 'expense'),
@@ -421,8 +441,6 @@ export const residentDocsApi = (base) => ({
   base,
   profile: () => get(`${base}/profile`),
   save: (body) => mutate('put', `${base}/kyc`, body),
-  upload: (kind, file) => upload(`${base}/kyc/documents`, kind, file),
-  remove: (docId) => apiClient.delete(`${base}/kyc/documents/${docId}`).then((r) => pickData(unwrap(r))),
   fileUrl: (docId) => `${apiClient.defaults.baseURL}${base}/kyc/documents/${docId}/file`,
   submit: (body) => mutate('post', `${base}/kyc/submit`, body),
   document: (docId) => get(`${base}/documents/${docId}`),
@@ -433,6 +451,56 @@ export const publicApi = {
   organization: (orgSlug) => get(`/public/stays/${orgSlug}`),
   property: (orgSlug, slug) => get(`/public/stays/${orgSlug}/${slug}`),
   enquire: (orgSlug, slug, body) => mutate('post', `/public/stays/${orgSlug}/${slug}/enquiries`, body),
+  reserve: (orgSlug, slug, form) => apiClient.post(`/public/stays/${orgSlug}/${slug}/reservations`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r))),
+  reservation: (token) => get(`/public/reservation/${token}`),
+  reservationPhotoUrl: (token) => `${apiClient.defaults.baseURL}/public/reservation/${token}/photo`,
+}
+
+// Monthly price, deposit and facilities. Only the owner changes them.
+export const pricingApi = {
+  get: (propertyId) => get(`/pricing/property/${propertyId}`),
+  saveProperty: (propertyId, body) => mutate('put', `/pricing/property/${propertyId}`, body),
+  saveRoom: (roomId, body) => mutate('put', `/pricing/room/${roomId}`, body),
+  residents: (propertyId) => get(`/pricing/property/${propertyId}/residents`),
+  applyToResidents: (propertyId, residents) => mutate('post', `/pricing/property/${propertyId}/residents`, { confirm: true, residents }),
+  history: (propertyId) => get(`/pricing/property/${propertyId}/history`),
+}
+
+// Rent taken in advance.
+export const advanceApi = {
+  mine: () => get('/advances/me'),
+  forTenant: (tenantId) => get(`/advances/tenant/${tenantId}`),
+  record: (tenantId, body) => mutate('post', `/advances/tenant/${tenantId}`, body),
+  refund: (id, body) => mutate('post', `/advances/${id}/refund`, body),
+  cancel: (id, reason) => mutate('post', `/advances/${id}/cancel`, { reason }),
+}
+
+// Online reservations waiting to be checked.
+export const reservationApi = {
+  list: (params) => get('/reservations', params),
+  approve: (id, body) => mutate('post', `/reservations/${id}/approve`, body),
+  reject: (id, reason) => mutate('post', `/reservations/${id}/reject`, { reason }),
+  photoUrl: (id) => `${apiClient.defaults.baseURL}/reservations/${id}/photo`,
+}
+
+// The resident's own profile picture.
+export const pictureApi = {
+  info: () => get('/me/photo/info'),
+  mineUrl: () => `${apiClient.defaults.baseURL}/me/photo`,
+  residentUrl: (tenantId) => `${apiClient.defaults.baseURL}/tenants/${tenantId}/profile-picture`,
+  save: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post('/me/photo', form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
+  remove: () => apiClient.delete('/me/photo').then((r) => pickData(unwrap(r))),
+}
+
+// The look-only support sign-in.
+export const maintenanceApi = {
+  overview: () => get('/maintenance'),
+  accounts: () => get('/maintenance/accounts'),
+  set: (id, active) => mutate('post', `/maintenance/${id}`, { active }),
 }
 
 // Guest passes at the gate (owner, manager, staff).

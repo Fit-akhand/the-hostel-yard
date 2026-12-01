@@ -63,14 +63,14 @@ export const tenantForUser = async (user) => {
 const safely = (label, fn) => fn().catch((error) => console.error(`[notify] ${label} failed:`, error.message))
 
 // Owner plus the managers of one property, minus shared demo accounts.
-export const staffRecipients = async (organization, property) => {
+export const staffRecipients = async (organization, property, { includeOwner = true } = {}) => {
   const [org, managers] = await Promise.all([
     Organization.findById(organization).select('owner').lean(),
     property
       ? PropertyManagerAssignment.find({ property, status: 'ACTIVE' }).select('manager').lean()
       : Promise.resolve([]),
   ])
-  const ids = [...new Set([org?.owner, ...managers.map((m) => m.manager)].filter(Boolean).map(String))]
+  const ids = [...new Set([includeOwner ? org?.owner : null, ...managers.map((m) => m.manager)].filter(Boolean).map(String))]
   if (!ids.length) return []
   return User.find({ _id: { $in: ids }, isDemo: { $ne: true }, status: 'ACTIVE' }).select('name phone email').lean()
 }
@@ -78,9 +78,9 @@ export const staffRecipients = async (organization, property) => {
 // In-app notification plus WhatsApp/SMS/e-mail (as switched on) to the owner and the property's managers.
 // Never throws: an alert that fails must not undo the action that caused it.
 // Pass external: false for an in-app note only.
-export const notifyStaff = ({ organization, property, type, title, message, data = {}, vars = {}, dedupeKey, external = true }) =>
+export const notifyStaff = ({ organization, property, type, title, message, data = {}, vars = {}, dedupeKey, external = true, includeOwner = true }) =>
   safely(type, async () => {
-    const people = await staffRecipients(organization, property)
+    const people = await staffRecipients(organization, property, { includeOwner })
     if (!people.length) return
     const settings = await getSettings(organization)
     if (settings.channels?.inApp !== false) {

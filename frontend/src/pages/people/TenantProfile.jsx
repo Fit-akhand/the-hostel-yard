@@ -5,6 +5,8 @@ import { DocumentThumbs } from '../../components/docs/DocumentThumbs'
 import { Badge, Button, Card, StatCard, StatusBadge } from '../../components/ui'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { AdvanceCard } from '../../components/money/AdvanceCard'
+import { TenantRenewal } from '../../components/agreements/ExtensionRequests'
 
 const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v)
 
@@ -109,6 +111,10 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
           </div>
         </Section>
       </div>
+
+      {t.profilePictureAt ? <div className="flex items-center gap-3"><PrivateImage src={pictureApi.residentUrl(t._id)} alt={`${t.name}’s profile picture`} className="h-14 w-14 rounded-full border border-line object-cover" /><p className="text-sm text-ink-600">Profile picture added by the resident</p></div> : null}
+      <TenantRenewal tenant={t} />
+      <AdvanceCard tenant={t} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Rent" action={<button type="button" onClick={() => onTab('rent')} className="text-sm text-brand hover:underline">All rent</button>}>

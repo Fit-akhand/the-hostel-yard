@@ -1,3 +1,5 @@
+import { endSession, renewSession } from '../services/sessionService.js'
+import { ACCESS_MS } from '../utils/token.js'
 import {
   setupBusinessOwner,
   verifyBusinessOwnerSetup,
@@ -42,6 +44,24 @@ export const verifyOwnerSetup = async (req, res, next) => {
   }
 }
 
+const cookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+})
+// The refresh cookie is sent only to the sign-in addresses.
+const REFRESH_PATH = '/api/auth'
+
+const setSessionCookies = (res, { accessToken, refreshToken, refreshMs }) => {
+  res.cookie('accessToken', accessToken, { ...cookieOptions(), maxAge: Math.min(ACCESS_MS, refreshMs) })
+  if (refreshToken) res.cookie('refreshToken', refreshToken, { ...cookieOptions(), path: REFRESH_PATH, maxAge: refreshMs })
+}
+
+const clearSessionCookies = (res) => {
+  res.clearCookie('accessToken', cookieOptions())
+  res.clearCookie('refreshToken', { ...cookieOptions(), path: REFRESH_PATH })
+}
+
 export const login = async (req, res, next) => {
   const guard = { identifier: req.body.identifier, ip: req.ip }
 
@@ -58,7 +78,7 @@ export const login = async (req, res, next) => {
 
     let result
     try {
-      result = await loginUser(req.body)
+      result = await loginUser({ ...req.body, app: isAppSignIn(req) })
     } catch (error) {
       if (error.statusCode === 401) await recordLoginFailure(guard)
       throw error
@@ -67,25 +87,14 @@ export const login = async (req, res, next) => {
     await clearLoginFailures(guard)
 
     const app = isAppSignIn(req)
-    if (!app) {
-      res.cookie('accessToken', result.accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite:
-          process.env.NODE_ENV === 'production'
-            ? 'none'
-            : 'lax',
-        // The cookie lasts exactly as long as the sign-in inside it.
-        maxAge: result.sessionMs,
-      })
-    }
+    if (!app) setSessionCookies(res, result)
 
     res.status(200).json({
       success: true,
       message: 'Login successful.',
       data: {
         user: result.user,
-        ...(app ? { token: result.accessToken } : {}),
+        ...(app ? { token: result.accessToken, refreshToken: result.refreshToken } : {}),
       },
     })
   } catch (error) {
@@ -110,6 +119,7 @@ export const getMe = async (req, res, next) => {
           isEmailVerified: req.user.isEmailVerified,
           status: req.user.status,
           isDemo: Boolean(req.user.isDemo),
+          ...(req.user.isMaintenance ? { isMaintenance: true, viewingAs: req.user.viewingAs, maintenanceName: req.user.maintenanceName } : {}),
         },
       },
     })
@@ -118,16 +128,26 @@ export const getMe = async (req, res, next) => {
   }
 }
 
+// Exchanges the refresh token for a new access token (and the next refresh token).
+export const refresh = async (req, res, next) => {
+  const app = isAppSignIn(req)
+  try {
+    const result = await renewSession(app ? req.body?.refreshToken : req.cookies?.refreshToken)
+    if (!app) setSessionCookies(res, result)
+    res.status(200).json({
+      success: true,
+      data: app ? { token: result.accessToken, ...(result.refreshToken ? { refreshToken: result.refreshToken } : {}) } : {},
+    })
+  } catch (error) {
+    if (error.statusCode === 401 && !app) clearSessionCookies(res)
+    next(error)
+  }
+}
+
 export const logout = async (req, res, next) => {
   try {
-    res.clearCookie('accessToken', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite:
-        process.env.NODE_ENV === 'production'
-          ? 'none'
-          : 'lax',
-    })
+    await endSession(isAppSignIn(req) ? req.body?.refreshToken : req.cookies?.refreshToken)
+    clearSessionCookies(res)
 
     res.status(200).json({
       success: true,
@@ -195,15 +215,9 @@ export const demoLogin = async (req, res, next) => {
 
     const app = isAppSignIn(req)
     if (!app) {
-      res.cookie('accessToken', result.accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite:
-          process.env.NODE_ENV === 'production'
-            ? 'none'
-            : 'lax',
-        maxAge: DEMO_SESSION_MS,
-      })
+      // A guest visit has no refresh token, and drops any left from an earlier sign-in.
+      clearSessionCookies(res)
+      res.cookie('accessToken', result.accessToken, { ...cookieOptions(), maxAge: DEMO_SESSION_MS })
     }
 
     res.status(200).json({

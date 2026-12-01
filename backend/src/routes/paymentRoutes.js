@@ -12,6 +12,9 @@ import {
 } from '../controllers/paymentController.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
+import { kycUpload } from '../middlewares/kycUpload.js'
+import { addPaymentProof, getPaymentProof } from '../services/paymentProofService.js'
+import { sendKycFile } from '../services/kycStorage.js'
 
 import {
   validate,
@@ -98,6 +101,26 @@ router.get(
   validateQuery(tenantPaymentHistoryQuerySchema),
   getTenantPaymentHistory
 )
+
+// --------------------------------------------------
+// PAYMENT PHOTO (the payer and allowed staff only)
+// --------------------------------------------------
+
+router.post(
+  '/:paymentId/proof',
+  protect,
+  validateParams(paymentIdParamSchema),
+  kycUpload,
+  handle((req) => addPaymentProof({ user: req.user, paymentId: req.params.paymentId, file: req.file }), { status: 201, message: 'Photo attached.' })
+)
+
+router.get('/:paymentId/proof', protect, validateParams(paymentIdParamSchema), async (req, res, next) => {
+  try {
+    await sendKycFile(res, await getPaymentProof({ user: req.user, paymentId: req.params.paymentId }))
+  } catch (error) {
+    next(error)
+  }
+})
 
 // --------------------------------------------------
 // GET PAYMENT BY ID
