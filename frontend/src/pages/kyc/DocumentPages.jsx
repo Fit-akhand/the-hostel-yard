@@ -8,6 +8,7 @@ import { DocumentPaper } from '../../components/docs/DocumentPaper'
 import { DocumentBody } from '../../components/docs/DocumentView'
 import { SignPanel } from '../../components/docs/SignPanel'
 import { useAuthStore } from '../../store/authStore'
+import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { toast } from '../../store/toastStore'
@@ -19,9 +20,11 @@ const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 export function DocumentListPage() {
   const user = useAuthStore((s) => s.user)
   const [tab, setTab] = useState('WAITING')
-  const summary = useQuery({ queryKey: ['documents', 'summary'], queryFn: documentApi.summary })
-  const docs = useQuery({ queryKey: ['documents', { status: tab }], queryFn: () => documentApi.list(tab === 'ALL' ? undefined : { status: tab }) })
-  const tenants = useQuery({ queryKey: ['tenants', 'kyc'], queryFn: () => tenantApi.list() })
+  const propertyId = usePropertyStore((s) => s.currentPropertyId)
+  const chosen = propertyId ? { propertyId } : {}
+  const summary = useQuery({ queryKey: ['documents', 'summary', propertyId], queryFn: () => documentApi.summary(chosen) })
+  const docs = useQuery({ queryKey: ['documents', { status: tab, propertyId }], queryFn: () => documentApi.list({ ...chosen, ...(tab === 'ALL' ? {} : { status: tab }) }) })
+  const tenants = useQuery({ queryKey: ['tenants', 'kyc', propertyId], queryFn: () => tenantApi.list(chosen) })
   const review = asArray(tenants.data).filter((t) => t.kyc?.status === 'SUBMITTED')
   const s = summary.data
   const rows = asArray(docs.data)

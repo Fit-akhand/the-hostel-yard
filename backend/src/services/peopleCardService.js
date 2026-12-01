@@ -64,12 +64,16 @@ const between = () => {
   return { $gte: start, $lt: end }
 }
 
-export const getManagerCards = async (owner) => {
-  const { managers, invitations } = await listManagers({ owner })
+// With a property, only its managers are listed and every figure is for that property alone.
+export const getManagerCards = async (owner, propertyId = null) => {
+  const all = await listManagers({ owner })
+  const here = (property) => !propertyId || id(property?._id) === propertyId
+  const managers = all.managers.map((m) => ({ ...m, properties: m.properties.filter(here) })).filter((m) => !propertyId || m.properties.length)
+  const invitations = all.invitations.filter((i) => here(i.property))
   const managerIds = managers.map((m) => m._id)
   const properties = await getPropertyCards(owner)
   const byProperty = new Map(properties.map((p) => [id(p._id), p]))
-  const mine = { organization: owner.organization }
+  const mine = { organization: owner.organization, ...(propertyId ? { property: propertyId } : {}) }
   const month = between()
   const [verified, expenses, bookings, moveIns] = await Promise.all([
     Payment.find({ ...mine, verifiedBy: { $in: managerIds }, verifiedAt: month }).select('verifiedBy amount').lean(),

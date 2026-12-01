@@ -10,3 +10,10 @@ export const usePropertyStore = create(
     { name: 'thy-property' }
   )
 )
+
+// The property chosen at the top of the screen ('' means all), and whether a record belongs to it.
+export const useInProperty = () => {
+  const propertyId = usePropertyStore((s) => s.currentPropertyId)
+  const inProperty = (row) => !propertyId || String(row?.property?._id || row?.property) === propertyId
+  return { propertyId, inProperty }
+}

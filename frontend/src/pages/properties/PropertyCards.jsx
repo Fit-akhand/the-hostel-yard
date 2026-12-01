@@ -8,6 +8,7 @@ import { Avatar, Bar, CardGrid, ContactButtons, Figure, ProfileCard } from '../.
 import { Empty, Line, Panel, Stat } from '../../components/dashboard/parts'
 import { ConfirmDialog } from '../../components/modals/Modal'
 import { RoomMap } from '../inventory/RoomMap'
+import { usePropertyStore } from '../../store/propertyStore'
 import { TenantCards } from '../people/TenantCards'
 import { toast } from '../../store/toastStore'
 import { useAuthStore } from '../../store/authStore'
@@ -24,8 +25,9 @@ export function PropertyListPage() {
   const user = useAuthStore((s) => s.user)
   const [search, setSearch] = useState('')
   const query = useCards()
+  const chosen = usePropertyStore((s) => s.currentPropertyId)
   const q = search.trim().toLowerCase()
-  const rows = asArray(query.data).filter((p) => !q || [p.name, p.city, p.address, p.type].join(' ').toLowerCase().includes(q))
+  const rows = asArray(query.data).filter((p) => (!chosen || p._id === chosen) && (!q || [p.name, p.city, p.address, p.type].join(' ').toLowerCase().includes(q)))
 
   return (
     <div>

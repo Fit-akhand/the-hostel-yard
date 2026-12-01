@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -257,6 +257,7 @@ export function ReportsPage() {
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const [params, setParams] = useSearchParams()
   const [propertyId, setPropertyId] = useState(current || '')
+  useEffect(() => setPropertyId(current || ''), [current])
   const [month, setMonth] = useState(todayIndia().slice(0, 7))
   const query = useQuery({ queryKey: ['report', 'summary', propertyId, month], queryFn: () => reportApi.summary({ month, ...(propertyId ? { propertyId } : {}) }), placeholderData: (previous) => previous, refetchOnMount: 'always' })
   const data = query.data

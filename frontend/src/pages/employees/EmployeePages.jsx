@@ -290,6 +290,8 @@ const MARKS = [['PRESENT', 'P', 'Present'], ['ABSENT', 'A', 'Absent'], ['HALF_DA
 export function AttendancePage() {
   const qc = useQueryClient()
   const { properties, propertyId, setPropertyId } = usePropertyChoice()
+  const current = usePropertyStore((s) => s.currentPropertyId)
+  useEffect(() => { if (current) setPropertyId(current) }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
   const [date, setDate] = useState(todayText())
   const [marks, setMarks] = useState({})
   const sheet = useQuery({

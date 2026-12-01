@@ -209,7 +209,7 @@ export const announcementApi = {
 }
 
 export const managerApi = {
-  cards: () => get('/managers/cards'),
+  cards: (params) => get('/managers/cards', params),
   activity: (id) => get(`/managers/${id}/activity`),
   invite: (body) => apiClient.post('/managers/invitations', body).then((r) => r.data.data || r.data),
   getInvitation: (token) =>
@@ -371,7 +371,7 @@ export const kycApi = {
 
 export const documentApi = {
   list: (params) => getList('/documents', params),
-  summary: () => get('/documents/summary'),
+  summary: (params) => get('/documents/summary', params),
   get: (id) => get(`/documents/${id}`),
   countersign: (id, body) => mutate('post', `/documents/${id}/countersign`, body),
   signInPerson: (id, body) => mutate('post', `/documents/${id}/sign-in-person`, body),

@@ -19,13 +19,16 @@ documentRouter.use(protect)
 
 documentRouter.get('/', validateQuery(z.object({
   tenantId: objectId.optional(),
+  propertyId: objectId.optional(),
   kind: z.enum(['AGREEMENT', 'RESIDENT_FORM']).optional(),
   status: z.enum(['SENT', 'TENANT_SIGNED', 'COMPLETED', 'CANCELLED', 'WAITING']).optional(),
 })), handle((req) => listDocuments({ user: req.user, ...req.validatedQuery })))
 
 // Counts for the dashboard and the tenant list: resident forms by status and agreements waiting for signatures.
-documentRouter.get('/summary', handle(async (req) => {
-  const properties = await accessiblePropertyIds(req.user, [PERMISSIONS.VIEW_TENANTS, PERMISSIONS.VIEW_DOCUMENTS])
+documentRouter.get('/summary', validateQuery(z.object({ propertyId: objectId.optional() })), handle(async (req) => {
+  const { propertyId } = req.validatedQuery
+  const allowed = await accessiblePropertyIds(req.user, [PERMISSIONS.VIEW_TENANTS, PERMISSIONS.VIEW_DOCUMENTS])
+  const properties = propertyId ? allowed.filter((p) => String(p) === propertyId) : allowed
   const [kyc, waitingTenant, waitingOwner] = await Promise.all([
     kycCounts(req.user.organization, properties),
     SignedDocument.countDocuments({ organization: req.user.organization, property: { $in: properties }, kind: 'AGREEMENT', status: 'SENT' }),

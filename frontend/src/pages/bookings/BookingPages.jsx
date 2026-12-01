@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BedDouble, Phone, Plus } from 'lucide-react'
@@ -73,6 +73,7 @@ export function BookingListPage() {
   const [tab, setTab] = useState('OPEN')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  useEffect(() => setPage(1), [propertyId])
   const params = { status: tab, page, ...(propertyId ? { propertyId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }
   const showIncomplete = tab === 'INCOMPLETE'
   const query = useQuery({ queryKey: ['bookings', params], queryFn: () => bookingApi.list({ ...params, status: showIncomplete ? 'OPEN' : tab }), placeholderData: (previous) => previous })
