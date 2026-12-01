@@ -26,7 +26,7 @@ const sign = (name, n) => ({ signature: signatureImage(n), name, consent: true }
 const fillKyc = async (org, tenantId, n) => {
   const tenant = await Tenant.findById(tenantId).populate('property', 'name address city state pincode')
   Object.assign(tenant.kyc.details, {
-    fatherName: `Mr. ${tenant.name.split(' ').slice(-1)[0]}`, dateOfBirth: new Date(2002, n % 12, 10), bloodGroup: ['A+', 'B+', 'O+', 'AB+'][n % 4],
+    fatherName: `Mr. ${tenant.name.split(' ').slice(-1)[0]}`, motherName: `Mrs. ${tenant.name.split(' ').slice(-1)[0]}`, dateOfBirth: new Date(2002, n % 12, 10), bloodGroup: ['A+', 'B+', 'O+', 'AB+'][n % 4],
     permanentAddress: `${12 + n}, Civil Lines (sample address)`, city: 'Lucknow', state: 'Uttar Pradesh', pincode: '226001',
     occupation: 'STUDENT', institution: 'Sample Institute of Technology', courseOrDesignation: 'B.Tech, 3rd year',
     guardianName: `Mrs. ${tenant.name.split(' ').slice(-1)[0]}`, guardianPhone: '9000099999', guardianRelation: 'Mother', idType: 'AADHAAR', idLast4: String(1000 + n * 37).slice(-4),

@@ -40,7 +40,7 @@ export function StaysPage() {
               </div>
               <p className="text-sm text-ink-600">{[p.city, AUDIENCE[p.audience]].filter(Boolean).join(' · ')}</p>
               {p.headline ? <p className="mt-2 text-sm text-ink-900">{p.headline}</p> : null}
-              {p.rentFrom ? <p className="mt-3 font-semibold text-ink-950">From {formatINR(p.rentFrom)} / month</p> : null}
+              <p className="mt-3 font-semibold text-ink-950">{p.rentFrom ? `From ${formatINR(p.rentFrom)} / month` : 'Ask for price'}</p>
               {p.amenities.length ? <p className="mt-2 text-xs text-ink-500">{p.amenities.join(' · ')}</p> : null}
             </Card>
           </Link>
@@ -103,6 +103,12 @@ export function StayDetailPage() {
         <p className="mt-1 flex items-start gap-1.5 text-sm text-ink-600"><MapPin size={16} className="mt-0.5 shrink-0" />{[property.address, property.city, property.state, property.pincode].filter(Boolean).join(', ')}</p>
         {listing.headline ? <p className="mt-3 text-lg text-ink-950">{listing.headline}</p> : null}
       </div>
+      {query.data.reservation ? (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div><p className="font-semibold text-ink-950">Reserve a bed now</p><p className="text-sm text-ink-600">Pay a {formatINR(query.data.reservation.tokenAmount)} token by UPI.</p></div>
+          <Link to={`/stays/${orgSlug}/${slug}/reserve`}><Button size="lg">Reserve online</Button></Link>
+        </Card>
+      ) : null}
       {digits || listing.mapUrl ? (
         <div className="flex flex-wrap gap-2">
           {digits ? <a href={`tel:${listing.contactPhone}`}><Button><Phone size={16} /> Call</Button></a> : null}
@@ -116,7 +122,8 @@ export function StayDetailPage() {
           <Card key={t.type} className="flex items-center justify-between gap-3 p-4">
             <div>
               <p className="font-semibold text-ink-950">{ROOM_LABELS[t.type]} room</p>
-              <p className="text-sm text-ink-600">{listing.rentFrom?.[t.type] ? `From ${formatINR(listing.rentFrom[t.type])} / month` : 'Ask for the rent'}</p>
+              <p className="text-sm text-ink-600">{listing.rentFrom?.[t.type] ? `From ${formatINR(listing.rentFrom[t.type])} / month` : 'Ask for price'}</p>
+              {listing.rentFrom?.[t.type] && listing.deposit?.[t.type] != null ? <p className="text-xs text-ink-500">Security deposit {formatINR(listing.deposit[t.type])}</p> : null}
               {!t.available && t.nextFreeOn ? <p className="text-xs text-ink-500">Next free around {formatDate(t.nextFreeOn)}</p> : null}
             </div>
             <Availability available={t.available} upcoming={t.upcoming} />

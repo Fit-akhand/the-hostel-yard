@@ -37,6 +37,8 @@ const notificationSchema = new mongoose.Schema(
         'BOOKING_NEW',
         'MOVE_IN',
         'AGREEMENT_ENDING',
+        'EXTENSION_REQUEST',
+        'EXTENSION_DECLINED',
         'AGREEMENT_SUMMARY',
 
         'COMPLAINT_CREATED',

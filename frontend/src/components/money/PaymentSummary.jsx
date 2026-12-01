@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { bookingApi } from '../../services/apis'
 import { Card } from '../ui'
+import { BankDetails } from './BankDetails'
 import { useAuthStore } from '../../store/authStore'
 import { ROLES } from '../../config/permissions'
 import { formatINR } from '../../utils/format'
@@ -47,7 +48,8 @@ export function UpiQr({ propertyId, options, note }) {
         </div>
       ) : null}
       {upi && !upi.upiId && upi.qrImageUrl ? <div className="grid gap-2 text-sm"><img src={upi.qrImageUrl} alt="Payment QR code" className="w-48 rounded-xl bg-white p-2" /><p>Ask them to pay {formatINR(option.amount)}.</p></div> : null}
-      {upi && !upi.upiId && !upi.qrImageUrl ? (
+      {upi?.bank ? <div className="grid gap-1"><p className="text-sm font-semibold text-ink-950">Or by bank transfer</p><BankDetails bank={upi.bank} /></div> : null}
+      {upi && !upi.upiId && !upi.qrImageUrl && !upi.bank ? (
         <p className="text-sm text-warning">No UPI ID is saved for this property. {user?.role === ROLES.BUSINESS_OWNER ? <Link to="/payment-settings" className="underline">Add it in Payment settings.</Link> : 'Ask the owner to add it in Payment settings.'}</p>
       ) : null}
     </Card>

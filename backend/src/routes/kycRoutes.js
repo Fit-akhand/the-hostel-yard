@@ -1,4 +1,3 @@
-import { residentPicture } from '../services/profilePictureService.js'
 import express from 'express'
 import { z } from 'zod'
 
@@ -15,6 +14,7 @@ import { createTenantLink } from '../services/tenantLinkService.js'
 import { createAgreement, previewAgreement } from '../services/signingService.js'
 import { kycDetailsSchema } from './residentDocsRouter.js'
 import { KYC_DOCUMENT_KINDS } from '../models/Tenant.js'
+import { residentPicture } from '../services/profilePictureService.js'
 
 // Owner / manager side of the resident form, ID documents, police verification and agreements.
 // Mounted at /api/tenants next to the main tenant routes.
@@ -28,7 +28,8 @@ const termsSchema = z.object({
   monthlyRent: z.coerce.number().min(0).max(1000000),
   deposit: z.coerce.number().min(0).max(10000000),
   dueDay: z.coerce.number().int().min(1).max(28),
-  lockInMonths: z.coerce.number().int().min(0).max(36),
+  // Left out, it is the same as the agreement length.
+  lockInMonths: z.coerce.number().int().min(0).max(60).optional(),
   noticePeriodDays: z.coerce.number().int().min(0).max(120),
   roomNumber: z.string().trim().max(20).optional().default(''),
   bedNumber: z.string().trim().max(20).optional().default(''),

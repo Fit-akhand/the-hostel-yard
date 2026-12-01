@@ -19,3 +19,4 @@ frontend/vite.local.config.js
 
 # Test sign-ins made by backend/scripts/seedLocalDemo.mjs
 local-demo-logins.txt
+local-dev-logins.txt

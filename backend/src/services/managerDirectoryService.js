@@ -2,7 +2,7 @@ import User from '../models/User.js'
 import Property from '../models/Property.js'
 import ManagerInvitation from '../models/ManagerInvitation.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
-import { MANAGER_ALLOWED_PERMISSIONS } from '../constants/managerPermissions.js'
+import { MANAGER_ALLOWED_PERMISSIONS, RETIRED_PERMISSIONS } from '../constants/managerPermissions.js'
 import { generateInvitationToken } from '../utils/invitationToken.js'
 import { sendInvitationMessage } from './eventMessaging.js'
 
@@ -18,7 +18,7 @@ const loadManager = async (owner, managerId) => {
 }
 
 const checkPermissions = (permissions) => {
-  if (permissions.some((p) => !MANAGER_ALLOWED_PERMISSIONS.includes(p))) throw fail('One or more permissions are not allowed for managers.')
+  if (permissions.some((p) => !MANAGER_ALLOWED_PERMISSIONS.includes(p) && !RETIRED_PERMISSIONS.includes(p))) throw fail('One or more permissions are not allowed for managers.')
 }
 
 const present = (manager, assignments) => ({

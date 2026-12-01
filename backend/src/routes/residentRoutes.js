@@ -15,6 +15,7 @@ import { tenantForUser } from '../services/access.js'
 import { residentDocsRouter } from './residentDocsRouter.js'
 import { cancelMine, decideMine, inviteGuest, listMyPasses } from '../services/guestPassService.js'
 import { decisionSchema, visitSchema } from './guestPassRoutes.js'
+import { askForExtension, getMyExtension, withdrawExtension } from '../services/extensionService.js'
 import { idParam } from '../utils/http.js'
 
 // Self-service for signed-in residents. Everything here works on the resident's own record only.
@@ -49,6 +50,13 @@ router.get('/photo', async (req, res, next) => {
 })
 router.post('/photo', kycUpload, handle((req) => saveMyPicture(req.user, req.file), { status: 201, message: 'Picture saved.' }))
 router.delete('/photo', handle((req) => removeMyPicture(req.user), { message: 'Picture removed.' }))
+
+// Asking to stay longer.
+router.get('/extension', handle((req) => getMyExtension(req.user)))
+router.post('/extension', validate(z.object({ months: z.coerce.number().int().min(1).max(60), message: z.string().trim().max(500).optional() }).strict()), handle(
+  (req) => askForExtension(req.user, req.body), { status: 201, message: 'Request sent.' }
+))
+router.post('/extension/:id/withdraw', validateParams(idParam()), handle((req) => withdrawExtension(req.user, req.params.id), { message: 'Request taken back.' }))
 
 // Guests: approve or decline requests, and invite your own guests.
 router.get('/guests', handle((req) => listMyPasses(req.user)))

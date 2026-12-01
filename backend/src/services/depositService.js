@@ -8,6 +8,8 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
+// Marks rent paid out of a deposit, so it is not edited as if it were money received.
+export const DEPOSIT_NOTE = 'Adjusted from security deposit'
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
 
@@ -105,7 +107,7 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
     const due = dues.find((d) => String(d._id) === String(adj.dueId))
     await Payment.create({
       organization: user.organization, property: tenant.property, tenant: tenant._id, rentDue: due._id, amount: adj.amount,
-      method: 'CASH', status: 'VERIFIED', paymentDate: new Date(), notes: 'Adjusted from security deposit',
+      method: 'CASH', status: 'VERIFIED', paymentDate: new Date(), notes: DEPOSIT_NOTE,
       recordedBy: user._id, verifiedBy: user._id, verifiedAt: new Date(), receiptNumber: await nextReceiptNumber(user.organization),
     })
     due.paidAmount += adj.amount

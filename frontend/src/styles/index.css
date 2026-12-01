@@ -138,6 +138,11 @@ h1, h2, h3, h4, h5, h6, .font-display { font-family: var(--font-display); letter
 @layer base {
   h1, h2, h3, h4, h5, h6, p { margin-top: 0; }
 }
+/* Long names, e-mails and reference numbers wrap inside their box instead of pushing it wider than the phone. */
+@layer base {
+  body { overflow-wrap: break-word; }
+  .grid > * { min-width: 0; }
+}
 /* In the base layer, so that colour and size classes on links and buttons win. */
 @layer base {
   a { color: inherit; text-decoration: none; }

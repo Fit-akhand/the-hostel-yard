@@ -46,6 +46,17 @@ const roomSchema = new mongoose.Schema(
       min: 1,
     },
 
+    // This room's own price and facilities, set by the owner. Empty means the property's apply.
+    pricing: {
+      monthlyRent: { type: Number, min: 0, default: null },
+      deposit: { type: Number, min: 0, default: null },
+    },
+
+    facilities: {
+      type: [{ type: String, trim: true, maxlength: 40 }],
+      default: [],
+    },
+
     status: {
       type: String,
       enum: [

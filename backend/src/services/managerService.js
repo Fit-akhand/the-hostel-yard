@@ -9,7 +9,7 @@ import {
   hashInvitationToken,
 } from '../utils/invitationToken.js'
 
-import { MANAGER_ALLOWED_PERMISSIONS } from '../constants/managerPermissions.js'
+import { MANAGER_ALLOWED_PERMISSIONS, RETIRED_PERMISSIONS } from '../constants/managerPermissions.js'
 
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 
@@ -56,7 +56,7 @@ export const createManagerInvitation = async ({
       (permission) =>
         !MANAGER_ALLOWED_PERMISSIONS.includes(
           permission
-        )
+        ) && !RETIRED_PERMISSIONS.includes(permission)
     )
 
   if (invalidPermissions.length > 0) {
@@ -411,7 +411,7 @@ export const updateManagerPermissions = async ({
       (permission) =>
         !MANAGER_ALLOWED_PERMISSIONS.includes(
           permission
-        )
+        ) && !RETIRED_PERMISSIONS.includes(permission)
     )
 
   if (invalidPermissions.length > 0) {

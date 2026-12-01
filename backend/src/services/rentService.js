@@ -6,6 +6,7 @@ import PaymentSettings from '../models/PaymentSettings.js'
 import StaffAssignment from '../models/StaffAssignment.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { applyAdvancesFor } from './advanceService.js'
 
 const createError = (message, statusCode) => {
   const error = new Error(message)
@@ -200,7 +201,10 @@ export const generateRentDue = async ({
     status: 'PENDING',
   })
 
-  return rentDue
+  // Money already held for this resident pays the new month.
+  await applyAdvancesFor([rentDue.tenant])
+
+  return RentDue.findById(rentDue._id)
 }
 
 export const getRentPlans = async ({
@@ -485,7 +489,7 @@ export const getTenantRentPaymentInfo = async ({
       property:
         rentDue.property._id,
     }).select(
-      'upiId accountName qrImageUrl paymentInstructions isEnabled'
+      'upiId accountName qrImageUrl bank paymentInstructions isEnabled'
     )
 
   if (!paymentSettings) {
@@ -542,6 +546,7 @@ export const getTenantRentPaymentInfo = async ({
         paymentSettings.accountName,
       qrImageUrl:
         paymentSettings.qrImageUrl,
+      bank: paymentSettings.bank?.accountNumber ? paymentSettings.bank : null,
       paymentInstructions:
         paymentSettings.paymentInstructions,
       isEnabled:
@@ -614,7 +619,10 @@ export const createDuesForPlans = async (plans, billingMonth) => {
       status: 'PENDING',
     }))
 
-  if (toCreate.length) await RentDue.insertMany(toCreate)
+  if (toCreate.length) {
+    await RentDue.insertMany(toCreate)
+    await applyAdvancesFor(toCreate.map((d) => d.tenant))
+  }
 
   return { created: toCreate.length, skipped: plans.length - toCreate.length }
 }

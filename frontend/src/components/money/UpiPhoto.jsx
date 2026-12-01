@@ -83,7 +83,7 @@ export function UpiPhoto({ onRead, onFile, expected = 0 }) {
         <div className="flex flex-wrap items-start gap-3 rounded-xl border border-line p-3 text-sm">
           <a href={state.preview} target="_blank" rel="noreferrer"><img src={state.preview} alt="The payment photo" className="max-h-40 w-24 rounded-lg object-cover object-top" /></a>
           {r ? (
-            <div className="min-w-0 flex-1" role="status">
+            <div className="min-w-0 flex-1 basis-48" role="status">
               <p>Amount: <strong>{r.amount ? formatINR(r.amount) : 'not found'}</strong>{r.amount && !r.amountSure ? ' (please check)' : ''}</p>
               <p className="break-all">Transaction ID (UTR): <strong>{r.utr || 'not found'}</strong>{r.utr && !r.utrSure ? ' (please check)' : ''}</p>
               {r.looksUnpaid ? <p className="mt-1 font-semibold text-danger">This looks like a failed or pending payment. Check it before saving.</p> : null}

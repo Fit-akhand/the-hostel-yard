@@ -10,6 +10,7 @@ import { BookingPapers, hasPapers, papersBody, PapersFields, papersForm, PhotoPi
 import { missingPersonDetails } from '../../utils/licence'
 import { IdCheck } from '../../components/booking/IdCheck'
 import { AgreementTerms, termsBody, termsFrom } from '../../components/booking/AgreementTerms'
+import { PriceNote, usePriceFill } from '../../components/money/PriceFill'
 import { PaymentSummary } from '../../components/money/PaymentSummary'
 import { noReferral, referralBody, ReferralFields } from '../../components/referral/ReferralFields'
 import { METHODS, MoneyFields, moneyBody, noMoney } from '../../components/money/MoneyFields'
@@ -37,7 +38,7 @@ function IncompleteList({ query }) {
   if (!items.length) return <EmptyState title="Every move-in is complete" description="ID, agreement and payments are all in for people who moved in through a booking." />
   return items.map((item) => (
     <Card key={item.tenant._id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-60">
         <p className="font-semibold text-ink-950">{item.tenant.name} <span className="font-normal text-ink-600">· {item.tenant.phone}</span></p>
         <p className="text-sm text-ink-600">{nameOf(item.property)} · moved in {formatDate(item.movedInOn)}{item.movedInBy ? ` by ${item.movedInBy}` : ''}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">{item.missing.map((m) => <Badge key={m.key} tone="warning">{m.label}</Badge>)}</div>
@@ -109,7 +110,7 @@ export function BookingListPage() {
         {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
         {rows.map((b) => (
           <Card key={b._id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <Link to={`/bookings/${b._id}`} className="min-w-0 flex-1 hover:text-brand">
+            <Link to={`/bookings/${b._id}`} className="min-w-0 flex-1 basis-60 hover:text-brand">
               <p className="font-semibold text-ink-950">{b.person.name || '—'} <span className="font-normal text-ink-600">· {b.person.phone}</span></p>
               <p className="text-sm text-ink-600">{nameOf(b.property)} · {place(b)}</p>
               <p className="text-sm text-ink-600">Move in <When booking={b} /> · Token {formatINR(b.tokenPaid)}{b.amount ? ` of ${formatINR(b.amount)}` : ''}</p>
@@ -156,12 +157,13 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
   const [token, setToken] = useState(noMoney)
   const [referral, setReferral] = useState(noReferral)
   const [papers, setPapers] = useState(() => papersForm())
-  const [terms, setTerms] = useState({ agreementMonths: 11, lockInMonths: 3, moveOutDate: '' })
+  const [terms, setTerms] = useState({ agreementMonths: 11, lockInMonths: null, moveOutDate: '' })
   const [photos, setPhotos] = useState({})
   const needsReferral = !lead && form.source === 'REFERRAL'
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const propertyId = form.propertyId || properties[0]?._id || ''
   const collects = Boolean(access[propertyId]?.collect)
+  const price = usePriceFill({ propertyId, roomId: form.roomId, setForm })
 
   const create = useMutation({
     mutationFn: async () => {
@@ -253,6 +255,7 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
           <Field label="Monthly rent (₹)" required><Input type="number" min="1" value={form.monthlyRent} onChange={set('monthlyRent')} required /></Field>
           <Field label="Security deposit (₹)" required hint="Enter 0 if there is none"><Input type="number" min="0" value={form.depositAmount} onChange={set('depositAmount')} required /></Field>
         </div>
+        <PriceNote price={price} roomId={form.roomId} />
         <p className="-mt-2 text-xs text-ink-500">The security deposit is refundable: it is returned at move-out, after any unpaid rent or damage is taken from it.</p>
         {collects ? <MoneyFields label="Token amount (₹)" value={token} onChange={setToken} /> : <p className="text-sm text-ink-600">You are not allowed to record money. Ask a manager to add the token.</p>}
         <p className="-mt-2 text-xs text-ink-500">The token amount is taken off the first month’s rent.</p>

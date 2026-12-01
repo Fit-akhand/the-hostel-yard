@@ -72,6 +72,8 @@ export const createExpenseSchema = z.object({
 
   expenseDate: z.coerce.date(),
 
+  paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
+
   description: z
     .string()
     .trim()
@@ -137,6 +139,8 @@ export const updateExpenseSchema = z
       .optional(),
 
     expenseDate: z.coerce.date().optional(),
+
+    paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 
     description: z
       .string()

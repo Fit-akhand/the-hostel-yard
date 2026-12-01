@@ -1,4 +1,5 @@
 import Expense from '../models/Expense.js'
+import { LINKED_MESSAGE, linkedTo, recordEdit } from './expenseRecordService.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
@@ -148,6 +149,7 @@ export const createExpense = async ({
     amount,
     paymentMethod,
     expenseDate,
+    paidTo,
     description,
     receiptUrl,
   } = expenseData
@@ -179,6 +181,9 @@ export const createExpense = async ({
       paymentMethod,
 
       expenseDate,
+
+      paidTo:
+        paidTo || null,
 
       description:
         description || null,
@@ -455,7 +460,8 @@ export const getExpenseById = async ({
       PERMISSIONS.VIEW_EXPENSES,
   })
 
-  return expense
+  const linked = await linkedTo(expense)
+  return { ...expense.toObject(), linked }
 }
 
 // --------------------------------------------------
@@ -510,21 +516,24 @@ export const updateExpense = async ({
     'amount',
     'paymentMethod',
     'expenseDate',
+    'paidTo',
     'description',
     'receiptUrl',
   ]
 
-  for (
-    const field of allowedFields
-  ) {
-    if (
-      expenseData[field] !==
-      undefined
-    ) {
-      expense[field] =
-        expenseData[field]
-    }
+  const changes = Object.fromEntries(
+    allowedFields
+      .filter((field) => expenseData[field] !== undefined)
+      .map((field) => [field, expenseData[field] === '' ? null : expenseData[field]])
+  )
+
+  const linked = await linkedTo(expense)
+  if (linked && ((changes.amount !== undefined && changes.amount !== expense.amount) || (changes.category !== undefined && changes.category !== expense.category))) {
+    throw createError(LINKED_MESSAGE[linked], 409)
   }
+
+  recordEdit(expense, user, changes)
+  Object.assign(expense, changes)
 
   await expense.save()
 
@@ -577,6 +586,11 @@ export const voidExpense = async ({
     permission:
       PERMISSIONS.REMOVE_EXPENSES,
   })
+
+  const linked = await linkedTo(expense)
+  if (linked) throw createError(LINKED_MESSAGE[linked], 409)
+
+  expense.history.push({ field: 'status', from: 'ACTIVE', to: 'VOIDED', by: user._id, byName: user.name })
 
   expense.status =
     'VOIDED'

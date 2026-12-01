@@ -501,7 +501,8 @@ export function Tabs({
 }) {
   return (
     <div
-      className="flex gap-1 overflow-x-auto border-b border-line"
+      // On a phone the tabs wrap onto more lines, so none is hidden off the side.
+      className="flex flex-wrap gap-1 border-b border-line sm:flex-nowrap sm:overflow-x-auto"
       role="tablist"
       aria-label="Sections"
     >
@@ -515,7 +516,7 @@ export function Tabs({
             role="tab"
             aria-selected={active}
             className={cx(
-              'relative whitespace-nowrap px-4 py-3 text-sm font-medium',
+              'relative whitespace-nowrap px-3 py-2.5 text-sm font-medium sm:px-4 sm:py-3',
               transition,
               focusRing,
               active

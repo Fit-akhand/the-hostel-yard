@@ -38,15 +38,20 @@ const AllocationListPage = page(() => import('../pages/people/TenantPages'), 'Al
 const TenantDetailPage = page(() => import('../pages/people/TenantPages'), 'TenantDetailPage')
 const TenantFormPage = page(() => import('../pages/people/TenantPages'), 'TenantFormPage')
 const TenantListPage = page(() => import('../pages/people/TenantPages'), 'TenantListPage')
-const ExpenseDetailPage = page(() => import('../pages/finance/FinancePages'), 'ExpenseDetailPage')
 const ExpenseFormPage = page(() => import('../pages/finance/FinancePages'), 'ExpenseFormPage')
 const ExpenseListPage = page(() => import('../pages/finance/FinancePages'), 'ExpenseListPage')
 const PaymentDetailPage = page(() => import('../pages/finance/FinancePages'), 'PaymentDetailPage')
 const PaymentListPage = page(() => import('../pages/finance/FinancePages'), 'PaymentListPage')
-const PaymentSettingsPage = page(() => import('../pages/finance/FinancePages'), 'PaymentSettingsPage')
 const RentDueDetailPage = page(() => import('../pages/finance/FinancePages'), 'RentDueDetailPage')
 const RentPage = page(() => import('../pages/finance/FinancePages'), 'RentPage')
 const RentPlanCreatePage = page(() => import('../pages/finance/FinancePages'), 'RentPlanCreatePage')
+const PaymentSettingsPage = page(() => import('../pages/finance/PaymentSettingsPage'), 'PaymentSettingsPage')
+const PricesPage = page(() => import('../pages/pricing/PricesPage'), 'PricesPage')
+const MaintenancePage = page(() => import('../pages/settings/MaintenancePage'), 'MaintenancePage')
+const ReservePage = page(() => import('../pages/public/ReservePages'), 'ReservePage')
+const ReservationStatusPage = page(() => import('../pages/public/ReservePages'), 'ReservationStatusPage')
+const ReservationsPage = page(() => import('../pages/bookings/ReservationsPage'), 'ReservationsPage')
+const ExpenseDetailPage = page(() => import('../pages/finance/ExpenseDetailPage'), 'ExpenseDetailPage')
 const AnnouncementDetailPage = page(() => import('../pages/ops/OpsPages'), 'AnnouncementDetailPage')
 const AnnouncementFormPage = page(() => import('../pages/ops/OpsPages'), 'AnnouncementFormPage')
 const AnnouncementListPage = page(() => import('../pages/ops/OpsPages'), 'AnnouncementListPage')
@@ -168,6 +173,8 @@ export function AppRoutes() {
         <Route path="/stays/:orgSlug" element={<StaysPage />} />
         <Route path="/id-check/done" element={<IdCheckDonePage />} />
         <Route path="/stays/:orgSlug/:slug" element={<StayDetailPage />} />
+        <Route path="/stays/:orgSlug/:slug/reserve" element={<ReservePage />} />
+        <Route path="/reservation/:token" element={<ReservationStatusPage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route element={<StaffAppGate />}>
@@ -227,8 +234,11 @@ export function AppRoutes() {
                 <Route path="/tenants/:tenantId/sign" element={<SignAgreementPage />} />
               </Route>
 
-              <Route element={<RoleRoute permission={PERMISSIONS.VIEW_TENANTS} />}>
+              <Route element={<RoleRoute roles={[ROLES.PROPERTY_MANAGER, ROLES.STAFF]} permission={PERMISSIONS.VIEW_TENANTS} />}>
                 <Route path="/visitors" element={<GatePage />} />
+              </Route>
+
+              <Route element={<RoleRoute permission={PERMISSIONS.VIEW_TENANTS} />}>
                 <Route path="/documents" element={<DocumentListPage />} />
                 <Route path="/agreements-ending" element={<AgreementsEndingPage />} />
                 <Route path="/documents/:id" element={<DocumentDetailPage />} />
@@ -242,6 +252,10 @@ export function AppRoutes() {
                 <Route path="/allocations" element={<AllocationListPage />} />
                 <Route path="/allocations/new" element={<AllocationCreatePage />} />
                 <Route path="/allocations/:allocationId" element={<AllocationDetailPage />} />
+              </Route>
+
+              <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
+                <Route path="/reservations" element={<ReservationsPage />} />
               </Route>
 
               <Route element={<RoleRoute permission={PERMISSIONS.VIEW_BOOKINGS} />}>
@@ -264,6 +278,10 @@ export function AppRoutes() {
               </Route>
 
               <Route path="/payment-settings" element={<PaymentSettingsPage />} />
+              <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD]} />}>
+                <Route path="/prices" element={<PricesPage />} />
+                <Route path="/maintenance-access" element={<MaintenancePage />} />
+              </Route>
 
               <Route element={<RoleRoute permission={PERMISSIONS.VIEW_EXPENSES} />}>
                 <Route path="/expenses" element={<ExpenseListPage />} />

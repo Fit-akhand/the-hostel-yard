@@ -312,7 +312,7 @@ export function ManagerDetailPage() {
         <Card key={p._id} className="p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-display text-lg">{p.name}</h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === p._id} onClick={() => remove.mutate(p._id)}>Remove from property</Button>
               <Button size="sm" loading={savePerms.isPending && savePerms.variables === p._id} disabled={!(drafts[p._id] || []).length} onClick={() => savePerms.mutate(p._id)}>Save permissions</Button>
             </div>

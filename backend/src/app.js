@@ -38,6 +38,10 @@ import publicRoutes from './routes/publicRoutes.js'
 import kycRoutes from './routes/kycRoutes.js'
 import { documentRouter, templateRouter } from './routes/documentRoutes.js'
 import guestPassRoutes from './routes/guestPassRoutes.js'
+import pricingRoutes from './routes/pricingRoutes.js'
+import advanceRoutes from './routes/advanceRoutes.js'
+import reservationRoutes from './routes/reservationRoutes.js'
+import maintenanceRoutes from './routes/maintenanceRoutes.js'
 import { APP_ORIGINS, ignoreAppCookies } from './utils/appClient.js'
 
 import {
@@ -254,6 +258,10 @@ app.use('/api/payroll', payrollRouter)
 app.use('/api/me', residentRoutes)
 app.use('/api/food-menu', foodMenuRoutes)
 app.use('/api/listings', listingRoutes)
+app.use('/api/pricing', pricingRoutes)
+app.use('/api/advances', advanceRoutes)
+app.use('/api/reservations', reservationRoutes)
+app.use('/api/maintenance', maintenanceRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)
 app.use('/api/tenants', kycRoutes)

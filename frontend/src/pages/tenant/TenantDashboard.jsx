@@ -14,7 +14,7 @@ import { formatDate, formatINR } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
 import { asArray } from '../../utils/collections'
 
-const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online' }
+const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'Advance' }
 const ROOM_TYPE = { SINGLE: 'Single room', DOUBLE: 'Double sharing', TRIPLE: 'Triple sharing', DORMITORY: 'Dormitory' }
 const PAYMENT_STATE = { VERIFIED: ['Paid', 'success'], PENDING: ['Checking', 'warning'], REJECTED: ['Rejected', 'danger'] }
 const MEALS = { BREAKFAST: ['Breakfast', Sun, 'orange'], LUNCH: ['Lunch', Soup, 'green'], SNACKS: ['Evening snacks', Coffee, 'purple'], DINNER: ['Dinner', Moon, 'blue'] }
@@ -139,6 +139,7 @@ export function TenantDashboardPage() {
               <div className="flex justify-between gap-2"><dt className="text-ink-600">Agreement ends</dt><dd className="font-semibold text-ink-950">{agreement.end ? formatDate(agreement.end) : 'Not set'}</dd></div>
             </dl>
             <Link to="/tenant/documents" className="mt-auto"><Button variant="secondary" size="sm" className="w-full">View agreement</Button></Link>
+            {agreement.end ? <Link to="/tenant/stay" className="text-center text-sm font-semibold text-brand hover:underline">Ask to extend</Link> : null}
           </div>
         </Card>
         <QuickActions items={actions} className="xl:col-span-4" />

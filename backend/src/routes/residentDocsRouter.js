@@ -2,15 +2,13 @@ import express from 'express'
 import { z } from 'zod'
 
 import { validate } from '../middlewares/validateMiddleware.js'
-import { kycUpload } from '../middlewares/kycUpload.js'
-import { rateLimit, HOUR } from '../middlewares/rateLimit.js'
 import { handle, objectId } from '../utils/http.js'
-import { addKycDocument, findKycDocument, kycView, removeKycDocument, submitResidentForm, updateKycDetails } from '../services/kycService.js'
+import { findKycDocument, kycView, submitResidentForm, updateKycDetails } from '../services/kycService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { CONSENT_TEXT, getResidentDocument, listResidentDocuments, renderDeclaration, signAsTenant } from '../services/signingService.js'
 import { maskPhone } from '../services/tenantLinkService.js'
 import Organization from '../models/Organization.js'
-import { ID_TYPES, KYC_DOCUMENT_KINDS } from '../models/Tenant.js'
+import { ID_TYPES } from '../models/Tenant.js'
 
 const text = (max) => z.string().trim().max(max).optional().nullable()
 
@@ -50,7 +48,6 @@ const clean = (body) => Object.fromEntries(Object.entries(body).map(([k, v]) => 
 // `resolveTenant(req)` finds the resident; `verifiedBy` records how they proved who they are.
 export const residentDocsRouter = ({ resolveTenant, verifiedBy }) => {
   const router = express.Router({ mergeParams: true })
-  const uploadLimit = rateLimit({ name: `resident-upload-${verifiedBy}`, windowMs: HOUR, max: 40, key: (req) => `${req.ip}|${req.params.token || req.user?._id || ''}` })
 
   const withTenant = (work) => async (req, res) => work(await resolveTenant(req), req, res)
   const context = (req, tenant) => ({ ip: req.ip, userAgent: req.get('user-agent'), verifiedBy, phoneLast4: String(tenant.phone || '').replace(/\D/g, '').slice(-4) || null })
@@ -77,25 +74,10 @@ export const residentDocsRouter = ({ resolveTenant, verifiedBy }) => {
 
   router.put('/kyc', validate(kycDetailsSchema), handle(withTenant((tenant, req) => updateKycDetails(tenant, clean(req.body), { byResident: true })), { message: 'Saved.' }))
 
-  router.post(
-    '/kyc/documents',
-    uploadLimit,
-    kycUpload,
-    handle(withTenant((tenant, req) => {
-      const kind = String(req.body?.kind || '')
-      if (!KYC_DOCUMENT_KINDS.includes(kind)) {
-        const error = new Error('Choose what this file is.')
-        error.statusCode = 400
-        throw error
-      }
-      return addKycDocument(tenant, { kind, file: req.file, user: req.user || null, byResident: true })
-    }), { status: 201, message: 'File uploaded.' })
-  )
-
-  router.delete('/kyc/documents/:docId', handle(withTenant((tenant, req) => {
-    objectId.parse(req.params.docId)
-    return removeKycDocument(tenant, req.params.docId, { byResident: true })
-  }), { message: 'File removed.' }))
+  // Residents see their photo and ID; only the property team adds or removes them.
+  const teamOnly = (_req, res) => res.status(403).json({ success: false, message: 'Your property team adds your photo and ID. Please give them to your manager.' })
+  router.post('/kyc/documents', teamOnly)
+  router.delete('/kyc/documents/:docId', teamOnly)
 
   router.get('/kyc/documents/:docId/file', async (req, res, next) => {
     try {

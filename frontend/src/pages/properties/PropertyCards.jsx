@@ -124,7 +124,7 @@ export function PropertyDetailPage() {
             <ul className="grid gap-3">{p.managers.map((m) => (
               <li key={m._id} className="flex flex-wrap items-center gap-3">
                 <Avatar name={m.name} className="!h-12 !w-12 !text-sm" />
-                <div className="min-w-0 flex-1">{isOwner(user) ? <Link to={`/managers/${m._id}`} className="font-semibold text-ink-950 hover:text-brand">{m.name}</Link> : <p className="font-semibold text-ink-950">{m.name}</p>}<p className="text-sm text-ink-600">{m.phone}</p></div>
+                <div className="min-w-0 flex-1 basis-40">{isOwner(user) ? <Link to={`/managers/${m._id}`} className="font-semibold text-ink-950 hover:text-brand">{m.name}</Link> : <p className="font-semibold text-ink-950">{m.name}</p>}<p className="text-sm text-ink-600">{m.phone}</p></div>
                 <ContactButtons phone={m.phone} />
               </li>
             ))}</ul>

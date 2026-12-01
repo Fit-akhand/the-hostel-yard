@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime } from '../../utils/format'
+import { formatDateTime } from '../../utils/format'
 
 // Renders frozen document text: lines starting with "## " are headings, blank lines separate paragraphs.
 export function DocumentBody({ body }) {
@@ -46,7 +46,7 @@ export function SignatureBlocks({ signatures = [], requiresCountersign = true, o
               {s?.image ? <img src={s.image} alt={`Signature of ${s.name}`} className="max-h-24 max-w-full object-contain" /> : <span className="pb-2 text-sm text-slate-500">Not signed yet</span>}
             </div>
             <p className="mt-2 text-sm font-semibold text-ink-950">{s?.name || '—'}</p>
-            <p className="text-xs text-ink-600">{role === 'OWNER' ? ownerLabel : ROLE[role]}{s ? ` · ${formatDate(s.signedAt)}` : ''}</p>
+            <p className="text-xs text-ink-600">{role === 'OWNER' ? ownerLabel : ROLE[role]}{s ? ` · ${formatDateTime(s.signedAt)} IST` : ''}</p>
           </div>
         )
       })}
@@ -62,7 +62,7 @@ export function AuditTrail({ doc }) {
       <p>Created {formatDateTime(doc.createdAt)}{doc.sentAt ? ` · ready for signing ${formatDateTime(doc.sentAt)}` : ''}{doc.completedAt ? ` · completed ${formatDateTime(doc.completedAt)}` : ''}</p>
       {(doc.signatures || []).map((s) => (
         <p key={s.role + s.signedAt} className="mt-1">
-          <strong>{s.name}</strong> ({ROLE[s.role] || s.role}) signed on {formatDateTime(s.signedAt)} · {HOW[s.verifiedBy] || s.verifiedBy}
+          <strong>{s.name}</strong> ({ROLE[s.role] || s.role}) signed on {formatDateTime(s.signedAt)} IST · {HOW[s.verifiedBy] || s.verifiedBy}
           {s.witnessName ? ` · watched by ${s.witnessName}` : ''}{s.phoneLast4 ? ` · phone ending ${s.phoneLast4}` : ''}{s.ip ? ` · IP ${s.ip}` : ''}{s.userAgent ? ` · ${device(s.userAgent)}` : ''}. They ticked: “{s.consent}”
         </p>
       ))}

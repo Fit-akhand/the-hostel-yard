@@ -254,7 +254,7 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn })
 
   const expense = payroll.netPay > 0
     ? await Expense.create({
-        organization: payroll.organization, property: payroll.property, category: 'SALARY', amount: Math.round(payroll.netPay),
+        organization: payroll.organization, property: payroll.property, category: 'SALARY', source: 'PAYROLL', paidTo: payroll.employee.name, amount: Math.round(payroll.netPay),
         paymentMethod: method === 'OTHER' ? 'OTHER' : method, expenseDate: new Date(`${date}T00:00:00`),
         description: `Salary - ${payroll.employee.name} - ${payroll.month}`, recordedBy: user._id,
       })

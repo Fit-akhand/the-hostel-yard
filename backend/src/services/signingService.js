@@ -10,7 +10,8 @@ import Tenant from '../models/Tenant.js'
 import User from '../models/User.js'
 import { DEFAULT_TEMPLATES, PLACEHOLDERS } from '../constants/defaultTemplates.js'
 import { agreementGaps, properName, relationWords } from '../utils/licenceRules.js'
-import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS, DEFAULT_LOCK_IN_MONTHS } from '../utils/agreementDates.js'
+import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS } from '../utils/agreementDates.js'
+import { extensionCancelled, extensionSigned } from './extensionService.js'
 import { addDays, todayInIndia } from '../utils/passRules.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { documentHash, formatDocDate, formatRupees, renderTemplate } from '../utils/documentText.js'
@@ -112,7 +113,7 @@ export const suggestedTerms = async (tenant) => {
     // The agreed deposit, even when only part of it has been paid so far.
     deposit: deposit?.agreedAmount || booking?.depositAmount || deposit?.amount || 0,
     dueDay: plan?.dueDay || 5,
-    lockInMonths: tenant.lockInMonths ?? DEFAULT_LOCK_IN_MONTHS,
+    lockInMonths: tenant.lockInMonths ?? (tenant.agreementMonths || DEFAULT_AGREEMENT_MONTHS),
     noticePeriodDays: finance?.noticePeriodDays ?? 30,
     roomNumber: allocation?.room?.roomNumber || '',
     bedNumber: allocation?.bed?.bedNumber || '',
@@ -190,10 +191,16 @@ const fillAgreement = async (tenant, template, terms) => {
   }
 }
 
+const withLockIn = (terms) => {
+  const lockInMonths = terms.lockInMonths ?? terms.durationMonths
+  if (lockInMonths > terms.durationMonths) throw createError('The lock-in period cannot be longer than the agreement.', 400)
+  return { ...terms, lockInMonths }
+}
+
 export const previewAgreement = async ({ user, tenantId, terms }) => {
   const tenant = await loadTenant(user, tenantId, DOC_VIEW)
   const template = await getTemplate(user.organization, 'AGREEMENT')
-  const useTerms = terms || (await suggestedTerms(tenant))
+  const useTerms = withLockIn(terms || (await suggestedTerms(tenant)))
   return {
     terms: useTerms,
     title: template.title,
@@ -202,7 +209,8 @@ export const previewAgreement = async ({ user, tenantId, terms }) => {
   }
 }
 
-export const createAgreement = async ({ user, tenantId, terms }) => {
+export const createAgreement = async ({ user, tenantId, terms: given }) => {
+  const terms = withLockIn(given)
   const tenant = await loadTenant(user, tenantId, DOC_MANAGE)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 400)
 
@@ -265,6 +273,7 @@ export const cancelDocument = async ({ user, id, reason }) => {
   doc.cancelledBy = user._id
   doc.cancelReason = reason?.trim() || null
   await doc.save()
+  await extensionCancelled(doc)
   return documentView(doc)
 }
 
@@ -352,6 +361,7 @@ export const signAsOwner = async ({ user, id, input, context }) => {
   doc.status = 'COMPLETED'
   doc.completedAt = new Date()
   await doc.save()
+  await extensionSigned(doc)
 
   const tenant = await Tenant.findById(doc.tenant)
   const terms = doc.data?.terms

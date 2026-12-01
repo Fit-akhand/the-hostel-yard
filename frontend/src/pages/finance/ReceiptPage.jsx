@@ -10,7 +10,7 @@ import { printPage } from '../../utils/print'
 const Row = ({ label, value, strong }) => (
   <div className={`flex justify-between gap-6 py-2 text-sm ${strong ? 'border-t border-ink-300 text-base font-bold' : ''}`}>
     <span className="text-ink-600">{label}</span>
-    <span className="text-right">{value}</span>
+    <span className="min-w-0 text-right">{value}</span>
   </div>
 )
 

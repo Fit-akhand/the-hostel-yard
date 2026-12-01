@@ -57,12 +57,13 @@ export function Delta({ now, before, label, upIsGood = true, money }) {
 
 export function Stat({ icon, tone = 'red', label, value, hint, to, colorValue = false, footer }) {
   const body = (
-    <Card className={cx('flex h-full flex-col gap-2.5 p-3 sm:gap-3 sm:p-4', to && 'transition hover:-translate-y-0.5 hover:shadow-lg')}>
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3.5">
-        <IconCircle icon={icon} tone={tone} className="!h-9 !w-9 sm:!h-12 sm:!w-12" />
+    <Card className={cx('@container flex h-full flex-col gap-2.5 p-3 sm:gap-3 sm:p-4', to && 'transition hover:-translate-y-0.5 hover:shadow-lg')}>
+      {/* The icon sits beside the text only when the card is wide enough for both, whatever the screen. */}
+      <div className="flex flex-col gap-2.5 @[11.5rem]:flex-row @[11.5rem]:items-center @[11.5rem]:gap-3.5">
+        <IconCircle icon={icon} tone={tone} className="!h-9 !w-9 @[11.5rem]:!h-12 @[11.5rem]:!w-12" />
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-700">{label}</p>
-          <p className={cx('tabular break-words text-xl font-bold leading-tight sm:text-2xl', colorValue ? VALUE_TONES[tone] : 'text-ink-950')}>{value}</p>
+          <p className={cx('tabular break-words font-bold leading-tight', String(value).length > 10 ? 'text-base sm:text-xl' : 'text-xl sm:text-2xl', colorValue ? VALUE_TONES[tone] : 'text-ink-950')}>{value}</p>
           {hint ? <p className="mt-0.5 text-xs leading-snug text-ink-600">{hint}</p> : null}
         </div>
       </div>

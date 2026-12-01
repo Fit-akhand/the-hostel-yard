@@ -38,7 +38,7 @@ const paymentSchema = new mongoose.Schema(
 
     method: {
       type: String,
-      enum: ['CASH', 'UPI', 'ONLINE'],
+      enum: ['CASH', 'UPI', 'ONLINE', 'BANK_TRANSFER', 'ADVANCE'],
       required: true,
     },
 

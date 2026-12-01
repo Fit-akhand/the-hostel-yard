@@ -7,6 +7,7 @@ import {
   demoLogin,
   getMe,
   logout,
+  refresh,
   ownerTest,
   forgotPassword,
   resetPassword,
@@ -31,6 +32,7 @@ const router = express.Router()
 // Limits per network (IP address) and, where it helps, per account. Wrong passwords are also counted
 // per account in the login controller.
 const loginLimit = rateLimit({ name: 'login-ip', windowMs: 15 * MINUTE, max: 30 })
+const refreshLimit = rateLimit({ name: 'refresh-ip', windowMs: 15 * MINUTE, max: 300 })
 const demoLimit = rateLimit({ name: 'demo-ip', windowMs: 15 * MINUTE, max: 40 })
 const setupLimit = rateLimit({ name: 'setup-ip', windowMs: HOUR, max: 10 })
 const forgotIpLimit = rateLimit({ name: 'forgot-ip', windowMs: HOUR, max: 10 })
@@ -88,7 +90,10 @@ router.post(
 
 router.get('/me', protect, getMe)
 
-router.post('/logout', protect, logout)
+router.post('/refresh', refreshLimit, refresh)
+
+// Works even when the access token has already run out.
+router.post('/logout', logout)
 
 router.get(
   '/owner-test',

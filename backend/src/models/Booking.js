@@ -48,7 +48,7 @@ const bookingSchema = new mongoose.Schema(
 
     // Agreed terms. The expected move-out date is when the agreement ends, worked out from these.
     agreementMonths: { type: Number, min: 1, max: 60, default: 11 },
-    lockInMonths: { type: Number, min: 0, max: 36, default: 3 },
+    lockInMonths: { type: Number, min: 0, max: 60, default: 11 },
     monthlyRent: { type: Number, min: 0, default: 0 },
     depositAmount: { type: Number, min: 0, default: 0 },
     // Booking token that was asked for.

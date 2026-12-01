@@ -8,7 +8,14 @@ const startServer = async () => {
 
   if (process.env.ENABLE_LOCAL_SCHEDULER === 'true') startLocalScheduler()
 
-  app.listen(env.port, () => {
+  // Express passes a start-up failure (such as a busy port) to this callback.
+  app.listen(env.port, (error) => {
+    if (error) {
+      console.error(error.code === 'EADDRINUSE'
+        ? `Port ${env.port} is already in use. Stop the other server or set a different PORT.`
+        : `The server could not start: ${error.message}`)
+      process.exit(1)
+    }
     console.log(
       `The Hostel Yard API running on port ${env.port}`
     )

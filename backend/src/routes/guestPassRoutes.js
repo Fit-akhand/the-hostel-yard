@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import { handle, idParam, objectId, phoneField } from '../utils/http.js'
+import { createError } from '../services/access.js'
 import { cancelAtGate, checkIn, checkOut, getGateLink, listPasses, requestAtGate, verifyCode } from '../services/guestPassService.js'
 
 export const visitSchema = z.object({
@@ -21,9 +22,13 @@ export const decisionSchema = z.object({
   reason: z.string().trim().max(200).optional(),
 }).strict()
 
-// The gate side: owners, managers and staff. There is deliberately no approve route here.
+// The gate side belongs to the people on site: managers and staff, not the owner.
+// There is deliberately no approve route here.
+const GATE_ROLES = ['PROPERTY_MANAGER', 'STAFF']
 const router = express.Router()
-router.use(protect)
+router.use(protect, (req, res, next) =>
+  next(GATE_ROLES.includes(req.user.role) ? undefined : createError('Guest passes are handled by managers and staff.', 403))
+)
 
 router.get('/', validateQuery(z.object({
   view: z.enum(['today', 'waiting', 'inside', 'upcoming', 'history']).optional(),

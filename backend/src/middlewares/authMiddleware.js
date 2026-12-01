@@ -1,6 +1,9 @@
 import jwt from 'jsonwebtoken'
 import User from '../models/User.js'
 import { tokenFrom } from '../utils/appClient.js'
+import { TOKEN_VERSION } from '../utils/token.js'
+import { sessionIsLive } from '../services/sessionService.js'
+import { asMaintenance } from '../services/maintenanceService.js'
 
 export const protect = async (req, res, next) => {
   try {
@@ -17,6 +20,14 @@ export const protect = async (req, res, next) => {
       token,
       process.env.JWT_SECRET
     )
+
+    // Sign-ins from before refresh tokens, and ones that were signed out, are over.
+    if (decoded.v !== TOKEN_VERSION || (decoded.sid && !(await sessionIsLive(decoded.sid)))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Your session has ended. Please sign in again.',
+      })
+    }
 
     const user = await User.findById(decoded.userId)
 
@@ -40,6 +51,13 @@ export const protect = async (req, res, next) => {
         success: false,
         message: 'Your account is not active.',
       })
+    }
+
+    if (user.role === 'MAINTENANCE') {
+      const view = await asMaintenance(req, res, user)
+      if (!view) return
+      req.user = view
+      return next()
     }
 
     // Shared demo guests may look around but never change data.

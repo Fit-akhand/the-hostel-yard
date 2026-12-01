@@ -104,6 +104,26 @@ router.get(
 )
 
 // --------------------------------------------------
+// PAYMENT PHOTO (the payer and allowed staff only)
+// --------------------------------------------------
+
+router.post(
+  '/:paymentId/proof',
+  protect,
+  validateParams(paymentIdParamSchema),
+  kycUpload,
+  handle((req) => addPaymentProof({ user: req.user, paymentId: req.params.paymentId, file: req.file }), { status: 201, message: 'Photo attached.' })
+)
+
+router.get('/:paymentId/proof', protect, validateParams(paymentIdParamSchema), async (req, res, next) => {
+  try {
+    await sendKycFile(res, await getPaymentProof({ user: req.user, paymentId: req.params.paymentId }))
+  } catch (error) {
+    next(error)
+  }
+})
+
+// --------------------------------------------------
 // GET PAYMENT BY ID
 // --------------------------------------------------
 
@@ -144,26 +164,6 @@ router.post(
 )
 
 // --------------------------------------------------
-// PAYMENT PHOTO (the payer and allowed staff only)
-// --------------------------------------------------
-
-router.post(
-  '/:paymentId/proof',
-  protect,
-  validateParams(paymentIdParamSchema),
-  kycUpload,
-  handle((req) => addPaymentProof({ user: req.user, paymentId: req.params.paymentId, file: req.file }), { status: 201, message: 'Photo attached.' })
-)
-
-router.get('/:paymentId/proof', protect, validateParams(paymentIdParamSchema), async (req, res, next) => {
-  try {
-    await sendKycFile(res, await getPaymentProof({ user: req.user, paymentId: req.params.paymentId }))
-  } catch (error) {
-    next(error)
-  }
-})
-
-// --------------------------------------------------
 // PUT A WRONG ENTRY RIGHT (owner only)
 // --------------------------------------------------
 
@@ -175,7 +175,7 @@ router.patch(
   validateParams(paymentIdParamSchema),
   validate(z.object({
     amount: z.number().positive('Enter the amount received.').max(10000000),
-    method: z.enum(['CASH', 'UPI']).optional(),
+    method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER']).optional(),
     transactionReference: z.string().trim().max(100).optional().nullable(),
     paymentDate: z.coerce.date().optional(),
     reason,

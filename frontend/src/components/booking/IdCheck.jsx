@@ -87,7 +87,11 @@ export function IdCheck({ propertyId, onFill, bookedName }) {
   if (!status.data) return null
   const { aadhaar, pan } = status.data
 
-  const done = (person, from) => {
+  const done = (result, from) => {
+    // Date of birth is not part of the booking details, so it is not carried over.
+    const papers = { ...(result.papers || {}) }
+    delete papers.dateOfBirth
+    const person = { ...result, papers }
     onFill(person)
     setFound({ ...person, from })
     setMethod(null)
@@ -113,7 +117,7 @@ export function IdCheck({ propertyId, onFill, bookedName }) {
       {found ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-success/40 p-3" role="status">
           {found.photo ? <img src={found.photo} alt="Photo on the Aadhaar record" className="h-16 w-14 rounded-md object-cover" /> : null}
-          <div className="min-w-0 flex-1 text-sm text-ink-700">
+          <div className="min-w-0 flex-1 basis-48 text-sm text-ink-700">
             <p className="font-semibold text-ink-950">{found.from} checked: {found.name}</p>
             <p>{found.from === 'PAN' ? 'PAN gives the name only. Fill in the other details below.' : `Filled below. Add the mother’s name and check the rest before saving.${found.photo ? ' Compare this photo with the person.' : ''}`}</p>
             {bookedName && !sameName(bookedName, found.name) ? <p className="text-warning">The booking name is “{bookedName}”. Check which one is right.</p> : null}

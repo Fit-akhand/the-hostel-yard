@@ -1,12 +1,17 @@
-import { apiClient, pickData, unwrap } from './apiClient'
+import { apiClient, markSignedIn, pickData, unwrap } from './apiClient'
 import { isApp } from '../native/platform'
-import { saveToken } from '../native/session'
+import { setViewAs } from '../utils/viewAs'
+import { clearTokens, getRefreshToken, saveRefreshToken, saveToken } from '../native/session'
 
 const keepToken = async (payload) => {
+  markSignedIn()
+  setViewAs('')
   if (!isApp) return
   const token = payload?.data?.token
   if (!token) throw new Error('This server cannot sign in the app yet. Update the server first.')
   await saveToken(token)
+  // A demo visit has no refresh token.
+  await saveRefreshToken(payload.data.refreshToken || null)
 }
 
 export const authApi = {
@@ -37,10 +42,10 @@ export const authApi = {
 
   logout: async () => {
     try {
-      return unwrap(await apiClient.post('/auth/logout'))
+      return unwrap(await apiClient.post('/auth/logout', isApp ? { refreshToken: await getRefreshToken() } : {}))
     } finally {
       // Signed out on this phone even when the server cannot be reached.
-      if (isApp) await saveToken(null)
+      if (isApp) await clearTokens()
     }
   },
 

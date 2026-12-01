@@ -1,5 +1,8 @@
 import { PERMISSIONS } from './permissions.js'
 
+// Once given to managers, now the owner's alone. Still accepted so older records can be saved; never used.
+export const RETIRED_PERMISSIONS = ['MANAGE_PAYMENT_SETTINGS']
+
 export const MANAGER_ALLOWED_PERMISSIONS = [
   // Dashboard
   PERMISSIONS.VIEW_DASHBOARD,
@@ -27,7 +30,6 @@ export const MANAGER_ALLOWED_PERMISSIONS = [
   PERMISSIONS.COLLECT_RENT,
   PERMISSIONS.ADD_DUES,
   PERMISSIONS.VIEW_PAYMENT_SETTINGS,
-  PERMISSIONS.MANAGE_PAYMENT_SETTINGS,
 
   PERMISSIONS.VERIFY_PAYMENTS,
   PERMISSIONS.REJECT_PAYMENTS,

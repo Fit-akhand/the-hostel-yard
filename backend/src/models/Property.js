@@ -62,6 +62,17 @@ const propertySchema = new mongoose.Schema(
     },
 
     // Floors added before they have rooms. Floors with rooms show anyway.
+    // Set by the owner. A room may have its own; see utils/priceRules.js.
+    pricing: {
+      monthlyRent: { type: Number, min: 0, default: null },
+      deposit: { type: Number, min: 0, default: null },
+    },
+
+    facilities: {
+      type: [{ type: String, trim: true, maxlength: 40 }],
+      default: [],
+    },
+
     floors: {
       type: [Number],
       default: [],

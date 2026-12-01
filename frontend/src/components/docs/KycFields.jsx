@@ -8,7 +8,7 @@ const GROUPS = [
   { title: 'About the resident', fields: [
     ['fatherName', "Father's / guardian's name", { required: true }],
     ['motherName', "Mother's name"],
-    ['dateOfBirth', 'Date of birth', { type: 'date', required: true }],
+    ['dateOfBirth', 'Date of birth (optional)', { type: 'date' }],
     ['bloodGroup', 'Blood group', { options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] }],
   ] },
   { title: 'Permanent address', fields: [

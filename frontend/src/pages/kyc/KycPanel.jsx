@@ -64,6 +64,13 @@ const TERM_FIELDS = [
   ['noticePeriodDays', 'Notice days', 'number'], ['roomNumber', 'Room', 'text'], ['bedNumber', 'Bed', 'text'],
 ]
 
+// A lock-in that matches the number of months follows it when the months change.
+const withTerm = (terms, key, value) => ({
+  ...terms,
+  [key]: value,
+  ...(key === 'durationMonths' && String(terms.lockInMonths) === String(terms.durationMonths) ? { lockInMonths: value } : {}),
+})
+
 export function AgreementModal({ open, onClose, tenantId, onDone }) {
   const [terms, setTerms] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -85,7 +92,7 @@ export function AgreementModal({ open, onClose, tenantId, onDone }) {
         <div className="grid gap-4">
           {first.data?.templateIsDefault ? <p className="text-sm text-warning">This uses the standard wording. <Link to="/document-templates" className="underline">Put in your own agreement text</Link> first if you have one.</p> : null}
           <div className="grid gap-3 sm:grid-cols-3">
-            {TERM_FIELDS.map(([key, label, type]) => <Field key={key} label={label}><Input type={type} min={type === 'number' ? 0 : undefined} value={terms[key]} onChange={(e) => { setTerms({ ...terms, [key]: e.target.value }); setPreview(null) }} /></Field>)}
+            {TERM_FIELDS.map(([key, label, type]) => <Field key={key} label={label}><Input type={type} min={type === 'number' ? 0 : undefined} value={terms[key]} onChange={(e) => { setTerms(withTerm(terms, key, e.target.value)); setPreview(null) }} /></Field>)}
             <Field label="Sharing"><Select value={terms.roomType} onChange={(e) => { setTerms({ ...terms, roomType: e.target.value }); setPreview(null) }}><option value="">—</option><option value="SINGLE">Single</option><option value="DOUBLE">Double</option><option value="TRIPLE">Triple</option><option value="DORMITORY">Dormitory</option></Select></Field>
           </div>
           {gaps.length ? <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning" role="alert">The agreement is not complete. Fill in: {gaps.map((g) => g.label).join(', ')}.</p> : null}

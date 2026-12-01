@@ -13,134 +13,42 @@ export const propertyIdParamSchema =
       ),
   })
 
-export const createPaymentSettingsSchema =
-  z
-    .object({
-      upiId: z
-        .string()
-        .trim()
-        .min(
-          1,
-          'UPI ID cannot be empty'
-        )
-        .max(
-          100,
-          'UPI ID cannot exceed 100 characters'
-        )
-        .optional(),
+// A box left empty means "no value".
+const blankToNull = (schema) => z.preprocess((value) => (typeof value === 'string' && !value.trim() ? null : value), schema.nullable())
 
-      accountName: z
-        .string()
-        .trim()
-        .min(
-          1,
-          'Account name cannot be empty'
-        )
-        .max(
-          150,
-          'Account name cannot exceed 150 characters'
-        )
-        .optional(),
+// name@bank, as shown in every UPI app.
+const upiId = blankToNull(z.string().trim().max(100).regex(/^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/, 'Enter a UPI ID like name@bank.'))
+const accountName = blankToNull(z.string().trim().max(150))
+// A link to a QR picture; it must be a secure web address.
+const qrImageUrl = blankToNull(z.string().trim().max(1000, 'QR image URL cannot exceed 1000 characters').url('Enter the full link to the QR picture.').startsWith('https://', 'The QR picture link must start with https://'))
 
-      qrImageUrl: z
-        .string()
-        .trim()
-        .max(
-          1000,
-          'QR image URL cannot exceed 1000 characters'
-        )
-        .optional(),
+// All four are needed together, or none (null removes the bank account).
+export const bankSchema = z
+  .object({
+    holder: z.string().trim().min(2, 'Enter the account holder name.').max(100),
+    accountNumber: z.string().transform((v) => v.replace(/\s/g, '')).pipe(z.string().regex(/^\d{9,18}$/, 'The account number has 9 to 18 digits.')),
+    ifsc: z.string().transform((v) => v.trim().toUpperCase()).pipe(z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC is 11 characters: 4 letters, a zero, then 6 letters or digits.')),
+    bankName: z.string().trim().min(2, 'Enter the bank name.').max(100),
+  })
+  .strict()
+  .nullable()
 
-      paymentInstructions: z
-        .string()
-        .trim()
-        .min(
-          1,
-          'Payment instructions cannot be empty'
-        )
-        .max(
-          500,
-          'Payment instructions cannot exceed 500 characters'
-        )
-        .optional(),
+const fields = {
+  upiId: upiId.optional(),
+  accountName: accountName.optional(),
+  qrImageUrl: qrImageUrl.optional(),
+  bank: bankSchema.optional(),
+  paymentInstructions: z
+    .string()
+    .trim()
+    .max(500, 'Payment instructions cannot exceed 500 characters')
+    .optional(),
+  isEnabled: z.boolean().optional(),
+}
 
-      isEnabled: z
-        .boolean()
-        .optional(),
-    })
-    .refine(
-      (data) =>
-        data.upiId !== undefined ||
-        data.qrImageUrl !== undefined,
-      {
-        message:
-          'At least a UPI ID or QR image is required.',
-      }
-    )
+export const createPaymentSettingsSchema = z
+  .object(fields)
+  .strict()
+  .refine((data) => data.upiId || data.qrImageUrl || data.bank, { message: 'Add a UPI ID, a QR picture or a bank account.' })
 
-export const updatePaymentSettingsSchema =
-  z
-    .object({
-      upiId: z
-        .string()
-        .trim()
-        .min(
-          1,
-          'UPI ID cannot be empty'
-        )
-        .max(
-          100,
-          'UPI ID cannot exceed 100 characters'
-        )
-        .nullable()
-        .optional(),
-
-      accountName: z
-        .string()
-        .trim()
-        .min(
-          1,
-          'Account name cannot be empty'
-        )
-        .max(
-          150,
-          'Account name cannot exceed 150 characters'
-        )
-        .nullable()
-        .optional(),
-
-      qrImageUrl: z
-        .string()
-        .trim()
-        .max(
-          1000,
-          'QR image URL cannot exceed 1000 characters'
-        )
-        .nullable()
-        .optional(),
-
-      paymentInstructions: z
-        .string()
-        .trim()
-        .min(
-          1,
-          'Payment instructions cannot be empty'
-        )
-        .max(
-          500,
-          'Payment instructions cannot exceed 500 characters'
-        )
-        .optional(),
-
-      isEnabled: z
-        .boolean()
-        .optional(),
-    })
-    .refine(
-      (data) =>
-        Object.keys(data).length > 0,
-      {
-        message:
-          'At least one field is required to update payment settings.',
-      }
-    )
+export const updatePaymentSettingsSchema = z.object(fields).strict()

@@ -3,6 +3,7 @@ import FinanceSettings from '../models/FinanceSettings.js'
 import { withdrawNotice } from './tenantService.js'
 import { createError, daysBetween, notifyStaff, startOfDay, tenantForUser } from './access.js'
 import { showDate } from '../utils/showDate.js'
+import { extensionEndedByNotice } from './extensionService.js'
 
 const noticePeriodFor = async (organization) =>
   (await FinanceSettings.findOne({ organization }).select('noticePeriodDays').lean())?.noticePeriodDays ?? 30
@@ -65,6 +66,8 @@ export const giveMyNotice = async (user, { expectedMoveOutDate, reason }) => {
   tenant.noticeGivenBy = 'TENANT'
   tenant.moveOutReason = reason?.trim() || null
   await tenant.save()
+  // Leaving and staying longer cannot both be waiting.
+  await extensionEndedByNotice(tenant._id)
 
   const allocation = await activeAllocation(tenant._id)
   const propertyName = tenant.property?.name || 'the property'

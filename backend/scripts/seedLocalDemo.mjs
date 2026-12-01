@@ -5,7 +5,8 @@
 //   node backend/scripts/seedLocalDemo.mjs            create the demo business
 //   node backend/scripts/seedLocalDemo.mjs --remove   delete only that demo business
 //
-// Sign-in details are written to local-demo-logins.txt in the project folder (not kept in git).
+// Sign-in details are written to local-demo-logins.txt in the project folder (not kept in git); set
+// DEMO_LOGINS_FILE to write another local-*-logins.txt, and DEMO_MONGODB_URI to fill another local database.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -35,7 +36,7 @@ for (const name of names) M[name] = (await from(`models/${name}.js`)).default
 
 const NAME = 'Hostel Yard Test (made-up data)'
 const OWNER_EMAIL = 'demo.owner@hostelyard.test'
-const logins = path.join(here, '..', '..', 'local-demo-logins.txt')
+const logins = path.join(here, '..', '..', process.env.DEMO_LOGINS_FILE || 'local-demo-logins.txt')
 
 const existing = await M.Organization.findOne({ name: NAME })
 if (process.argv.includes('--remove')) {

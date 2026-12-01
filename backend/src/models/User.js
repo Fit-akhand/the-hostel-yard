@@ -38,6 +38,8 @@ const userSchema = new mongoose.Schema(
         'PROPERTY_MANAGER',
         'STAFF',
         'TENANT',
+        // Look-only support access, created by a script. The owner can switch it off.
+        'MAINTENANCE',
       ],
       required: true,
     },

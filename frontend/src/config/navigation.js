@@ -6,6 +6,7 @@ export const NAV_GROUPS = [
     label: 'Overview',
     items: [
       { to: '/dashboard', label: 'Dashboard', permission: PERMISSIONS.VIEW_DASHBOARD },
+      { to: '/reports', label: 'Reports', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER, ROLES.STAFF] },
     ],
   },
   {
@@ -25,7 +26,8 @@ export const NAV_GROUPS = [
     items: [
       { to: '/enquiries', label: 'Enquiries', permission: PERMISSIONS.VIEW_BOOKINGS },
       { to: '/bookings', label: 'Bookings', permission: PERMISSIONS.VIEW_BOOKINGS },
-      { to: '/visitors', label: 'Guest passes', permission: PERMISSIONS.VIEW_TENANTS },
+      { to: '/reservations', label: 'Online reservations', permission: PERMISSIONS.VERIFY_PAYMENTS, roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
+      { to: '/visitors', label: 'Guest passes', permission: PERMISSIONS.VIEW_TENANTS, roles: [ROLES.PROPERTY_MANAGER, ROLES.STAFF] },
     ],
   },
   {
@@ -46,6 +48,7 @@ export const NAV_GROUPS = [
       { to: '/properties', label: 'Properties', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/rooms', label: 'Rooms & Beds', permission: PERMISSIONS.VIEW_ROOMS },
       { to: '/allocations', label: 'Allocations', permission: PERMISSIONS.VIEW_ALLOCATIONS },
+      { to: '/prices', label: 'Prices', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/public-page', label: 'Public page', roles: [ROLES.BUSINESS_OWNER] },
     ],
   },
@@ -61,11 +64,10 @@ export const NAV_GROUPS = [
   },
   {
     id: 'records',
-    label: 'Records & reports',
+    label: 'Records',
     items: [
       { to: '/documents', label: 'Documents', permission: PERMISSIONS.VIEW_TENANTS },
       { to: '/agreements-ending', label: 'Agreements ending', permission: PERMISSIONS.VIEW_TENANTS },
-      { to: '/reports', label: 'Reports', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER, ROLES.STAFF] },
     ],
   },
   {
@@ -77,6 +79,7 @@ export const NAV_GROUPS = [
       { to: '/payment-settings', label: 'Payment settings', permission: PERMISSIONS.VIEW_PAYMENT_SETTINGS, alsoRoles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/notification-settings', label: 'Reminders & alerts', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/organization', label: 'Organization', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
+      { to: '/maintenance-access', label: 'Maintenance access', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/profile', label: 'Profile' },
     ],
   },

@@ -18,7 +18,7 @@ import { cx, formatDate, formatINR } from '../../utils/format'
 import { monthLabel, todayIndia } from '../../utils/dates'
 
 const shortMonth = (month) => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
-const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online' }
+const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'Advance' }
 
 const lastMonths = (count = 12) => {
   const [year, month] = todayIndia().split('-').map(Number)
@@ -139,7 +139,7 @@ export function DashboardPage() {
 
       {daily.length ? (
         <Panel title="Daily accounts">
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 2xl:grid-cols-6">
+          <ul className="grid grid-cols-2 gap-2.5 max-[349px]:grid-cols-1 sm:grid-cols-3 2xl:grid-cols-6">
             {daily.map(({ label, icon, tone, to, onClick, hint }) => {
               const body = (
                 <>

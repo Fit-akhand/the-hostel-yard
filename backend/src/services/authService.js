@@ -3,8 +3,9 @@ import bcrypt from 'bcryptjs'
 import User from '../models/User.js'
 import Organization from '../models/Organization.js'
 import SetupVerification from '../models/SetupVerification.js'
-import { generateAccessToken, sessionFor } from '../utils/token.js'
+import { generateAccessToken } from '../utils/token.js'
 import { phoneForms } from '../utils/loginPhone.js'
+import { startSession } from './sessionService.js'
 
 import { createOtp, verifyOtp } from './otpService.js'
 import { sendPasswordResetMessage } from '../messaging/messenger.js'
@@ -380,6 +381,7 @@ export const loginUser = async ({
   identifier,
   password,
   rememberMe = false,
+  app = false,
 }) => {
   const normalizedIdentifier = identifier
     .trim()
@@ -436,20 +438,20 @@ export const loginUser = async ({
 
   await user.save()
 
-  const session = sessionFor(rememberMe)
-  const accessToken = generateAccessToken(user, session.expiresIn)
+  const tokens = await startSession(user, { rememberMe, app })
 
   return {
-    accessToken,
-    sessionMs: session.ms,
+    ...tokens,
 
     user: {
       id: user._id,
       name: user.name,
       phone: user.phone,
       email: user.email,
-      role: user.role,
+      // Maintenance access sees the owner's screens, look only.
+      role: user.role === 'MAINTENANCE' ? 'BUSINESS_OWNER' : user.role,
       organization: user.organization,
+      ...(user.role === 'MAINTENANCE' ? { isMaintenance: true } : {}),
     },
   }
 }
@@ -488,7 +490,8 @@ export const demoLogin = async ({ role }) => {
   }
 
   return {
-    accessToken: generateAccessToken(user, '2h'),
+    // A guest visit is not renewed: it simply ends.
+    accessToken: generateAccessToken(user, null, '2h'),
     user: {
       id: user._id,
       name: user.name,

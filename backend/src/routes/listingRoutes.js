@@ -22,6 +22,11 @@ const saveSchema = z.object({
   contactPhone: z.string().trim().max(20).optional(),
   showFoodMenu: z.boolean().optional(),
   mapUrl: z.string().trim().max(500).optional(),
+  reservation: z.object({
+    enabled: z.boolean(),
+    tokenAmount: z.union([z.literal(''), z.null(), z.coerce.number().int('Use whole rupees.').min(1).max(100000)]),
+    refundRules: z.string().trim().max(1000),
+  }).strict().optional(),
 }).strict()
 
 router.get('/', handle((req) => getListings(req.user)))

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useInProperty } from '../../store/propertyStore'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Copy, ExternalLink } from 'lucide-react'
 import { listingApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, TableSkeleton, Textarea } from '../../components/ui'
@@ -14,6 +15,7 @@ const toForm = (l) => ({
   published: l.published, audience: l.audience || 'ANY', headline: l.headline || '', description: l.description || '',
   amenities: (l.amenities || []).join(', '), contactPhone: l.contactPhone || '', showFoodMenu: l.showFoodMenu !== false, mapUrl: l.mapUrl || '',
   rentFrom: Object.fromEntries(Object.keys(ROOM_LABELS).map((k) => [k, l.rentFrom?.[k] || ''])),
+  reservation: { enabled: Boolean(l.reservation?.enabled), tokenAmount: l.reservation?.tokenAmount || '', refundRules: l.reservation?.refundRules || '' },
 })
 
 function ListingCard({ item, orgSlug }) {
@@ -21,6 +23,7 @@ function ListingCard({ item, orgSlug }) {
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(() => toForm(item.listing))
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const setReservation = (change) => setForm({ ...form, reservation: { ...form.reservation, ...change } })
   const save = useMutation({
     mutationFn: (published) => listingApi.save(item.property._id, { ...form, published, amenities: form.amenities.split(',').map((a) => a.trim()).filter(Boolean) }),
     onSuccess: (_data, published) => { setForm((f) => ({ ...f, published })); toast.success(published ? 'Saved. The page is live.' : 'Saved. The page is hidden.'); qc.invalidateQueries({ queryKey: ['listings'] }) },
@@ -62,7 +65,7 @@ function ListingCard({ item, orgSlug }) {
             {AMENITIES.map((a) => <button key={a} type="button" aria-pressed={chips.includes(a)} onClick={() => toggle(a)} className={`rounded-full border px-3 py-1 text-xs ${chips.includes(a) ? 'border-brand bg-brand text-white' : 'border-line text-ink-600 hover:text-ink-950'}`}>{a}</button>)}
           </div>
           <div>
-            <p className="mb-2 text-[13px] font-semibold text-ink-800">Monthly rent from (₹). Leave empty to hide the price.</p>
+            <p className="mb-2 text-[13px] font-semibold text-ink-800">Monthly rent from (₹), used only for room types with no price on the Prices page.</p>
             <div className="grid gap-3 sm:grid-cols-4">
               {Object.entries(ROOM_LABELS).map(([k, label]) => <Field key={k} label={label}><Input type="number" min="0" value={form.rentFrom[k]} onChange={(e) => setForm({ ...form, rentFrom: { ...form.rentFrom, [k]: e.target.value } })} /></Field>)}
             </div>
@@ -71,6 +74,15 @@ function ListingCard({ item, orgSlug }) {
             <Field label="Contact number" hint="Empty uses your business number."><Input type="tel" value={form.contactPhone} onChange={set('contactPhone')} maxLength={20} /></Field>
             <Field label="Google Maps link"><Input type="url" value={form.mapUrl} onChange={set('mapUrl')} placeholder="https://maps.google.com/…" /></Field>
           </div>
+          <fieldset className="grid gap-3 rounded-xl border border-line p-4">
+            <legend className="px-1 text-sm font-semibold text-ink-950">Online reservation</legend>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={form.reservation.enabled} onChange={(e) => setReservation({ enabled: e.target.checked })} /> Let visitors reserve a bed by paying a token on UPI</label>
+            {!item.upiReady ? <p className="text-sm text-warning">First save a UPI ID for this property in <Link to="/payment-settings" className="underline">Payment settings</Link>.</p> : null}
+            <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)]">
+              <Field label="Token amount (₹)" required={form.reservation.enabled}><Input type="number" min="1" step="1" value={form.reservation.tokenAmount} onChange={(e) => setReservation({ tokenAmount: e.target.value })} required={form.reservation.enabled} /></Field>
+              <Field label="Refund rules" required={form.reservation.enabled} hint="Shown before they pay"><Textarea rows={3} maxLength={1000} value={form.reservation.refundRules} onChange={(e) => setReservation({ refundRules: e.target.value })} required={form.reservation.enabled} /></Field>
+            </div>
+          </fieldset>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={form.showFoodMenu} onChange={(e) => setForm({ ...form, showFoodMenu: e.target.checked })} /> Show the food menu on the public page</label>
           <div className="flex flex-wrap justify-end gap-2">
             {item.listing.published ? <Button variant="secondary" disabled={save.isPending} onClick={() => save.mutate(false)}>Hide page</Button> : <Button type="submit" variant="secondary" disabled={save.isPending}>Save as draft</Button>}

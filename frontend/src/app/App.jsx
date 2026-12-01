@@ -6,11 +6,20 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { queryClient } from "./queryClient";
 import { ToastViewport } from "../components/feedback/ToastViewport";
 import { useAuthStore } from "../store/authStore";
-import { setUnauthorizedHandler } from "../services/apiClient";
+import { keepSessionFresh, setUnauthorizedHandler } from "../services/apiClient";
 
 export function App() {
   const bootstrap = useAuthStore((s) => s.bootstrap);
   const logout = useAuthStore((s) => s.logout);
+  const signedIn = useAuthStore((s) => Boolean(s.user) && !s.user.isDemo);
+
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    keepSessionFresh();
+    const timer = setInterval(keepSessionFresh, 60 * 1000);
+    document.addEventListener("visibilitychange", keepSessionFresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", keepSessionFresh); };
+  }, [signedIn]);
 
   useEffect(() => {
     bootstrap();

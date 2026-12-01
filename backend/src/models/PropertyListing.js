@@ -20,6 +20,12 @@ const propertyListingSchema = new mongoose.Schema(
       TRIPLE: { type: Number, min: 0, default: null },
       DORMITORY: { type: Number, min: 0, default: null },
     },
+    // Online reservation: off until a token amount and refund rules are written and a UPI ID is saved.
+    reservation: {
+      enabled: { type: Boolean, default: false },
+      tokenAmount: { type: Number, min: 0, default: null },
+      refundRules: { type: String, trim: true, maxlength: 1000, default: '' },
+    },
     contactPhone: { type: String, trim: true, maxlength: 20, default: '' },
     showFoodMenu: { type: Boolean, default: true },
     mapUrl: { type: String, trim: true, maxlength: 500, default: '' },
