@@ -81,6 +81,7 @@ export function TenantListPage() {
 export function TenantFormPage({ mode }) {
   const { tenantId } = useParams()
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const existing = useQuery({
     queryKey: ['tenant', tenantId],
@@ -148,6 +149,8 @@ export function TenantFormPage({ mode }) {
         navigate(`/allocations/new?tenantId=${tenant._id}&propertyId=${form.propertyId}`)
         return
       }
+      // Forget the old copy altogether, so neither this resident's page nor the edit form can show it again.
+      qc.removeQueries({ queryKey: ['tenant', tenantId] })
       toast.success(tenant.signInNote ? `Saved. ${tenant.signInNote}` : 'Tenant updated successfully.')
       navigate(`/tenants/${tenant._id || tenantId}`)
     },
