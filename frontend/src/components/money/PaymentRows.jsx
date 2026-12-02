@@ -1,15 +1,17 @@
 import { useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image as ImageIcon, Pencil, Trash2, Upload } from 'lucide-react'
-import { paymentApi } from '../../services/apis'
+import { paymentApi, rentApi } from '../../services/apis'
+import { asArray } from '../../utils/collections'
+import { can } from '../../config/authz'
 import { Badge, Button, Field, Input, Select } from '../ui'
 import { PrivateFileLink } from '../docs/PrivateFile'
 import { attachPaymentPhoto } from './PaymentPhoto'
 import { useAuthStore } from '../../store/authStore'
-import { ROLES } from '../../config/permissions'
+import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatDateTime, formatINR, toInputDate } from '../../utils/format'
-import { todayIndia } from '../../utils/dates'
+import { monthLabel, todayIndia } from '../../utils/dates'
 
 export const useRefreshMoney = () => {
   const qc = useQueryClient()
@@ -24,10 +26,17 @@ const editable = (p) => !['ONLINE', 'ADVANCE'].includes(p.method) && p.notes !==
 
 function EditForm({ payment, onClose }) {
   const refresh = useRefreshMoney()
-  const [form, setForm] = useState({ amount: String(payment.amount), method: payment.method, reference: payment.transactionReference || '', date: toInputDate(payment.paymentDate), reason: '' })
+  const [form, setForm] = useState({ amount: String(payment.amount), method: payment.method, reference: payment.transactionReference || '', date: toInputDate(payment.paymentDate), reason: '', dueId: String(payment.rentDue?._id || payment.rentDue || '') })
+  const tenantId = payment.tenant?._id || payment.tenant
+  const months = useQuery({ queryKey: ['rent-dues', { tenantId, for: 'payment-month' }], queryFn: () => rentApi.dues({ tenantId, limit: 100 }), enabled: Boolean(tenantId) })
+  const bills = asArray(months.data).filter((d) => d.status !== 'CANCELLED').sort((a, b) => String(b.billingMonth).localeCompare(String(a.billingMonth)))
+  const current = bills.find((d) => String(d._id) === String(payment.rentDue?._id || payment.rentDue))
+  const chosen = bills.find((d) => String(d._id) === form.dueId)
+  const movedMonth = Boolean(current && chosen && current._id !== chosen._id)
+  const dateMonth = form.date.slice(0, 7)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const save = useMutation({
-    mutationFn: () => paymentApi.correct(payment._id, { amount: Number(form.amount), method: form.method, transactionReference: form.method === 'CASH' ? null : form.reference.trim(), paymentDate: form.date, reason: form.reason.trim() }),
+    mutationFn: () => paymentApi.correct(payment._id, { amount: Number(form.amount), method: form.method, transactionReference: form.method === 'CASH' ? null : form.reference.trim(), paymentDate: form.date, reason: form.reason.trim(), ...(movedMonth ? { rentDueId: form.dueId } : {}) }),
     onSuccess: () => { toast.success(`Payment changed to ${formatINR(Number(form.amount))}.`); refresh(); onClose() },
     onError: fail,
   })
@@ -39,6 +48,16 @@ function EditForm({ payment, onClose }) {
         {form.method !== 'CASH' ? <Field label={form.method === 'UPI' ? 'UPI reference (UTR)' : 'Transaction number'} required><Input value={form.reference} onChange={set('reference')} required minLength={6} maxLength={100} autoComplete="off" /></Field> : null}
         <Field label="Received on" required><Input type="date" max={todayIndia()} value={form.date} onChange={set('date')} required /></Field>
       </div>
+      {bills.length > 1 ? (
+        <Field label="Which month's rent is this for?" required>
+          <Select value={form.dueId} onChange={set('dueId')}>
+            {bills.map((d) => <option key={d._id} value={d._id}>{monthLabel(d.billingMonth)} · rent {formatINR(d.amount)}, paid {formatINR(d.paidAmount)}</option>)}
+          </Select>
+        </Field>
+      ) : null}
+      {chosen && dateMonth && dateMonth !== chosen.billingMonth ? (
+        <p className="rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">The date is in {monthLabel(dateMonth)} but this is {monthLabel(chosen.billingMonth)} rent. If it was added to the wrong month, choose the right month above.</p>
+      ) : null}
       <Field label="Why are you changing it?" required><Input value={form.reason} onChange={set('reason')} required minLength={3} maxLength={200} placeholder="For example: only 4000 was received" /></Field>
       <div className="flex justify-end gap-2">
         <Button type="button" size="sm" variant="secondary" onClick={onClose}>Cancel</Button>
@@ -72,7 +91,8 @@ function RemoveForm({ payment, onClose }) {
 export function PaymentRow({ payment, canAddPhoto }) {
   const user = useAuthStore((s) => s.user)
   const refresh = useRefreshMoney()
-  const owner = [ROLES.BUSINESS_OWNER, ROLES.LANDLORD].includes(user?.role)
+  // The owner, or a manager who verifies payments, may put a recorded payment right.
+  const owner = [ROLES.BUSINESS_OWNER, ROLES.LANDLORD].includes(user?.role) || (user?.role === ROLES.PROPERTY_MANAGER && can(user, PERMISSIONS.VERIFY_PAYMENTS))
   const [open, setOpen] = useState(null)
   const input = useRef(null)
   const live = payment.status !== 'REJECTED'

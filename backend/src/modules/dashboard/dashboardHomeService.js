@@ -99,9 +99,13 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     dueIds.length ? RentDue.find({ ...scoped(dueIds), status: { $in: UNPAID } }).select('property tenant amount paidAmount dueDate billingMonth status').lean() : [],
   ])
 
+  // Dues are counted up to the month being looked at: choosing November leaves out December's rent.
   const owed = unpaid
     .map((d) => ({ ...d, left: d.amount - d.paidAmount, overdue: d.status === 'OVERDUE' || dayOf(d.dueDate) < today }))
-    .filter((d) => d.left > 0)
+    .filter((d) => d.left > 0 && d.billingMonth <= month)
+  const owedByMonth = [...owed.reduce((m, d) => m.set(d.billingMonth, [...(m.get(d.billingMonth) || []), d]), new Map())]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([billingMonth, rows]) => ({ month: billingMonth, amount: sum(rows, 'left'), residents: new Set(rows.map((r) => id(r.tenant))).size }))
 
   const perDay = (rows, key) => {
     const totals = new Map()
@@ -124,6 +128,8 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const dues = dueIds.length
     ? {
         total: sum(owed, 'left'),
+        upTo: month,
+        byMonth: owedByMonth,
         month: sum(owed.filter((d) => d.billingMonth === month), 'left'),
         overdue: sum(owed.filter((d) => d.overdue), 'left'),
         overdueTenants: new Set(owed.filter((d) => d.overdue).map((d) => id(d.tenant))).size,

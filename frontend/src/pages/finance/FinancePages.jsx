@@ -39,7 +39,10 @@ export function RentPage() {
     !currentPropertyId || (row.property?._id || row.property) === currentPropertyId
   const visibleDues = asArray(dues.data).filter(inProperty)
   const [search, setSearch] = useState('')
-  const [ofMonth, setOfMonth] = useState('')
+  // From the dashboard: "?upto=2026-11" shows the dues till that month, "?month=2026-11" that month only.
+  const [urlParams, setUrlParams] = useSearchParams()
+  const upto = /^\d{4}-\d{2}$/.test(urlParams.get('upto') || '') ? urlParams.get('upto') : ''
+  const [ofMonth, setOfMonth] = useState(/^\d{4}-\d{2}$/.test(urlParams.get('month') || '') ? urlParams.get('month') : '')
   // Where each resident sleeps, so a room number can be searched too.
   const stays = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list(), retry: false })
   const place = new Map(asArray(stays.data).filter((a) => a.status === 'ACTIVE' && a.room && a.bed).map((a) => [String(a.tenant?._id || a.tenant), `Room ${a.room.roomNumber} · Bed ${a.bed.bedNumber}`]))
@@ -63,7 +66,14 @@ export function RentPage() {
       canCollect: d.status !== 'CANCELLED' && can(user, PERMISSIONS.COLLECT_RENT),
       canVerify: can(user, PERMISSIONS.VERIFY_PAYMENTS),
     }))
+  const UNPAID = ['PENDING', 'PARTIAL', 'OVERDUE']
+  // Unpaid rent month by month, newest first. With ?upto= only the months up to that one count.
+  const owedRows = rentRows.filter((d) => UNPAID.includes(d.status) && d.amount - d.paidAmount > 0 && (!upto || d.billingMonth <= upto))
+  const owedMonths = [...owedRows.reduce((m, d) => m.set(d.billingMonth, [...(m.get(d.billingMonth) || []), d]), new Map())]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([billingMonth, rows]) => ({ billingMonth, amount: rows.reduce((s, d) => s + d.amount - d.paidAmount, 0), residents: new Set(rows.map((d) => d.tenantId)).size }))
   const listed = rentRows
+    .filter((d) => !upto || (d.billingMonth <= upto && (status || UNPAID.includes(d.status))))
     .filter((d) => !ofMonth || d.billingMonth === ofMonth)
     .filter((d) => !status || d.status === status)
     .filter((d) => !words || [d.name, d.phone, d.place].join(' ').toLowerCase().includes(words))
@@ -135,10 +145,29 @@ export function RentPage() {
           {['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
+      {dues.data && owedMonths.length ? (
+        <Card className="mb-4 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold text-ink-950">{upto ? `Dues till ${monthLabel(upto)}` : 'Dues month by month'}</h2>
+            <p className="font-display text-xl font-semibold text-danger">{formatINR(owedMonths.reduce((s, m) => s + m.amount, 0))}</p>
+          </div>
+          <ul className="mt-2 divide-y divide-line text-sm">
+            {owedMonths.map((m) => (
+              <li key={m.billingMonth}>
+                <button type="button" onClick={() => setOfMonth(ofMonth === m.billingMonth ? '' : m.billingMonth)} aria-pressed={ofMonth === m.billingMonth} className={`flex w-full items-center justify-between gap-3 py-2 text-left hover:text-brand ${ofMonth === m.billingMonth ? 'font-semibold text-brand' : ''}`}>
+                  <span>{monthLabel(m.billingMonth)} <span className="text-xs text-ink-500">· {m.residents} resident{m.residents === 1 ? '' : 's'}</span></span>
+                  <span className="font-semibold">{formatINR(m.amount)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {upto ? <button type="button" onClick={() => { setUrlParams({}); setOfMonth('') }} className="mt-2 text-sm text-brand hover:underline">Show all months</button> : null}
+        </Card>
+      ) : null}
       {dues.isLoading ? <TableSkeleton rows={5} /> : null}
       {dues.isError ? <ErrorState message={dues.error.message} onRetry={dues.refetch} /> : null}
       {dues.data && !listed.length ? <EmptyState title="No rent dues" description={search || ofMonth || status ? 'Nothing matches. Clear the search or the filters.' : 'Create rent plans for your tenants, then use Generate monthly dues.'} /> : null}
-      <DueList dues={listed} all={rentRows} resetKey={`${search}|${ofMonth}|${status}`} />
+      <DueList dues={listed} all={rentRows} resetKey={`${search}|${ofMonth}|${status}|${upto}`} />
       <h2 className="mt-10 font-display text-2xl">Rent plans</h2>
       <DataTable
         rows={visiblePlans}

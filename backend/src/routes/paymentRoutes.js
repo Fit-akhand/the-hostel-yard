@@ -178,6 +178,8 @@ router.patch(
     method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER']).optional(),
     transactionReference: z.string().trim().max(100).optional().nullable(),
     paymentDate: z.coerce.date().optional(),
+    // Move the payment to another rent month of the same resident.
+    rentDueId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     reason,
   }).strict()),
   handle((req) => correctPayment({ user: req.user, paymentId: req.params.paymentId, ...req.body }), { message: 'Payment corrected.' })

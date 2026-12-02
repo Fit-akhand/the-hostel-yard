@@ -85,8 +85,8 @@ export function DashboardPage() {
   const stat = {
     today: collection && { icon: Wallet, tone: 'green', label: 'Today’s collection', value: formatINR(collection.today), colorValue: true, hint: <Delta now={collection.today} before={collection.yesterday || null} label="yesterday" />, to: '/payments' },
     collection: collection && { icon: Wallet, tone: 'green', label: `Collection (${name})`, value: formatINR(collection.total), colorValue: true, hint: vs(collection), to: '/payments' },
-    monthDues: dues && { icon: ReceiptText, tone: 'orange', label: `${name} dues`, value: formatINR(dues.month), hint: 'Still to collect for the month', to: rentTo },
-    dues: dues && { icon: AlertTriangle, tone: 'red', label: 'Total dues', value: formatINR(dues.total), colorValue: true, hint: dues.overdue ? `${formatINR(dues.overdue)} overdue` : 'Nothing overdue', to: rentTo },
+    monthDues: dues && { icon: ReceiptText, tone: 'orange', label: `${name} dues`, value: formatINR(dues.month), hint: 'Still to collect for the month', to: rentTo === '/rent' ? `/rent?month=${period.month}` : rentTo },
+    dues: dues && { icon: AlertTriangle, tone: 'red', label: `Total dues till ${name}`, value: formatINR(dues.total), colorValue: true, hint: dues.overdue ? `${formatINR(dues.overdue)} overdue` : 'Nothing overdue', to: rentTo === '/rent' ? `/rent?upto=${period.month}` : rentTo },
     expenses: expenses && { icon: ChartNoAxesColumn, tone: 'purple', label: `Expenses (${name})`, value: formatINR(expenses.total), hint: <>{vs(expenses, false)}{period.running ? <span className="block">Today {formatINR(expenses.today)}</span> : null}</>, to: '/expenses' },
     net: net && { icon: BarChart3, tone: 'blue', label: `Net income (${name})`, value: formatINR(net.total), colorValue: net.total >= 0, hint: vs(net) },
     properties: { icon: Building2, tone: 'blue', label: 'Properties', value: data.portfolio.properties, hint: `${data.portfolio.cities} ${data.portfolio.cities === 1 ? 'city' : 'cities'}`, to: '/properties' },

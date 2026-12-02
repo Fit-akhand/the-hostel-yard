@@ -441,7 +441,7 @@ export function TenantDetailPage() {
             <>
               <Button variant="secondary" onClick={() => setInviteOpen(false)}>Cancel</Button>
               {!hasAccount ? <Button loading={invite.isPending} onClick={() => invite.mutate({})}>Create invitation link</Button> : null}
-              {hasAccount && user?.role === ROLES.BUSINESS_OWNER ? <Button variant="danger" loading={invite.isPending} onClick={() => invite.mutate({ resetPassword: true })}>Erase password and create link</Button> : null}
+              {hasAccount && [ROLES.BUSINESS_OWNER, ROLES.PROPERTY_MANAGER].includes(user?.role) ? <Button variant="danger" loading={invite.isPending} onClick={() => invite.mutate({ resetPassword: true })}>Erase password and create link</Button> : null}
             </>
           ) : (
             <Button onClick={() => setInviteOpen(false)}>Done</Button>

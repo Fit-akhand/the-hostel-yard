@@ -126,8 +126,8 @@ export const inviteTenant =
             409
           )
         }
-        if (user.role !== 'BUSINESS_OWNER') {
-          throw createError('Only the owner can reset a resident’s password.', 403)
+        if (!['BUSINESS_OWNER', 'PROPERTY_MANAGER'].includes(user.role)) {
+          throw createError('Only the owner or a manager can reset a resident’s password.', 403)
         }
         if (tenantUser.role !== 'TENANT') {
           throw createError('This is not a resident account, so its password cannot be reset here.', 409)

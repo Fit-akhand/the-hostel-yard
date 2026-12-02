@@ -812,6 +812,32 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     await ok('owner', 'PUT', `/rooms/${room}`, { status: 'INACTIVE' })
   })
 
+  it('shows dues up to the month chosen, the same to the owner and to a manager', async () => {
+    const { Room, Bed, Tenant, Allocation, RentPlan, RentDue } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const room = await Room.create({ ...base, roomNumber: 'DUE1', floor: 6, type: 'SINGLE', capacity: 1 })
+    const bed = await Bed.create({ ...base, room: room._id, bedNumber: 'A', status: 'OCCUPIED' })
+    const tenant = await Tenant.create({ ...base, name: 'Month Wise', phone: '9700600001', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    const allocation = await Allocation.create({ ...base, tenant: tenant._id, room: room._id, bed: bed._id, startDate: new Date(), status: 'ACTIVE' })
+    const plan = await RentPlan.create({ ...base, tenant: tenant._id, allocation: allocation._id, monthlyRent: 6000, dueDay: 5, startDate: new Date() })
+    const ago = (n) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7) }
+    const [now, last, older] = [ago(0), ago(1), ago(2)]
+    const dues = (as, month) => ok(as, 'GET', `/dashboard/home?propertyId=${ids.property}&month=${month}`).then((h) => h.dues)
+    const before = { older: await dues('owner', older), last: await dues('owner', last), now: await dues('owner', now) }
+    const bill = (billingMonth, amount, paidAmount = 0) => RentDue.create({ ...base, tenant: tenant._id, allocation: allocation._id, rentPlan: plan._id, billingMonth, dueDate: new Date(`${billingMonth}-05T00:00:00.000Z`), amount, paidAmount, status: paidAmount ? 'PARTIAL' : 'OVERDUE' })
+    await bill(older, 6000, 1000); await bill(last, 6000); await bill(now, 6000)
+
+    for (const as of ['owner', 'manager']) {
+      const [a, b, c] = [await dues(as, older), await dues(as, last), await dues(as, now)]
+      assert.equal(a.total - before.older.total, 5000, `${as}: till the oldest month`)
+      assert.equal(b.total - before.last.total, 11000, `${as}: till last month`)
+      assert.equal(c.total - before.now.total, 17000, `${as}: till this month`)
+      assert.deepEqual(c.byMonth.filter((m) => [older, last, now].includes(m.month)).map((m) => [m.month, m.amount - (before.now.byMonth.find((x) => x.month === m.month)?.amount || 0)]), [[now, 6000], [last, 6000], [older, 5000]], `${as}: month by month, newest first`)
+      assert.equal(a.byMonth.some((m) => m.month > older), false, 'later months are left out')
+    }
+  })
+
   it('lists tenants as cards, showing money only to those allowed', async () => {
     const cards = (await ok('owner', 'GET', '/tenants/cards?status=ALL')).tenants
     const asha = cards.find((t) => t._id === ids.tenant)
@@ -916,7 +942,8 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal(home.collection.total, await total(Payment, { status: 'VERIFIED', paymentDate: { $gte: start, $lt: end } }))
     assert.equal(home.expenses.total, await total(Expense, { status: 'ACTIVE', expenseDate: { $gte: start, $lt: end } }))
     assert.equal(home.net.total, home.collection.total - home.expenses.total)
-    assert.equal(home.dues.total, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }, { $subtract: ['$amount', '$paidAmount'] }))
+    assert.equal(home.dues.total, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] }, billingMonth: { $lte: month } }, { $subtract: ['$amount', '$paidAmount'] }), 'dues count only up to the month looked at')
+    assert.equal(home.dues.byMonth.reduce((s, m) => s + m.amount, 0), home.dues.total, 'and add up month by month')
     assert.equal(home.series.reduce((s, d) => s + d.collection, 0), home.collection.total)
     assert.equal(home.series.reduce((s, d) => s + d.expenses, 0), home.expenses.total)
     const b = home.beds
@@ -1114,6 +1141,25 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual(await state(past), [100, 'OVERDUE'])
     const waiting = await pay(past, 500)
     assert.equal((await fix('owner', waiting._id, { amount: 700 })).status, 200)
+
+    // A payment put in the wrong month moves to the right one, and both months are worked out again. A manager may do it too.
+    const slip = await verified(later, 2000)
+    assert.deepEqual(await state(later), [2000, 'PARTIAL'])
+    const before = await state(past)
+    const move = (as, id, due, extra = {}) => call(as, 'PATCH', `/payments/${id}/correct`, { reason: 'wrong month', amount: 2000, rentDueId: String(due._id), ...extra })
+    const stranger = await RentDue.findOne({ tenant: { $ne: tenant._id } })
+    assert.equal((await move('viewer', slip._id, past)).status, 403)
+    assert.equal((await move('staff', slip._id, past)).status, 403)
+    assert.equal((await move('manager', slip._id, stranger)).status, 404, 'only this resident’s own months')
+    assert.equal((await move('manager', slip._id, past)).status, 200)
+    assert.deepEqual(await state(later), [0, 'PENDING'])
+    assert.deepEqual(await state(past), [before[0] + 2000, 'OVERDUE'])
+    const movedPayment = await Payment.findById(slip._id)
+    assert.deepEqual([String(movedPayment.rentDue), movedPayment.corrections.at(-1).from.month, movedPayment.corrections.at(-1).to.month], [String(past._id), month(2).toISOString().slice(0, 7), month(-2).toISOString().slice(0, 7)])
+    // Only what is left of the new month can go there.
+    assert.equal((await move('manager', slip._id, later, { amount: 9000 })).status, 400)
+    assert.equal((await move('owner', slip._id, later)).status, 200)
+    assert.deepEqual(await state(later), [2000, 'PARTIAL'])
     assert.deepEqual(await state(past), [100, 'OVERDUE'])
 
     const photo = (name, type) => { const form = new FormData(); form.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type }), name); return form }
@@ -1150,11 +1196,12 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
 
     // Without asking for a reset, an active account is left alone. Only the owner may ask.
     assert.equal((await invite('owner')).status, 409)
-    assert.equal((await invite('manager', { resetPassword: true })).status, 403)
+    assert.equal((await invite('viewer', { resetPassword: true })).status, 403)
     assert.equal((await invite('staff', { resetPassword: true })).status, 403)
     assert.equal((await signIn('First-Pass-1')).status, 200)
 
-    const again = await invite('owner', { resetPassword: true })
+    // The owner or a manager of the property may do it.
+    const again = await invite('manager', { resetPassword: true })
     assert.equal(again.status, 201)
     assert.equal(await accountStatus(), 'INVITED')
     assert.equal((await signIn('First-Pass-1')).status, 401, 'the old password is erased')
