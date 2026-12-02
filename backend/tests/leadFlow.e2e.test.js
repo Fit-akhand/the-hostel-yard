@@ -949,7 +949,10 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const total = async (Model, match, expression = '$amount') => (await Model.aggregate([{ $match: { organization: org, ...match } }, { $group: { _id: null, v: { $sum: expression } } }]))[0]?.v || 0
     // Collection is the rent paid for the month's bills, whenever the money came.
     const monthBills = await RentDue.find({ organization: org, billingMonth: month }).distinct('_id')
-    assert.equal(home.collection.total, await total(Payment, { status: 'VERIFIED', rentDue: { $in: monthBills } }))
+    const { Deposit } = mongoose.models
+    const security = (await Deposit.find({ organization: org }).lean()).flatMap((d) => (d.receipts?.length ? d.receipts : [d])).filter((r) => String(r.receivedOn).startsWith(month)).reduce((s, r) => s + r.amount, 0)
+    const rentForMonth = await total(Payment, { status: 'VERIFIED', rentDue: { $in: monthBills } })
+    assert.deepEqual([home.collection.rent, home.collection.security, home.collection.total], [rentForMonth, security, rentForMonth + security])
     assert.equal(home.expenses.total, await total(Expense, { status: 'ACTIVE', expenseDate: { $gte: start, $lt: end } }))
     assert.equal(home.net.total, home.collection.total - home.expenses.total)
     assert.equal(home.dues.total, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] }, billingMonth: { $lte: month } }, { $subtract: ['$amount', '$paidAmount'] }), 'dues count only up to the month looked at')
@@ -1573,6 +1576,52 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.ok(mine.months.includes('2024-01') && !('takenByName' in mine.advances[0]))
     const report = await ok('owner', 'GET', `/reports/summary?month=${today.slice(0, 7)}`)
     assert.ok(report.money.advance.received >= 21000 && report.money.advance.refunded === 6000)
+  })
+
+  it('takes an advance for a chosen month, lets it be put right, and counts security in the month’s collection', async () => {
+    const { Room, Bed, Tenant, Allocation, RentPlan, RentDue, Deposit, AdvanceRent } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const room = await Room.create({ ...base, roomNumber: 'ADV2', floor: 5, type: 'SINGLE', capacity: 1 })
+    const bed = await Bed.create({ ...base, room: room._id, bedNumber: 'A', status: 'OCCUPIED' })
+    const tenant = await Tenant.create({ ...base, name: 'Advance Month', phone: '9700700001', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    const allocation = await Allocation.create({ ...base, tenant: tenant._id, room: room._id, bed: bed._id, startDate: new Date(), status: 'ACTIVE' })
+    const plan = await RentPlan.create({ ...base, tenant: tenant._id, allocation: allocation._id, monthlyRent: 6000, dueDay: 5, startDate: new Date() })
+    const ago = (n) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7) }
+    const [now, last] = [ago(0), ago(1)]
+    const bill = (billingMonth) => RentDue.create({ ...base, tenant: tenant._id, allocation: allocation._id, rentPlan: plan._id, billingMonth, dueDate: new Date(`${billingMonth}-05T00:00:00.000Z`), amount: 6000, paidAmount: 0, status: 'OVERDUE' })
+    const [lastBill, nowBill] = [await bill(last), await bill(now)]
+    const path = `/advances/tenant/${tenant._id}`
+    const paid = async (due) => (await RentDue.findById(due._id)).paidAmount
+
+    // An advance for this month never pays last month's rent that is still open.
+    const saved = await ok('owner', 'POST', path, { amount: 4000, method: 'CASH', receivedOn: today, forMonth: now })
+    assert.deepEqual([await paid(lastBill), await paid(nowBill), saved.advances[0].forMonth], [0, 4000, now])
+    assert.equal((await call('owner', 'POST', path, { amount: 100, method: 'CASH', receivedOn: today, forMonth: '2026-13' })).status, 400)
+
+    // Putting it right: the amount cannot fall below what is used, and the month cannot change once used.
+    const id = saved.advances[0]._id
+    const edit = (as, body) => call(as, 'PATCH', `/advances/${id}`, body)
+    assert.equal((await edit('viewer', { note: 'x' })).status, 403)
+    assert.equal((await edit('owner', { amount: 3000 })).status, 409)
+    assert.equal((await edit('owner', { forMonth: last })).status, 409)
+    assert.equal((await edit('owner', {})).status, 400, 'nothing changed')
+    assert.equal((await edit('owner', { note: 'Taken in cash by the manager' })).status, 200)
+    const more = await ok('manager', 'PATCH', `/advances/${id}`, { amount: 6000 })
+    assert.deepEqual([await paid(nowBill), more.advances[0].amount, more.advances[0].note], [6000, 6000, 'Taken in cash by the manager'], 'a bigger amount pays more of the month')
+    assert.equal((await AdvanceRent.findById(id)).edits.length, 2, 'every change is kept')
+
+    // Security received in the month is part of the month's collection.
+    const home = (as) => ok(as, 'GET', `/dashboard/home?propertyId=${ids.property}&month=${now}`).then((h) => h.collection)
+    const before = await home('owner')
+    await Deposit.create({ ...base, tenant: tenant._id, amount: 5000, receivedOn: `${today}`, method: 'CASH', recordedBy: (await mongoose.models.User.findOne({ email: 'business_owner1@hy-e2e.test' }))._id })
+    for (const as of ['owner', 'manager']) {
+      const after = await home(as)
+      assert.deepEqual([after.security - before.security, after.total - before.total, after.rent], [5000, 5000, before.rent], `${as}: security counts in the month it came`)
+    }
+    const report = await ok('owner', 'GET', `/reports/summary?propertyId=${ids.property}&month=${now}`)
+    const row = report.money.months.at(-1)
+    assert.deepEqual([row.month, row.collection, row.rent + row.security], [now, (await home('owner')).total, row.collection])
   })
 
   it('takes online reservations only when set up, uses a transaction number once, and holds a bed on approval', async () => {

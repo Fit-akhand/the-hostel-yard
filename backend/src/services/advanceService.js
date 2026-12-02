@@ -110,7 +110,7 @@ export const listMyAdvances = async (user) => {
   return {
     balance, months,
     advances: advances.filter((a) => a.status === 'ACTIVE').map((a) => ({
-      _id: a._id, amount: a.amount, method: a.method, receivedOn: a.receivedOn, receiptNumber: a.receiptNumber, balance: a.balance,
+      _id: a._id, amount: a.amount, method: a.method, receivedOn: a.receivedOn, receiptNumber: a.receiptNumber, balance: a.balance, forMonth: a.forMonth || null,
       applications: a.applications.map(({ billingMonth, amount }) => ({ billingMonth, amount })),
       refunds: a.refunds.map(({ amount, method, at }) => ({ amount, method, at })),
     })),
@@ -134,12 +134,49 @@ export const recordAdvance = async ({ user, tenantId, data }) => {
 
   const advance = await AdvanceRent.create({
     organization: tenant.organization, property: tenant.property, tenant: tenant._id,
-    amount: data.amount, method: data.method, receivedOn: new Date(data.receivedOn), reference, note: data.note || '',
+    amount: data.amount, method: data.method, receivedOn: new Date(data.receivedOn), reference, note: data.note || '', forMonth: data.forMonth || null,
     receiptNumber: await nextReceiptNumber(tenant.organization), takenBy: user._id, takenByName: user.name,
   })
   await applyAdvancesFor([tenant._id])
   notifyTenantInApp({ tenant, type: 'PAYMENT_VERIFIED', title: 'Advance rent received', message: `${rupees(data.amount)} received as advance rent. Receipt ${advance.receiptNumber}.`, data: { advanceId: advance._id } })
   return listFor(tenant._id)
+}
+
+// Puts a wrongly entered advance right. The amount cannot go below what was already used or given back, and the
+// month it is for can change only while none of it has been used.
+export const updateAdvance = async ({ user, id, data }) => {
+  const advance = await findAdvance(user, id)
+  if (advance.status !== 'ACTIVE') throw createError('This entry was cancelled.', 409)
+  const next = {
+    amount: data.amount ?? advance.amount,
+    method: data.method ?? advance.method,
+    receivedOn: data.receivedOn ?? advance.receivedOn.toISOString().slice(0, 10),
+    reference: data.reference === undefined ? advance.reference : (data.reference?.trim().toUpperCase() || null),
+    note: data.note ?? advance.note,
+    forMonth: data.forMonth === undefined ? advance.forMonth : (data.forMonth || null),
+  }
+  if (next.receivedOn > todayInIndia()) throw createError('The date cannot be in the future.', 400)
+  if (next.amount < advance.used + advance.refunded) throw createError(`${rupees(advance.used + advance.refunded)} of this has already been used or given back, so the amount cannot be less.`, 409)
+  if (next.forMonth !== advance.forMonth && (advance.used > 0 || advance.applications.length)) throw createError('Some of this advance is already used, so the month it is for cannot change.', 409)
+  if (next.method !== 'CASH' && !next.reference) throw createError('Enter the transaction number.', 400)
+  if (next.reference && next.method !== 'CASH' && next.reference !== advance.reference) {
+    const used = (await referenceUsedElsewhere(user.organization, next.reference)) ||
+      (await Payment.exists({ organization: user.organization, transactionReference: next.reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
+    if (used) throw createError('This transaction number is already recorded.', 409)
+  }
+  const shape = (a) => ({ amount: a.amount, method: a.method, receivedOn: new Date(a.receivedOn).toISOString().slice(0, 10), reference: a.reference || null, note: a.note || '', forMonth: a.forMonth || null })
+  const from = shape(advance)
+  const to = shape({ ...next, receivedOn: next.receivedOn })
+  if (JSON.stringify(from) === JSON.stringify(to)) throw createError('Nothing was changed.', 400)
+  const saved = await AdvanceRent.findOneAndUpdate(
+    { _id: advance._id, status: 'ACTIVE', used: advance.used, refunded: advance.refunded },
+    { $set: { amount: next.amount, method: next.method, receivedOn: new Date(next.receivedOn), reference: next.reference, note: next.note, forMonth: next.forMonth }, $push: { edits: { at: new Date(), by: user._id, byName: user.name, from, to } } },
+    { returnDocument: 'after' }
+  )
+  if (!saved) throw createError('This advance was just used. Reload and try again.', 409)
+  // A larger amount, or an earlier month, may now pay rent that is open.
+  await applyAdvancesFor([advance.tenant])
+  return listFor(advance.tenant)
 }
 
 export const refundAdvance = async ({ user, id, data }) => {

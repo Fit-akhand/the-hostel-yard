@@ -3,6 +3,7 @@
 import AdvanceRent from '../../models/AdvanceRent.js'
 import Allocation from '../../models/Allocation.js'
 import { advanceBalance } from '../../utils/advanceRules.js'
+import { collectionForMonths } from '../../services/monthlyCollection.js'
 import Complaint from '../../models/Complaint.js'
 import Enquiry from '../../models/Enquiry.js'
 import Expense from '../../models/Expense.js'
@@ -122,6 +123,8 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
     payIds.length ? Payment.find({ ...scoped(payIds), status: 'VERIFIED', paymentDate: range }).select('amount method paymentDate').lean() : [],
     expenseIds.length ? Expense.find({ ...scoped(expenseIds), status: 'ACTIVE', expenseDate: range }).select('amount category expenseDate').lean() : [],
   ])
+  // A month's collection: the rent paid for its bills plus the security received in it.
+  const monthly = payIds.length ? await collectionForMonths({ organization: user.organization, propertyIds: payIds, months }) : null
   const inMonth = (rows, key, m) => rows.filter((r) => day(r[key]).startsWith(m))
   const sum = (rows) => rows.reduce((total, r) => total + r.amount, 0)
   const grouped = (rows, key) => Object.entries(rows.reduce((totals, r) => ({ ...totals, [r[key]]: (totals[r[key]] || 0) + r.amount }), {})).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount)
@@ -139,7 +142,7 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   const money = payIds.length || expenseIds.length
     ? {
         advance,
-        months: months.map((m) => ({ month: m, ...(payIds.length ? { collection: sum(inMonth(payments, 'paymentDate', m)) } : {}), ...(expenseIds.length ? { expenses: sum(inMonth(expenses, 'expenseDate', m)) } : {}) })),
+        months: months.map((m) => ({ month: m, ...(payIds.length ? { collection: monthly.get(m).total, rent: monthly.get(m).rent, security: monthly.get(m).security } : {}), ...(expenseIds.length ? { expenses: sum(inMonth(expenses, 'expenseDate', m)) } : {}) })),
         byCategory: grouped(inMonth(expenses, 'expenseDate', month), 'category'),
         byMethod: grouped(inMonth(payments, 'paymentDate', month), 'method'),
       }

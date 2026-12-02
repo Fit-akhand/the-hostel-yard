@@ -19,6 +19,7 @@ import { PERMISSIONS } from '../../constants/permissions.js'
 import { accessiblePropertyIds, createError, isOwner } from '../../services/access.js'
 import { listEndingAgreements } from '../../services/agreementEndingService.js'
 import { heldBedIds } from '../../services/bookingHolds.js'
+import { collectionForMonths } from '../../services/monthlyCollection.js'
 import { bedMapState } from '../../utils/bedMapRules.js'
 import { currentMonth, dayRange, monthRange } from '../../utils/moneyDates.js'
 import { addDays, todayInIndia } from '../../utils/passRules.js'
@@ -88,24 +89,21 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const received = (from, to) => Payment.find({ ...scoped(payIds), status: 'VERIFIED', paymentDate: between(from, to) }).select('property amount paymentDate').lean()
   const spent = (from, to) => Expense.find({ ...scoped(expenseIds), status: 'ACTIVE', expenseDate: between(from, to) }).select('property amount expenseDate').lean()
 
-  // Collection is the rent paid for a month's bills, whenever the money came: December's collection includes what
-  // was paid in November for December's rent. `paid` (by the day the money came) feeds the day-by-day chart.
-  const paidFor = async (billingMonth) => {
-    const bills = await RentDue.find({ ...scoped(payIds), billingMonth }).distinct('_id')
-    return bills.length ? Payment.find({ ...scoped(payIds), status: 'VERIFIED', rentDue: { $in: bills } }).select('property amount').lean() : []
-  }
-
-  const [paid, paidBefore, paidRecentDays, waiting, costs, costsBefore, costsToday, unpaid, paidForMonth] = await Promise.all([
+  // The month's collection is the rent paid for that month's bills (whenever the money came) plus the security
+  // received in that month. `paid` (by the day the money came) feeds the day-by-day chart.
+  const [paid, , paidRecentDays, waiting, costs, costsBefore, costsToday, unpaid, monthly] = await Promise.all([
     payIds.length ? received(first, last) : [],
-    payIds.length ? paidFor(period.previous.month) : [],
+    null,
     payIds.length ? received(addDays(today, -1), today) : [],
     payIds.length ? Payment.find({ ...scoped(payIds), status: 'PENDING' }).select('amount').lean() : [],
     expenseIds.length ? spent(first, last) : [],
     expenseIds.length ? spent(period.previous.from, period.previous.to) : [],
     expenseIds.length ? spent(today, today) : [],
     dueIds.length ? RentDue.find({ ...scoped(dueIds), status: { $in: UNPAID } }).select('property tenant amount paidAmount dueDate billingMonth status').lean() : [],
-    payIds.length ? paidFor(month) : [],
+    payIds.length ? collectionForMonths({ organization: user.organization, propertyIds: payIds, months: [month, period.previous.month] }) : null,
   ])
+  const thisMonth = monthly?.get(month)
+  const lastMonth = monthly?.get(period.previous.month)
 
   // Dues are counted up to the month being looked at: choosing November leaves out December's rent.
   const owed = unpaid
@@ -125,8 +123,10 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
 
   const collection = payIds.length
     ? {
-        total: sum(paidForMonth),
-        previous: sum(paidBefore),
+        total: thisMonth.total,
+        rent: thisMonth.rent,
+        security: thisMonth.security,
+        previous: lastMonth.total,
         today: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) === today)),
         yesterday: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) !== today)),
         waiting: { count: waiting.length, amount: sum(waiting) },
@@ -216,7 +216,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
       name: p.name,
       city: p.city,
       ...(roomIds.some((r) => id(r) === key) ? { occupancy: percent(counts.occupied, counts.total), occupied: counts.occupied, beds: counts.total, vacant: counts.vacant } : {}),
-      ...(payIds.some((r) => id(r) === key) ? { collection: sum(mine(paidForMonth)) } : {}),
+      ...(payIds.some((r) => id(r) === key) ? { collection: thisMonth.byProperty.get(key) || 0 } : {}),
       ...(dueIds.some((r) => id(r) === key) ? { dues: sum(mine(owed), 'left') } : {}),
     }
   })

@@ -18,6 +18,10 @@ const advanceRentSchema = new mongoose.Schema(
     // Transaction or slip number.
     reference: { type: String, trim: true, maxlength: 60, default: null },
     note: { type: String, trim: true, maxlength: 300, default: '' },
+    // The month this advance is for. It pays that month's rent first, then later months, never older ones.
+    forMonth: { type: String, match: /^\d{4}-\d{2}$/, default: null },
+    // Every time the entry was put right: who, when, and what it was before.
+    edits: [{ _id: false, at: { type: Date, default: Date.now }, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: String, from: mongoose.Schema.Types.Mixed, to: mongoose.Schema.Types.Mixed }],
     receiptNumber: { type: String, required: true },
     takenBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     takenByName: { type: String, default: '' },

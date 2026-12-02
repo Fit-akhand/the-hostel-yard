@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { QrCode } from 'lucide-react'
-import { paymentApi } from '../../services/apis'
+import { paymentApi, rentApi } from '../../services/apis'
 import { Button, Field, Input, Select } from '../ui'
 import { UpiQr } from './PaymentSummary'
 import { UpiPhoto } from './UpiPhoto'
@@ -15,17 +15,26 @@ import { asArray } from '../../utils/collections'
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 
 // Take money for one month: amount, how, QR code, photo, save.
-function Take({ due, balance, waiting }) {
+function Take({ due, balance, waiting, others = [] }) {
   const refresh = useRefreshMoney()
   const suggested = balance - waiting > 0 ? balance - waiting : balance
   const [form, setForm] = useState({ amount: String(suggested), method: 'CASH', reference: '', date: todayIndia() })
+  // The month this payment is for. It starts as the month that was tapped and can be any other unpaid month.
+  const [dueId, setDueId] = useState(due.rentDueId)
+  const picked = others.find((b) => b._id === dueId)
+  const target = picked ? { rentDueId: picked._id, billingMonth: picked.billingMonth, balance: picked.amount - picked.paidAmount } : { rentDueId: due.rentDueId, billingMonth: due.billingMonth, balance }
+  const chooseMonth = (e) => {
+    const next = others.find((b) => b._id === e.target.value)
+    setDueId(e.target.value)
+    setForm((f) => ({ ...f, amount: String(next ? next.amount - next.paidAmount : suggested) }))
+  }
   const [verify, setVerify] = useState(due.canVerify)
   const [photo, setPhoto] = useState(null)
   const [showQr, setShowQr] = useState(false)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const save = useMutation({
     mutationFn: async () => {
-      const payment = await paymentApi.create({ rentDueId: due.rentDueId, amount: Number(form.amount), method: form.method, ...(form.method === 'UPI' ? { transactionReference: form.reference.trim() } : {}), paymentDate: form.date })
+      const payment = await paymentApi.create({ rentDueId: target.rentDueId, amount: Number(form.amount), method: form.method, ...(form.method === 'UPI' ? { transactionReference: form.reference.trim() } : {}), paymentDate: form.date })
       await attachPaymentPhoto(payment._id, photo)
       if (!verify) return false
       // The payment is saved even if verifying it fails; say which happened.
@@ -46,14 +55,21 @@ function Take({ due, balance, waiting }) {
     <form className="grid grid-cols-1 gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
       <h3 className="font-semibold text-ink-950">Collect rent</h3>
       {waiting ? <p className="rounded-xl border border-warning/50 p-3 text-sm text-warning" role="alert">{formatINR(waiting)} for this month is already recorded and waiting to be verified. Check that before taking money again.</p> : null}
+      {others.length > 1 ? (
+        <Field label="This payment is for which month's rent?" required>
+          <Select value={dueId} onChange={chooseMonth}>
+            {others.map((b) => <option key={b._id} value={b._id}>{monthLabel(b.billingMonth)} · {formatINR(b.amount - b.paidAmount)} pending</option>)}
+          </Select>
+        </Field>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Amount received (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" max={balance} value={form.amount} onChange={set('amount')} required /></Field>
+        <Field label="Amount received (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" max={target.balance} value={form.amount} onChange={set('amount')} required /></Field>
         <Field label="How" required><Select value={form.method} onChange={set('method')}><option value="CASH">Cash</option><option value="UPI">UPI</option></Select></Field>
         {form.method === 'UPI' ? <Field label="UPI reference (UTR)" required><Input value={form.reference} onChange={set('reference')} required minLength={6} maxLength={100} autoComplete="off" /></Field> : null}
         <Field label="Received on" required><Input type="date" max={todayIndia()} value={form.date} onChange={set('date')} required /></Field>
       </div>
       {form.method !== 'UPI' ? <div><Button type="button" size="sm" variant="secondary" onClick={() => setShowQr((v) => !v)}><QrCode size={15} /> {showQr ? 'Hide QR code' : 'Show QR code'}</Button></div> : null}
-      {qr && due.propertyId ? <UpiQr propertyId={due.propertyId} note={`Rent ${due.billingMonth} ${due.name}`} options={[{ label: `${due.name} · ${monthLabel(due.billingMonth)}`, amount: Number(form.amount) || 0 }]} /> : null}
+      {qr && due.propertyId ? <UpiQr propertyId={due.propertyId} note={`Rent ${target.billingMonth} ${due.name}`} options={[{ label: `${due.name} · ${monthLabel(target.billingMonth)}`, amount: Number(form.amount) || 0 }]} /> : null}
       <PhotoPicker file={photo} onChange={setPhoto} />
       {form.method === 'UPI' ? <UpiPhoto expected={balance} onFile={setPhoto} onRead={(r) => setForm((f) => ({ ...f, amount: r.amount ? String(r.amount) : f.amount, reference: r.utr || f.reference }))} /> : null}
       {due.canVerify ? (
@@ -70,6 +86,9 @@ export function PayPanel({ due }) {
   const list = asArray(payments.data)
   const waiting = list.filter((p) => p.status === 'PENDING').reduce((sum, p) => sum + p.amount, 0)
   const balance = Math.max(0, due.amount - due.paidAmount)
+  // The resident's other unpaid months, so a payment can be put against the right one.
+  const bills = useQuery({ queryKey: ['rent-dues', { tenantId: due.tenantId }], queryFn: () => rentApi.dues({ tenantId: due.tenantId }), enabled: Boolean(due.tenantId) && due.canCollect })
+  const unpaid = asArray(bills.data).filter((b) => ['PENDING', 'PARTIAL', 'OVERDUE'].includes(b.status) && b.amount - b.paidAmount > 0).sort((a, b) => a.billingMonth.localeCompare(b.billingMonth))
 
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -88,7 +107,7 @@ export function PayPanel({ due }) {
           <ul className="divide-y divide-line">{list.map((p) => <PaymentRow key={p._id} payment={p} canAddPhoto={due.canCollect} />)}</ul>
         </div>
       ) : null}
-      {balance && due.canCollect ? (payments.data ? <Take key={`${due.paidAmount}-${waiting}`} due={due} balance={balance} waiting={waiting} /> : <p className="text-sm text-ink-600">Loading…</p>) : null}
+      {balance && due.canCollect ? (payments.data ? <Take key={`${due.paidAmount}-${waiting}-${unpaid.length}`} due={due} balance={balance} waiting={waiting} others={unpaid} /> : <p className="text-sm text-ink-600">Loading…</p>) : null}
       {!balance ? <p className="rounded-xl bg-success-bg p-3 text-sm font-semibold text-success">This month is fully paid.</p> : null}
     </div>
   )

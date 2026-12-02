@@ -206,7 +206,7 @@ function Money({ data, month }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-        {'collection' in now ? <Stat icon={Wallet} tone="blue" label="Collected" value={formatINR(now.collection)} hint={monthLabel(month)} /> : null}
+        {'collection' in now ? <Stat icon={Wallet} tone="blue" label="Collected" value={formatINR(now.collection)} hint={`Rent ${formatINR(now.rent || 0)} + security ${formatINR(now.security || 0)}`} /> : null}
         {'expenses' in now ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={monthLabel(month)} /> : null}
         {'collection' in now && 'expenses' in now ? <Stat icon={CheckCircle2} tone="green" label="Left" value={formatINR(now.collection - now.expenses)} hint="Collection minus expenses" colorValue={now.collection >= now.expenses} /> : null}
       </div>

@@ -1,6 +1,7 @@
 export const advanceBalance = (advance) => (advance.status === 'ACTIVE' ? Math.max(0, advance.amount - advance.used - advance.refunded) : 0)
 
-// Which advance pays how much of which rent. Oldest month first, oldest money first. A month with a payment
+// Which advance pays how much of which rent. Oldest month first, oldest money first. An advance made for a month
+// pays that month and later ones, never an older month. A month with a payment
 // already reported and waiting to be checked is skipped, so the same rent is never paid twice.
 export const planAdvanceUse = ({ advances, dues, waiting = new Set() }) => {
   const money = advances.map((a) => ({ advance: a, left: advanceBalance(a) })).filter((m) => m.left > 0)
@@ -12,6 +13,7 @@ export const planAdvanceUse = ({ advances, dues, waiting = new Set() }) => {
     let owed = due.amount - due.paidAmount
     for (const source of money) {
       if (owed <= 0) break
+      if (source.advance.forMonth && due.billingMonth < source.advance.forMonth) continue
       const amount = Math.min(owed, source.left)
       if (amount <= 0) continue
       uses.push({ advance: source.advance, due, amount })

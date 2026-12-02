@@ -11,6 +11,7 @@ import { toast } from '../../store/toastStore'
 import { monthLabel, todayIndia } from '../../utils/dates'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { printArea } from '../../utils/print'
+import { AdvanceFormModal } from './AdvanceForm'
 
 const METHODS = { CASH: 'Cash', UPI: 'UPI', BANK_TRANSFER: 'Bank transfer', OTHER: 'Other' }
 const months = (applications) => applications.map((a) => `${monthLabel(a.billingMonth)} ${formatINR(a.amount)}`).join(', ')
@@ -89,7 +90,7 @@ export function AdvanceCard({ tenant }) {
           {data.advances.map((a) => (
             <li key={a._id} className="grid gap-1 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-ink-950">{formatINR(a.amount)} <span className="font-normal text-ink-600">· {formatDate(a.receivedOn)} · {METHODS[a.method]}{a.reference ? ` · ${a.reference}` : ''}</span></p>
+                <p className="font-semibold text-ink-950">{formatINR(a.amount)} <span className="font-normal text-ink-600">· {formatDate(a.receivedOn)} · {METHODS[a.method]}{a.reference ? ` · ${a.reference}` : ''}{a.forMonth ? ` · for ${monthLabel(a.forMonth)}` : ''}</span></p>
                 {a.status === 'CANCELLED' ? <Badge tone="danger">Cancelled</Badge> : <Badge tone={a.balance ? 'success' : 'neutral'}>{a.balance ? `${formatINR(a.balance)} left` : 'Fully used'}</Badge>}
               </div>
               <p className="text-xs text-ink-500">Receipt {a.receiptNumber} · taken by {a.takenByName}{a.note ? ` · ${a.note}` : ''}</p>
@@ -98,6 +99,7 @@ export function AdvanceCard({ tenant }) {
               {a.status === 'CANCELLED' ? <p className="text-xs text-danger">Cancelled by {a.cancelledByName}: {a.cancelReason}</p> : null}
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setOpen({ type: 'receipt', advance: a })}>Receipt</Button>
+                {a.status === 'ACTIVE' ? <Button size="sm" variant="ghost" onClick={() => setOpen({ type: 'edit', advance: a })}>Edit</Button> : null}
                 {a.balance ? <Button size="sm" variant="ghost" onClick={() => setOpen({ type: 'refund', advance: a })}>Give money back</Button> : null}
                 {owner && a.status === 'ACTIVE' && !a.used && !a.refunded ? (
                   <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Why is this entry wrong?'); if (reason?.trim()) cancel.mutate({ id: a._id, reason: reason.trim() }) }}>Cancel entry</Button>
@@ -107,7 +109,8 @@ export function AdvanceCard({ tenant }) {
           ))}
         </ul>
       ) : <p className="text-sm text-ink-600">No advance recorded. Money taken early pays unpaid rent first, then each new month.</p>}
-      {open?.type === 'new' ? <MoneyModal title={`Advance rent from ${tenant.name}`} button="Save advance" withDate onClose={() => setOpen(null)} onSave={async (body) => saved(await advanceApi.record(tenant._id, body))} /> : null}
+      {open?.type === 'new' ? <AdvanceFormModal tenant={tenant} onClose={() => setOpen(null)} /> : null}
+      {open?.type === 'edit' ? <AdvanceFormModal tenant={tenant} advance={open.advance} onClose={() => setOpen(null)} /> : null}
       {open?.type === 'refund' ? <MoneyModal title="Give money back" button="Record it" max={open.advance.balance} onClose={() => setOpen(null)} onSave={async (body) => saved(await advanceApi.refund(open.advance._id, body))} /> : null}
       {open?.type === 'receipt' ? <ReceiptModal advance={open.advance} tenant={tenant} onClose={() => setOpen(null)} /> : null}
     </Card>

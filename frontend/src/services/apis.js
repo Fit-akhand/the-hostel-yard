@@ -489,6 +489,7 @@ export const advanceApi = {
   mine: () => get('/advances/me'),
   forTenant: (tenantId) => get(`/advances/tenant/${tenantId}`),
   record: (tenantId, body) => mutate('post', `/advances/tenant/${tenantId}`, body),
+  update: (id, body) => mutate('patch', `/advances/${id}`, body),
   refund: (id, body) => mutate('post', `/advances/${id}/refund`, body),
   cancel: (id, reason) => mutate('post', `/advances/${id}/cancel`, { reason }),
 }
