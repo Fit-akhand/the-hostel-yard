@@ -1547,15 +1547,15 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const second = await ok('owner', 'POST', path, { amount: 9000, method: 'CASH', receivedOn: today })
     const entry = second.advances.find((a) => a.amount === 9000)
     assert.equal(entry.balance, 6000, 'the rest of April first')
-    assert.equal((await call('owner', 'POST', `/advances/${entry._id}/cancel`, { reason: 'wrong' })).status, 409, 'used money cannot be cancelled')
     assert.equal((await call('manager', 'POST', `/advances/${entry._id}/refund`, { amount: 6001, method: 'CASH' })).status, 409)
     assert.equal((await ok('manager', 'POST', `/advances/${entry._id}/refund`, { amount: 6000, method: 'CASH' })).balance, 0)
+    assert.equal((await call('owner', 'POST', `/advances/${entry._id}/cancel`, { reason: 'wrong' })).status, 409, 'money given back cannot be deleted')
 
     const third = await ok('owner', 'POST', path, { amount: 777, method: 'CASH', receivedOn: today })
     const unused = third.advances.find((a) => a.amount === 777 && !a.used)
     if (unused) {
-      assert.equal((await call('manager', 'POST', `/advances/${unused._id}/cancel`, { reason: 'wrong' })).status, 403)
-      await ok('owner', 'POST', `/advances/${unused._id}/cancel`, { reason: 'Entered by mistake' })
+      assert.equal((await call('viewer', 'POST', `/advances/${unused._id}/cancel`, { reason: 'wrong' })).status, 403)
+      await ok('manager', 'POST', `/advances/${unused._id}/cancel`, { reason: 'Entered by mistake' })
     }
     // Rent paid from an advance is not edited by hand.
     const fromAdvance = paidFrom[0]
@@ -1599,17 +1599,30 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual([await paid(lastBill), await paid(nowBill), saved.advances[0].forMonth], [0, 4000, now])
     assert.equal((await call('owner', 'POST', path, { amount: 100, method: 'CASH', receivedOn: today, forMonth: '2026-13' })).status, 400)
 
-    // Putting it right: the amount cannot fall below what is used, and the month cannot change once used.
+    // Putting it right, even after it has paid rent: what it paid is taken back and paid again by the new amount and month.
     const id = saved.advances[0]._id
     const edit = (as, body) => call(as, 'PATCH', `/advances/${id}`, body)
+    const fromAdvance = () => mongoose.models.Payment.countDocuments({ tenant: tenant._id, method: 'ADVANCE' })
     assert.equal((await edit('viewer', { note: 'x' })).status, 403)
-    assert.equal((await edit('owner', { amount: 3000 })).status, 409)
-    assert.equal((await edit('owner', { forMonth: last })).status, 409)
     assert.equal((await edit('owner', {})).status, 400, 'nothing changed')
     assert.equal((await edit('owner', { note: 'Taken in cash by the manager' })).status, 200)
-    const more = await ok('manager', 'PATCH', `/advances/${id}`, { amount: 6000 })
-    assert.deepEqual([await paid(nowBill), more.advances[0].amount, more.advances[0].note], [6000, 6000, 'Taken in cash by the manager'], 'a bigger amount pays more of the month')
-    assert.equal((await AdvanceRent.findById(id)).edits.length, 2, 'every change is kept')
+    assert.deepEqual([await paid(nowBill), await fromAdvance()], [4000, 1], 'a note changes nothing else')
+    const less = await ok('owner', 'PATCH', `/advances/${id}`, { amount: 3000 })
+    assert.deepEqual([await paid(nowBill), await fromAdvance(), less.advances[0].amount], [3000, 1, 3000], 'a smaller amount pays less')
+    const moved = await ok('manager', 'PATCH', `/advances/${id}`, { forMonth: last })
+    assert.deepEqual([await paid(lastBill), await paid(nowBill), await fromAdvance()], [3000, 0, 1], 'another month pays that month instead')
+    const more = await ok('owner', 'PATCH', `/advances/${id}`, { amount: 6000, forMonth: now })
+    assert.deepEqual([await paid(lastBill), await paid(nowBill), await fromAdvance(), more.advances[0].note], [0, 6000, 1, 'Taken in cash by the manager'])
+    assert.equal((await AdvanceRent.findById(id)).edits.length, 4, 'every change is kept')
+
+    // Deleting it gives the rent back as unpaid, and the advance no longer counts.
+    assert.equal((await call('viewer', 'POST', `/advances/${id}/cancel`, { reason: 'wrong' })).status, 403)
+    const gone = await ok('manager', 'POST', `/advances/${id}/cancel`, { reason: 'Entered in the wrong place' })
+    assert.deepEqual([await paid(nowBill), await fromAdvance(), gone.balance, gone.advances[0].status], [0, 0, 0, 'CANCELLED'])
+    assert.equal((await call('owner', 'POST', `/advances/${id}/cancel`, { reason: 'again' })).status, 409, 'already deleted')
+    assert.ok(['PENDING', 'OVERDUE'].includes((await RentDue.findById(nowBill._id)).status), 'the rent is unpaid again')
+    const again = await ok('owner', 'POST', path, { amount: 4000, method: 'CASH', receivedOn: today, forMonth: now })
+    assert.equal(await paid(nowBill), 4000)
 
     // Security received in the month is part of the month's collection.
     const home = (as) => ok(as, 'GET', `/dashboard/home?propertyId=${ids.property}&month=${now}`).then((h) => h.collection)

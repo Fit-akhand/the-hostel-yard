@@ -7,7 +7,7 @@ import Tenant from '../models/Tenant.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { advanceBalance, planAdvanceUse } from '../utils/advanceRules.js'
 import { todayInIndia } from '../utils/passRules.js'
-import { checkPropertyAccess, createError, isOwner, notifyTenantInApp, tenantForUser } from './access.js'
+import { checkPropertyAccess, createError, isOwner, notifyTenantInApp, startOfDay, tenantForUser } from './access.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { referenceUsedElsewhere } from './transactionReferences.js'
 
@@ -142,8 +142,39 @@ export const recordAdvance = async ({ user, tenantId, data }) => {
   return listFor(tenant._id)
 }
 
-// Puts a wrongly entered advance right. The amount cannot go below what was already used or given back, and the
-// month it is for can change only while none of it has been used.
+const statusOf = (due) => {
+  if (due.paidAmount >= due.amount) return 'PAID'
+  if (new Date(due.dueDate) < startOfDay(new Date())) return 'OVERDUE'
+  return due.paidAmount > 0 ? 'PARTIAL' : 'PENDING'
+}
+
+// Takes back what an advance has paid: the payments it made are removed and each month's rent is worked out again.
+// The advance itself is left whole, with nothing used.
+const takeBack = async (advanceId) => {
+  const session = await mongoose.startSession()
+  try {
+    await session.withTransaction(async () => {
+      const advance = await AdvanceRent.findById(advanceId).session(session)
+      for (const use of advance.applications) {
+        await Payment.deleteOne({ _id: use.payment, method: 'ADVANCE' }, { session })
+        const due = await RentDue.findById(use.due).session(session)
+        if (due) {
+          due.paidAmount = Math.max(0, due.paidAmount - use.amount)
+          if (due.status !== 'CANCELLED') due.status = statusOf(due)
+          await due.save({ session })
+        }
+      }
+      advance.used = 0
+      advance.applications = []
+      await advance.save({ session })
+    })
+  } finally {
+    await session.endSession()
+  }
+}
+
+// Puts a wrongly entered advance right. A change of amount or month takes back what the advance has already paid
+// and pays again by the new amount and month. The amount cannot go below what was given back.
 export const updateAdvance = async ({ user, id, data }) => {
   const advance = await findAdvance(user, id)
   if (advance.status !== 'ACTIVE') throw createError('This entry was cancelled.', 409)
@@ -156,8 +187,8 @@ export const updateAdvance = async ({ user, id, data }) => {
     forMonth: data.forMonth === undefined ? advance.forMonth : (data.forMonth || null),
   }
   if (next.receivedOn > todayInIndia()) throw createError('The date cannot be in the future.', 400)
-  if (next.amount < advance.used + advance.refunded) throw createError(`${rupees(advance.used + advance.refunded)} of this has already been used or given back, so the amount cannot be less.`, 409)
-  if (next.forMonth !== advance.forMonth && (advance.used > 0 || advance.applications.length)) throw createError('Some of this advance is already used, so the month it is for cannot change.', 409)
+  if (next.amount < advance.refunded) throw createError(`${rupees(advance.refunded)} of this was already given back, so the amount cannot be less.`, 409)
+  const repay = (advance.used > 0 || advance.applications.length) && (next.amount !== advance.amount || next.forMonth !== advance.forMonth)
   if (next.method !== 'CASH' && !next.reference) throw createError('Enter the transaction number.', 400)
   if (next.reference && next.method !== 'CASH' && next.reference !== advance.reference) {
     const used = (await referenceUsedElsewhere(user.organization, next.reference)) ||
@@ -168,12 +199,16 @@ export const updateAdvance = async ({ user, id, data }) => {
   const from = shape(advance)
   const to = shape({ ...next, receivedOn: next.receivedOn })
   if (JSON.stringify(from) === JSON.stringify(to)) throw createError('Nothing was changed.', 400)
+  if (repay) await takeBack(advance._id)
   const saved = await AdvanceRent.findOneAndUpdate(
-    { _id: advance._id, status: 'ACTIVE', used: advance.used, refunded: advance.refunded },
+    { _id: advance._id, status: 'ACTIVE', ...(repay ? { used: 0 } : { used: advance.used }), refunded: advance.refunded },
     { $set: { amount: next.amount, method: next.method, receivedOn: new Date(next.receivedOn), reference: next.reference, note: next.note, forMonth: next.forMonth }, $push: { edits: { at: new Date(), by: user._id, byName: user.name, from, to } } },
     { returnDocument: 'after' }
   )
-  if (!saved) throw createError('This advance was just used. Reload and try again.', 409)
+  if (!saved) {
+    await applyAdvancesFor([advance.tenant])
+    throw createError('This advance was just used. Reload and try again.', 409)
+  }
   // A larger amount, or an earlier month, may now pay rent that is open.
   await applyAdvancesFor([advance.tenant])
   return listFor(advance.tenant)
@@ -192,14 +227,18 @@ export const refundAdvance = async ({ user, id, data }) => {
   return listFor(advance.tenant)
 }
 
+// Deletes a wrongly entered advance. Rent it has already paid goes back to unpaid. The entry stays in the list as
+// cancelled, with who did it and why. Not possible once part of it was given back.
 export const cancelAdvance = async ({ user, id, reason }) => {
-  if (!isOwner(user)) throw createError('Only the owner can cancel an advance entry.', 403)
   const advance = await findAdvance(user, id)
+  if (advance.status !== 'ACTIVE') throw createError('This entry was already deleted.', 409)
+  if (advance.refunded > 0) throw createError('Part of this advance was given back, so it cannot be deleted.', 409)
+  if (advance.used > 0 || advance.applications.length) await takeBack(advance._id)
   const saved = await AdvanceRent.findOneAndUpdate(
     { _id: advance._id, status: 'ACTIVE', used: 0, refunded: 0 },
     { $set: { status: 'CANCELLED', cancelledBy: user._id, cancelledByName: user.name, cancelledAt: new Date(), cancelReason: reason } },
     { returnDocument: 'after' }
   )
-  if (!saved) throw createError('Only an entry whose money is completely unused can be cancelled.', 409)
+  if (!saved) throw createError('This advance was just used or changed. Reload and try again.', 409)
   return listFor(advance.tenant)
 }

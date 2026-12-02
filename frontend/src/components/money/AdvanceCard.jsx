@@ -70,7 +70,7 @@ export function AdvanceCard({ tenant }) {
   }
   const cancel = useMutation({
     mutationFn: ({ id, reason }) => advanceApi.cancel(id, reason),
-    onSuccess: (data) => { toast.success('Entry cancelled.'); saved(data) },
+    onSuccess: (data) => { toast.success('Advance deleted.'); saved(data) },
     onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
   })
   if (!allowed || query.isError) return null
@@ -101,8 +101,8 @@ export function AdvanceCard({ tenant }) {
                 <Button size="sm" variant="ghost" onClick={() => setOpen({ type: 'receipt', advance: a })}>Receipt</Button>
                 {a.status === 'ACTIVE' ? <Button size="sm" variant="ghost" onClick={() => setOpen({ type: 'edit', advance: a })}>Edit</Button> : null}
                 {a.balance ? <Button size="sm" variant="ghost" onClick={() => setOpen({ type: 'refund', advance: a })}>Give money back</Button> : null}
-                {owner && a.status === 'ACTIVE' && !a.used && !a.refunded ? (
-                  <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Why is this entry wrong?'); if (reason?.trim()) cancel.mutate({ id: a._id, reason: reason.trim() }) }}>Cancel entry</Button>
+                {a.status === 'ACTIVE' && !a.refunded ? (
+                  <Button size="sm" variant="ghost" className="text-danger" onClick={() => { const reason = window.prompt(`Delete this ${formatINR(a.amount)} advance${a.used ? '? The rent it paid becomes unpaid again' : ''}. Why is this entry wrong?`); if (reason?.trim()) cancel.mutate({ id: a._id, reason: reason.trim() }) }}>Delete</Button>
                 ) : null}
               </div>
             </li>

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image as ImageIcon, Pencil, Trash2, Upload } from 'lucide-react'
-import { paymentApi, rentApi } from '../../services/apis'
+import { advanceApi, paymentApi, rentApi } from '../../services/apis'
+import { AdvanceFormModal, useRefreshAfterAdvance } from './AdvanceForm'
 import { asArray } from '../../utils/collections'
 import { can } from '../../config/authz'
 import { Badge, Button, Field, Input, Select } from '../ui'
@@ -87,6 +88,29 @@ function RemoveForm({ payment, onClose }) {
   )
 }
 
+// Rent paid from an advance: change or delete the advance itself, and the rent follows.
+function AdvanceActions({ payment }) {
+  const tenantId = payment.tenant?._id || payment.tenant
+  const refreshAdvance = useRefreshAfterAdvance(tenantId)
+  const refresh = useRefreshMoney()
+  const [editing, setEditing] = useState(false)
+  const advances = useQuery({ queryKey: ['advance', tenantId], queryFn: () => advanceApi.forTenant(tenantId), enabled: Boolean(tenantId), retry: false })
+  const advance = asArray(advances.data?.advances).find((a) => a.applications?.some((x) => String(x.payment) === String(payment._id)))
+  const remove = useMutation({
+    mutationFn: (reason) => advanceApi.cancel(advance._id, reason),
+    onSuccess: (data) => { toast.success('Advance deleted. The rent it paid is unpaid again.'); refreshAdvance(data); refresh() },
+    onError: fail,
+  })
+  if (!advance) return null
+  return (
+    <>
+      <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={14} /> Edit advance</Button>
+      {!advance.refunded ? <Button type="button" size="sm" variant="ghost" className="text-danger" loading={remove.isPending} onClick={() => { const reason = window.prompt(`Delete the whole ${formatINR(advance.amount)} advance? Every month it paid becomes unpaid again. Why is it wrong?`); if (reason?.trim()) remove.mutate(reason.trim()) }}><Trash2 size={14} /> Delete advance</Button> : null}
+      {editing ? <AdvanceFormModal tenant={{ _id: tenantId, name: payment.tenant?.name || 'this resident' }} advance={advance} onClose={() => { setEditing(false); refresh() }} /> : null}
+    </>
+  )
+}
+
 // One recorded payment: its photo, and for the owner, putting a wrong entry right.
 export function PaymentRow({ payment, canAddPhoto }) {
   const user = useAuthStore((s) => s.user)
@@ -115,6 +139,7 @@ export function PaymentRow({ payment, canAddPhoto }) {
             <Button type="button" size="sm" variant="ghost" loading={photo.isPending} onClick={() => input.current?.click()}><Upload size={14} /> Add photo</Button>
           </>
         ) : null}
+        {owner && live && payment.method === 'ADVANCE' ? <AdvanceActions payment={payment} /> : null}
         {owner && live && editable(payment) ? (
           <>
             <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(open === 'edit' ? null : 'edit')}><Pencil size={14} /> Edit amount</Button>
