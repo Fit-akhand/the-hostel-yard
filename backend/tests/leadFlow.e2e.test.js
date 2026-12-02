@@ -826,14 +826,22 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const dues = (as, month) => ok(as, 'GET', `/dashboard/home?propertyId=${ids.property}&month=${month}`).then((h) => h.dues)
     const before = { older: await dues('owner', older), last: await dues('owner', last), now: await dues('owner', now) }
     const bill = (billingMonth, amount, paidAmount = 0) => RentDue.create({ ...base, tenant: tenant._id, allocation: allocation._id, rentPlan: plan._id, billingMonth, dueDate: new Date(`${billingMonth}-05T00:00:00.000Z`), amount, paidAmount, status: paidAmount ? 'PARTIAL' : 'OVERDUE' })
-    await bill(older, 6000, 1000); await bill(last, 6000); await bill(now, 6000)
+    await bill(older, 6000, 1000); await bill(last, 6000)
+    const nowBill = await bill(now, 6000, 1000)
+    // Paid last month, for this month's rent: it counts in this month's collection, not in last month's.
+    const owner = await mongoose.models.User.findOne({ email: 'business_owner1@hy-e2e.test' })
+    const collected = (as, month) => ok(as, 'GET', `/dashboard/home?propertyId=${ids.property}&month=${month}`).then((h) => h.collection.total)
+    const [collectedLast, collectedNow] = [await collected('owner', last), await collected('owner', now)]
+    await mongoose.models.Payment.create({ ...base, tenant: tenant._id, rentDue: nowBill._id, amount: 1000, method: 'CASH', status: 'VERIFIED', paymentDate: new Date(`${last}-15T00:00:00.000Z`), recordedBy: owner._id, verifiedBy: owner._id, verifiedAt: new Date() })
+    for (const as of ['owner', 'manager']) assert.equal(await collected(as, now) - collectedNow, as === 'owner' ? 1000 : 1000, `${as}: counted in the month the rent is for`)
+    assert.equal(await collected('owner', last), collectedLast, 'and not in the month the money came')
 
     for (const as of ['owner', 'manager']) {
       const [a, b, c] = [await dues(as, older), await dues(as, last), await dues(as, now)]
       assert.equal(a.total - before.older.total, 5000, `${as}: till the oldest month`)
       assert.equal(b.total - before.last.total, 11000, `${as}: till last month`)
-      assert.equal(c.total - before.now.total, 17000, `${as}: till this month`)
-      assert.deepEqual(c.byMonth.filter((m) => [older, last, now].includes(m.month)).map((m) => [m.month, m.amount - (before.now.byMonth.find((x) => x.month === m.month)?.amount || 0)]), [[now, 6000], [last, 6000], [older, 5000]], `${as}: month by month, newest first`)
+      assert.equal(c.total - before.now.total, 16000, `${as}: till this month`)
+      assert.deepEqual(c.byMonth.filter((m) => [older, last, now].includes(m.month)).map((m) => [m.month, m.amount - (before.now.byMonth.find((x) => x.month === m.month)?.amount || 0)]), [[now, 5000], [last, 6000], [older, 5000]], `${as}: month by month, newest first`)
       assert.equal(a.byMonth.some((m) => m.month > older), false, 'later months are left out')
     }
   })
@@ -939,12 +947,14 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const { start, end } = monthRange(month)
     const org = (await mongoose.models.Property.findById(ids.property)).organization
     const total = async (Model, match, expression = '$amount') => (await Model.aggregate([{ $match: { organization: org, ...match } }, { $group: { _id: null, v: { $sum: expression } } }]))[0]?.v || 0
-    assert.equal(home.collection.total, await total(Payment, { status: 'VERIFIED', paymentDate: { $gte: start, $lt: end } }))
+    // Collection is the rent paid for the month's bills, whenever the money came.
+    const monthBills = await RentDue.find({ organization: org, billingMonth: month }).distinct('_id')
+    assert.equal(home.collection.total, await total(Payment, { status: 'VERIFIED', rentDue: { $in: monthBills } }))
     assert.equal(home.expenses.total, await total(Expense, { status: 'ACTIVE', expenseDate: { $gte: start, $lt: end } }))
     assert.equal(home.net.total, home.collection.total - home.expenses.total)
     assert.equal(home.dues.total, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] }, billingMonth: { $lte: month } }, { $subtract: ['$amount', '$paidAmount'] }), 'dues count only up to the month looked at')
     assert.equal(home.dues.byMonth.reduce((s, m) => s + m.amount, 0), home.dues.total, 'and add up month by month')
-    assert.equal(home.series.reduce((s, d) => s + d.collection, 0), home.collection.total)
+    assert.equal(home.series.reduce((s, d) => s + d.collection, 0), await total(Payment, { status: 'VERIFIED', paymentDate: { $gte: start, $lt: end } }), 'the day-by-day chart follows the day the money came')
     assert.equal(home.series.reduce((s, d) => s + d.expenses, 0), home.expenses.total)
     const b = home.beds
     assert.equal(b.occupied + b.vacant + b.reserved + b.maintenance, b.total)

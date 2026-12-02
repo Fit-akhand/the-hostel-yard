@@ -88,15 +88,23 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const received = (from, to) => Payment.find({ ...scoped(payIds), status: 'VERIFIED', paymentDate: between(from, to) }).select('property amount paymentDate').lean()
   const spent = (from, to) => Expense.find({ ...scoped(expenseIds), status: 'ACTIVE', expenseDate: between(from, to) }).select('property amount expenseDate').lean()
 
-  const [paid, paidBefore, paidRecentDays, waiting, costs, costsBefore, costsToday, unpaid] = await Promise.all([
+  // Collection is the rent paid for a month's bills, whenever the money came: December's collection includes what
+  // was paid in November for December's rent. `paid` (by the day the money came) feeds the day-by-day chart.
+  const paidFor = async (billingMonth) => {
+    const bills = await RentDue.find({ ...scoped(payIds), billingMonth }).distinct('_id')
+    return bills.length ? Payment.find({ ...scoped(payIds), status: 'VERIFIED', rentDue: { $in: bills } }).select('property amount').lean() : []
+  }
+
+  const [paid, paidBefore, paidRecentDays, waiting, costs, costsBefore, costsToday, unpaid, paidForMonth] = await Promise.all([
     payIds.length ? received(first, last) : [],
-    payIds.length ? received(period.previous.from, period.previous.to) : [],
+    payIds.length ? paidFor(period.previous.month) : [],
     payIds.length ? received(addDays(today, -1), today) : [],
     payIds.length ? Payment.find({ ...scoped(payIds), status: 'PENDING' }).select('amount').lean() : [],
     expenseIds.length ? spent(first, last) : [],
     expenseIds.length ? spent(period.previous.from, period.previous.to) : [],
     expenseIds.length ? spent(today, today) : [],
     dueIds.length ? RentDue.find({ ...scoped(dueIds), status: { $in: UNPAID } }).select('property tenant amount paidAmount dueDate billingMonth status').lean() : [],
+    payIds.length ? paidFor(month) : [],
   ])
 
   // Dues are counted up to the month being looked at: choosing November leaves out December's rent.
@@ -117,7 +125,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
 
   const collection = payIds.length
     ? {
-        total: sum(paid),
+        total: sum(paidForMonth),
         previous: sum(paidBefore),
         today: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) === today)),
         yesterday: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) !== today)),
@@ -208,7 +216,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
       name: p.name,
       city: p.city,
       ...(roomIds.some((r) => id(r) === key) ? { occupancy: percent(counts.occupied, counts.total), occupied: counts.occupied, beds: counts.total, vacant: counts.vacant } : {}),
-      ...(payIds.some((r) => id(r) === key) ? { collection: sum(mine(paid)) } : {}),
+      ...(payIds.some((r) => id(r) === key) ? { collection: sum(mine(paidForMonth)) } : {}),
       ...(dueIds.some((r) => id(r) === key) ? { dues: sum(mine(owed), 'left') } : {}),
     }
   })
