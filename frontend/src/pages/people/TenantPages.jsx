@@ -20,6 +20,7 @@ import { KycPanel } from '../kyc/KycPanel'
 import { TenantCards } from './TenantCards'
 import { ResidentAvatar } from '../../components/people/ResidentAvatar'
 import { mayShift, ShiftRoomModal } from '../../components/people/ShiftRoomModal'
+import { mayChangeRent, RentPlanModal } from '../../components/people/RentPlanModal'
 
 export function TenantListPage() {
   const user = useAuthStore((s) => s.user)
@@ -242,6 +243,7 @@ export function TenantDetailPage() {
   const [noticeOpen, setNoticeOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
   const [shiftOpen, setShiftOpen] = useState(false)
+  const [rentOpen, setRentOpen] = useState(false)
   const [noticeDate, setNoticeDate] = useState('')
   const [moveDate, setMoveDate] = useState(toInputDate(new Date()))
   const tenant = useQuery({ queryKey: ['tenant', tenantId], queryFn: () => tenantApi.get(tenantId) })
@@ -322,6 +324,11 @@ export function TenantDetailPage() {
                 Shift room
               </Button>
             ) : null}
+            {t && t.status !== 'LEFT' && mayChangeRent(user) ? (
+              <Button variant="secondary" onClick={() => setRentOpen(true)}>
+                Change rent
+              </Button>
+            ) : null}
             <Button variant="secondary" onClick={() => { setInviteOpen(true); setInviteLink('') }}>
               Invite
             </Button>
@@ -343,6 +350,7 @@ export function TenantDetailPage() {
           </>
         }
       />
+      {rentOpen ? <RentPlanModal tenant={t} onClose={() => setRentOpen(false)} /> : null}
       {shiftOpen ? <ShiftRoomModal tenant={t} propertyId={t.property?._id || t.property} onClose={() => setShiftOpen(false)} /> : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {t?.profilePictureAt ? <ResidentAvatar tenantId={t._id} name={t.name} pictureAt={t.profilePictureAt} className="h-16 w-16 rounded-full" /> : null}

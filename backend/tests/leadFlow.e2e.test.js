@@ -1220,6 +1220,57 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await shift('owner', { tenantId: String(other.tenant._id), bedId: String(bedA._id) })).status, 409)
   })
 
+  it('changes a resident’s rent and the day their cycle starts, with or without their unpaid bills', async () => {
+    const { Room, Bed, Tenant, Allocation, RentPlan, RentDue, Payment, ChangeLog } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const room = await Room.create({ ...base, roomNumber: 'RENT1', floor: 7, type: 'DOUBLE', capacity: 2 })
+    const [bedA, bedB] = await Bed.create(['A', 'B'].map((bedNumber) => ({ ...base, room: room._id, bedNumber, status: 'OCCUPIED' })))
+    const make = async (name, phone, bed, status = 'ACTIVE') => {
+      const tenant = await Tenant.create({ ...base, name, phone, gender: 'OTHER', status, moveInDate: new Date() })
+      const allocation = await Allocation.create({ ...base, tenant: tenant._id, room: room._id, bed: bed._id, startDate: new Date(), status: 'ACTIVE' })
+      return { tenant, allocation }
+    }
+    const one = await make('Rent Edit One', '9700500001', bedA)
+    const two = await make('Rent Edit Two', '9700500002', bedB)
+    const plan = await RentPlan.create({ ...base, tenant: one.tenant._id, allocation: one.allocation._id, monthlyRent: 8000, dueDay: 7, startDate: new Date() })
+    const month = (offset) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7) }
+    const bill = (offset, extra = {}) => RentDue.create({ ...base, tenant: one.tenant._id, allocation: one.allocation._id, rentPlan: plan._id, billingMonth: month(offset), dueDate: new Date(`${month(offset)}-07T00:00:00.000Z`), amount: 8000, paidAmount: 0, status: 'PENDING', ...extra })
+    const [old, now, next] = [await bill(-2, { status: 'OVERDUE' }), await bill(0), await bill(1, { amount: 8000, paidAmount: 500, status: 'PARTIAL' })]
+    const put = (as, id, body) => call(as, 'PUT', `/rent/tenant/${id}/plan`, body)
+
+    assert.equal((await put('viewer', one.tenant._id, { monthlyRent: 9000, dueDay: 1 })).status, 403)
+    assert.equal((await put('owner', one.tenant._id, { monthlyRent: 0, dueDay: 1 })).status, 400)
+    assert.equal((await put('owner', one.tenant._id, { monthlyRent: 9000, dueDay: 29 })).status, 400)
+    assert.equal((await put('owner', one.tenant._id, { monthlyRent: 8000, dueDay: 7 })).status, 400, 'nothing changed')
+
+    const saved = await ok('owner', 'PUT', `/rent/tenant/${one.tenant._id}/plan`, { monthlyRent: 9000, dueDay: 1, updateBills: true })
+    assert.deepEqual([saved.billsChanged, saved.billsSkipped.length], [2, 0])
+    const planNow = await RentPlan.findById(plan._id)
+    assert.deepEqual([planNow.monthlyRent, planNow.dueDay], [9000, 1])
+    const [oldNow, nowNow, nextNow] = await Promise.all([RentDue.findById(old._id), RentDue.findById(now._id), RentDue.findById(next._id)])
+    assert.deepEqual([oldNow.amount, oldNow.dueDate.toISOString().slice(0, 10)], [8000, `${month(-2)}-07`], 'older months are not touched')
+    assert.deepEqual([nowNow.amount, nowNow.dueDate.toISOString().slice(0, 10)], [9000, `${month(0)}-01`])
+    assert.deepEqual([nextNow.amount, nextNow.paidAmount, nextNow.dueDate.toISOString().slice(0, 10)], [9000, 500, `${month(1)}-01`])
+    assert.ok(await ChangeLog.exists({ area: 'PRICE', action: /Rent Edit One/ }), 'the change is recorded')
+
+    // A bill that already has more paid than the new rent keeps its amount, and the answer says so.
+    await Payment.create({ ...base, tenant: one.tenant._id, rentDue: now._id, amount: 1, method: 'CASH', status: 'PENDING', paymentDate: new Date(), recordedBy: (await mongoose.models.User.findOne({ email: 'business_owner1@hy-e2e.test' }))._id })
+    const lower = await ok('owner', 'PUT', `/rent/tenant/${one.tenant._id}/plan`, { monthlyRent: 400, dueDay: 1, updateBills: true })
+    assert.equal(lower.billsSkipped.length, 2)
+    assert.equal((await RentDue.findById(next._id)).amount, 9000)
+    // Only the plan changes when the bills are left alone.
+    const plain = await ok('owner', 'PUT', `/rent/tenant/${one.tenant._id}/plan`, { monthlyRent: 9500, dueDay: 15, updateBills: false })
+    assert.equal(plain.billsChanged, 0)
+    assert.deepEqual([(await RentPlan.findById(plan._id)).dueDay, (await RentDue.findById(now._id)).amount], [15, 9000])
+
+    // A resident without a plan gets one; someone who has moved out cannot be changed.
+    const created = await ok('owner', 'PUT', `/rent/tenant/${two.tenant._id}/plan`, { monthlyRent: 7000, dueDay: 15 })
+    assert.deepEqual([created.plan.status, created.plan.monthlyRent, created.plan.dueDay], ['ACTIVE', 7000, 15])
+    await Tenant.updateOne({ _id: two.tenant._id }, { status: 'LEFT' })
+    assert.equal((await put('owner', two.tenant._id, { monthlyRent: 7500, dueDay: 15 })).status, 409)
+  })
+
   it('keeps a resident’s own profile photo, shown to them and the team only', async () => {
     const { Room, Tenant, User } = mongoose.models
     const first = await Room.findById(ids.room)

@@ -118,6 +118,7 @@ export const onboardingApi = {
 export const rentApi = {
   plans: (params) => getList('/rent/plans', params, 'rentPlans'),
   createPlan: (body) => mutate('post', '/rent/plans', body, 'rentPlan'),
+  saveTenantPlan: (tenantId, body) => mutate('put', `/rent/tenant/${tenantId}/plan`, body),
   generateDue: (planId, body) => mutate('post', `/rent/plans/${planId}/due`, body, 'rentDue'),
   generateMonthly: (body) => mutate('post', '/rent/dues/generate', body),
   dues: (params) => getList('/rent/dues', params, 'dues'),
