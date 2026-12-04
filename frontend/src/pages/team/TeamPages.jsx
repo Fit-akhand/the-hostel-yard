@@ -193,9 +193,10 @@ export function ManagerInvitePage() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const mutation = useMutation({
-    mutationFn: () => managerApi.invite(form),
+    mutationFn: () => managerApi.invite({ ...form, managerName: form.managerName.trim(), phone: form.phone.trim(), email: form.email.trim() || undefined }),
     onSuccess: (data) => { setResult(data); toast.success('Manager invitation created.'); qc.invalidateQueries({ queryKey: ['managers'] }) },
-    onError: (e) => setError(e.message),
+    // Say which box is wrong, not just that something failed.
+    onError: (e) => setError(e.errors?.length ? e.errors.map((x) => x.message).join(' ') : e.message),
   })
   const propertyName = result?.property?.name || asArray(properties.data).find((p) => p._id === form.propertyId)?.name
 

@@ -14,12 +14,16 @@ export const createManagerInvitationSchema =
       .min(10, 'Enter a valid phone number')
       .max(15, 'Enter a valid phone number'),
 
-    email: z
-      .string()
-      .trim()
-      .email('Enter a valid email address')
-      .transform((value) => value.toLowerCase())
-      .optional(),
+    // The form sends an empty box as "", which means no e-mail.
+    email: z.preprocess(
+      (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
+      z
+        .string()
+        .trim()
+        .email('Enter a valid email address')
+        .transform((value) => value.toLowerCase())
+        .optional()
+    ),
 
     propertyId: z
       .string()

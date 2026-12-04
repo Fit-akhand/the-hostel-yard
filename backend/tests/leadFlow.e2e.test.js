@@ -846,6 +846,16 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     }
   })
 
+  it('adds a manager with no e-mail, and says which box is wrong', async () => {
+    const invite = (body) => call('owner', 'POST', '/managers/invitations', { managerName: 'Mail Less Manager', phone: '9700800001', propertyId: String(ids.property), permissions: ['VIEW_DASHBOARD', 'VIEW_TENANTS'], ...body })
+    const made = await invite({ email: '' })
+    assert.equal(made.status, 201, 'an empty e-mail box is no e-mail')
+    assert.equal((await invite({ phone: '9700800002', email: 'not-an-email' })).status, 400)
+    assert.equal((await invite({ phone: '9700800002', email: '  ' })).status, 201)
+    assert.equal((await invite({ phone: '9700800003', email: 'Mixed.Case@Example.com' })).status, 201)
+    assert.equal((await call('manager', 'POST', '/managers/invitations', { managerName: 'X Manager', phone: '9700800004', propertyId: String(ids.property), permissions: ['VIEW_DASHBOARD'] })).status, 403, 'only the owner adds managers')
+  })
+
   it('lists tenants as cards, showing money only to those allowed', async () => {
     const cards = (await ok('owner', 'GET', '/tenants/cards?status=ALL')).tenants
     const asha = cards.find((t) => t._id === ids.tenant)
