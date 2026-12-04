@@ -159,7 +159,9 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
   const [papers, setPapers] = useState(() => papersForm())
   const [terms, setTerms] = useState({ agreementMonths: 11, lockInMonths: null, moveOutDate: '' })
   const [photos, setPhotos] = useState({})
-  const needsReferral = !lead && form.source === 'REFERRAL'
+  // Quick add: only name, phone and room. The ID, photos and agreement are done later from the booking.
+  const [quick, setQuick] = useState(false)
+  const needsReferral = !quick && !lead && form.source === 'REFERRAL'
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const propertyId = form.propertyId || properties[0]?._id || ''
   const collects = Boolean(access[propertyId]?.collect)
@@ -174,21 +176,21 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         ...(needsReferral ? { referral: referralBody(referral) } : {}),
         name: form.name,
         phone: form.phone,
-        email: form.email,
+        email: quick ? '' : form.email,
         gender: form.gender || null,
         expectedMoveInDate: form.expectedMoveInDate,
         roomId: form.roomId || null,
         bedId: form.bedId || null,
-        ...termsBody(terms),
+        ...(quick ? {} : termsBody(terms)),
         monthlyRent: Number(form.monthlyRent || 0),
         depositAmount: Number(form.depositAmount || 0),
-        ...(receipt ? { receipt } : {}),
-        notes: form.notes,
+        ...(receipt && !quick ? { receipt } : {}),
+        notes: quick ? '' : form.notes,
       })
       // The booking is saved; if a detail or photo fails, say which and keep going.
       const failed = []
-      if (hasPapers(papers)) await bookingApi.saveDetails(booking._id, papersBody(papers)).catch(() => failed.push('agreement details'))
-      for (const [kind, file] of Object.entries(photos)) await bookingApi.upload(booking._id, kind, file).catch(() => failed.push(kind === 'PHOTO' ? 'their photo' : 'ID photo'))
+      if (!quick && hasPapers(papers)) await bookingApi.saveDetails(booking._id, papersBody(papers)).catch(() => failed.push('agreement details'))
+      for (const [kind, file] of quick ? [] : Object.entries(photos)) await bookingApi.upload(booking._id, kind, file).catch(() => failed.push(kind === 'PHOTO' ? 'their photo' : 'ID photo'))
       return { booking, failed }
     },
     onSuccess: ({ booking, failed }) => {
@@ -204,22 +206,27 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
     <form className="grid gap-5" onSubmit={(e) => {
       e.preventDefault()
       if (needsReferral && !referralBody(referral)) { toast.error('Say who referred them.'); return }
-      const missing = missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
+      const missing = quick ? [] : missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
       if (missing.length) { toast.error(`Needed for the licence: ${missing.join(', ')}.`); return }
       create.mutate()
     }}>
+      <label className="flex items-start gap-3 rounded-2xl border border-line bg-card p-4 text-sm text-ink-800">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
+        <span><strong className="text-ink-950">Quick add</strong><span className="block text-ink-600">Only name, mobile number and room. The ID, photos, agreement and money are done later.</span></span>
+      </label>
       <Card className="grid gap-4 p-5">
         <h2 className="font-display text-xl text-ink-950">Person</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
           <Field label="Mobile number" required><Input type="tel" value={form.phone} onChange={set('phone')} required maxLength={16} /></Field>
-          <Field label="Gender" required><Select value={form.gender} onChange={set('gender')} required><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field>
-          <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field>
-          {!lead ? <Field label="How did they reach you?"><Select value={form.source} onChange={set('source')}>{Object.entries(SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field> : null}
+          {!quick ? <Field label="Gender" required><Select value={form.gender} onChange={set('gender')} required><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field> : null}
+          {!quick ? <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field> : null}
+          {!lead && !quick ? <Field label="How did they reach you?"><Select value={form.source} onChange={set('source')}>{Object.entries(SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field> : null}
         </div>
         {needsReferral ? <ReferralFields value={referral} onChange={setReferral} /> : null}
         {lead?.referral ? <p className="text-sm text-ink-700">Referred by <strong>{lead.referral.name}</strong> · {lead.referral.phone}{lead.referral.reward ? ` · reward ${formatINR(lead.referral.reward)}` : ''}</p> : null}
       </Card>
+      {!quick ? (
       <Card className="grid gap-4 p-5">
         <div>
           <h2 className="font-display text-xl text-ink-950">Photos and agreement details</h2>
@@ -232,6 +239,7 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         }} />
         <PapersFields value={papers} onChange={setPapers} required />
       </Card>
+      ) : null}
       <Card className="grid gap-4 p-5">
         <h2 className="font-display text-xl text-ink-950">Room and date</h2>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -245,6 +253,8 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         <BedPicker propertyId={propertyId} moveInDate={form.expectedMoveInDate} roomId={form.roomId} bedId={form.bedId} onChange={(v) => setForm({ ...form, ...v })} onPickDate={(date, roomId, bedId) => setForm({ ...form, expectedMoveInDate: date, roomId, bedId })} />
         <p className="text-xs text-ink-500">A chosen bed is held for this person and cannot be given to anyone else.</p>
       </Card>
+      {!quick ? (
+        <>
       <Card className="grid gap-4 p-5">
         <h2 className="font-display text-xl text-ink-950">Agreement period</h2>
         <AgreementTerms moveInDate={form.expectedMoveInDate} value={terms} onChange={setTerms} />
@@ -262,7 +272,9 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         <Field label="Notes"><Textarea rows={2} value={form.notes} onChange={set('notes')} maxLength={2000} /></Field>
       </Card>
       <PaymentSummary propertyId={propertyId} rent={Number(form.monthlyRent || 0)} deposit={Number(form.depositAmount || 0)} token={Number(token.amount || 0)} note={`Booking ${form.name}`.trim()} />
-      <Button type="submit" size="lg" loading={create.isPending}>Save booking</Button>
+        </>
+      ) : null}
+      <Button type="submit" size="lg" loading={create.isPending}>{quick ? 'Save quick booking' : 'Save booking'}</Button>
     </form>
   )
 }

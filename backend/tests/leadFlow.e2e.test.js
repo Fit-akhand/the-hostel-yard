@@ -856,6 +856,27 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await call('manager', 'POST', '/managers/invitations', { managerName: 'X Manager', phone: '9700800004', propertyId: String(ids.property), permissions: ['VIEW_DASHBOARD'] })).status, 403, 'only the owner adds managers')
   })
 
+  it('takes a booking with only name, phone and room, and moves someone in with the ID and agreement left for later', async () => {
+    const { Room, Bed, Tenant } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const room = await Room.create({ ...base, roomNumber: 'QUICK1', floor: 4, type: 'SINGLE', capacity: 1 })
+    const bed = await Bed.create({ ...base, room: room._id, bedNumber: 'A', status: 'AVAILABLE' })
+    const quick = await call('manager', 'POST', '/bookings', { propertyId: String(first.property), name: 'Quick Guest', phone: '9700900001', expectedMoveInDate: today, roomId: String(room._id), bedId: String(bed._id) })
+    assert.equal(quick.status, 201, 'name, phone and room are enough for a booking')
+    const bookingId = quick.data.booking?._id || quick.data._id
+    const body = { bedId: String(bed._id), moveInDate: today, monthlyRent: 7000, dueDay: 5, firstMonthRent: 7000, depositAmount: 0 }
+    // Without the ID details it still stops, unless they are left for later.
+    assert.equal((await call('manager', 'POST', `/bookings/${bookingId}/move-in`, body)).status, 400)
+    const moved = await call('manager', 'POST', `/bookings/${bookingId}/move-in`, { ...body, skipDetails: true })
+    assert.equal(moved.status, 201)
+    const resident = await Tenant.findOne({ phone: '9700900001' })
+    assert.deepEqual([resident.name, resident.status, resident.gender], ['Quick Guest', 'ACTIVE', 'OTHER'])
+    assert.equal((await Bed.findById(bed._id)).status, 'OCCUPIED')
+    // The papers can still be added afterwards.
+    assert.equal((await call('manager', 'GET', `/tenants/${resident._id}`)).status, 200)
+  })
+
   it('lists tenants as cards, showing money only to those allowed', async () => {
     const cards = (await ok('owner', 'GET', '/tenants/cards?status=ALL')).tenants
     const asha = cards.find((t) => t._id === ids.tenant)

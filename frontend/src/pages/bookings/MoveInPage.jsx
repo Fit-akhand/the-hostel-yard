@@ -47,6 +47,8 @@ function MoveInForm({ booking }) {
   const [rentNow, setRentNow] = useState(noMoney)
   const mayVerify = booking.can.verify
   const [markVerified, setMarkVerified] = useState(mayVerify)
+  // Move in now; the ID, licence details and agreement are completed later from the checklist.
+  const [skip, setSkip] = useState(false)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const collects = booking.can.collect
 
@@ -60,12 +62,12 @@ function MoveInForm({ booking }) {
   const rentGot = tokenToRent + Number(rentNow.amount || 0)
   const problem = deposit > 0 && depositGot > deposit ? 'The deposit received is more than the agreed deposit.' : rentGot > firstRent ? 'The rent received is more than the first month’s rent.' : ''
 
-  const missing = booking.tenant ? [] : missingPersonDetails({ name: form.name, gender: form.gender, details: papers, idLast4: savedPapers.idLast4 })
+  const missing = booking.tenant || skip ? [] : missingPersonDetails({ name: form.name, gender: form.gender, details: papers, idLast4: savedPapers.idLast4 })
 
   const save = useMutation({
     mutationFn: async () => {
       // The licence details are saved first; the server will not move anyone in without them.
-      if (!booking.tenant) await bookingApi.saveDetails(booking._id, papersBody(papers))
+      if (!booking.tenant && !skip) await bookingApi.saveDetails(booking._id, papersBody(papers))
       const emergency = { name: form.emergencyName.trim(), phone: form.emergencyPhone.trim(), relationship: form.emergencyRelation.trim() }
       return bookingApi.moveIn(booking._id, {
         bedId: form.bedId,
@@ -73,7 +75,7 @@ function MoveInForm({ booking }) {
         name: form.name,
         phone: form.phone,
         email: form.email,
-        gender: form.gender,
+        ...(form.gender ? { gender: form.gender } : {}),
         ...(emergency.name || emergency.phone ? { emergencyContact: emergency } : {}),
         monthlyRent: rent,
         firstMonthRent: firstRent,
@@ -84,14 +86,16 @@ function MoveInForm({ booking }) {
         ...(moneyBody(depositNow) ? { depositNow: moneyBody(depositNow) } : {}),
         ...(moneyBody(rentNow) ? { rentNow: moneyBody(rentNow) } : {}),
         markVerified: mayVerify && markVerified,
+        ...(skip ? { skipDetails: true } : {}),
       })
+
     },
     onSuccess: (data) => {
-      toast.success('Moved in. Now sign the agreement.')
+      toast.success(skip ? 'Moved in. Add the ID and agreement later from the checklist.' : 'Moved in. Now sign the agreement.')
       // Mark everything stale without refetching now: a fresh copy of this booking would send this page back to
       // the booking before the checklist could open.
       qc.invalidateQueries({ refetchType: 'none' })
-      navigate(`/tenants/${data.tenantId}/sign`, { replace: true })
+      navigate(`/tenants/${data.tenantId}/${skip ? 'onboarding' : 'sign'}`, { replace: true })
     },
     onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
   })
@@ -110,7 +114,7 @@ function MoveInForm({ booking }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
           <Field label="Mobile number" required><Input type="tel" value={form.phone} onChange={set('phone')} required maxLength={16} /></Field>
-          <Field label="Gender" required><Select value={form.gender} onChange={set('gender')} required><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field>
+          <Field label="Gender" required={!skip}><Select value={form.gender} onChange={set('gender')} required={!skip}><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field>
           <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -121,6 +125,13 @@ function MoveInForm({ booking }) {
       </Card>
 
       {!booking.tenant ? (
+        <label className="flex items-start gap-3 rounded-2xl border border-line bg-card p-4 text-sm text-ink-800">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" checked={skip} onChange={(e) => setSkip(e.target.checked)} />
+          <span><strong className="text-ink-950">Skip ID and agreement for now</strong><span className="block text-ink-600">Move them in with only the name and number. Add the ID, photo and agreement later from the move-in checklist.</span></span>
+        </label>
+      ) : null}
+
+      {!booking.tenant && !skip ? (
         <Card className="grid gap-4 p-5">
           <div>
             <h2 className="font-display text-xl text-ink-950">3. Licence details</h2>

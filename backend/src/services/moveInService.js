@@ -70,15 +70,16 @@ export const moveIn = async ({ user, bookingId, data }) => {
   if (await openBookingForBed(bed._id, booking._id)) throw createError('That bed is booked for someone else.', 409)
 
   const name = (data.name || booking.guest?.name || '').trim()
-  const gender = data.gender || booking.guest?.gender
+  // With `skipDetails` the ID and licence details are filled in later, from the move-in checklist.
+  const gender = data.gender || booking.guest?.gender || (data.skipDetails ? 'OTHER' : undefined)
   let tenant = booking.tenant ? await Tenant.findById(booking.tenant) : null
   let phone = null
   if (!tenant) {
     if (name.length < 2) throw createError('Enter the resident’s name.', 400)
     if (!gender) throw createError('Choose the gender.', 400)
     phone = localPhone(data.phone || booking.guest?.phone)
-    // The licence details come first, so the agreement can be completed on the spot.
-    const missing = missingPersonDetails({ name, gender, details: booking.kyc?.details || {} })
+    // The licence details come first, so the agreement can be completed on the spot, unless they are left for later.
+    const missing = data.skipDetails ? [] : missingPersonDetails({ name, gender, details: booking.kyc?.details || {} })
     if (missing.length) throw createError(`Fill in the licence details first: ${missing.join(', ')}.`, 400)
     const same = await Tenant.findOne({ organization: user.organization, phone: { $in: [phone, `+91${phone}`] }, status: { $ne: 'LEFT' } }).select('name')
     if (same) throw createError(`${same.name} is already a resident with this mobile number.`, 409)

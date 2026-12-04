@@ -133,6 +133,8 @@ router.post('/:id/move-in', validateParams(idParam()), validate(z.object({
   depositNow: moneyReceived.optional(),
   rentNow: moneyReceived.optional(),
   markVerified: z.boolean().optional(),
+  // Move in now and fill in the ID and licence details later.
+  skipDetails: z.boolean().optional(),
 }).strict()), handle((req) => moveIn({ user: req.user, bookingId: req.params.id, data: req.body }), { status: 201, message: 'Moved in.' }))
 
 // ID details and photos taken while booking.
