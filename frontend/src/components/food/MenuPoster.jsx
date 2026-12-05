@@ -113,7 +113,7 @@ export function MenuPoster({ meals, grid, timings, note, today, propertyName, ed
                 const Icon = ICONS[meal.id]
                 return (
                   <div key={meal.id} className="grid grid-cols-[92px_1fr] gap-2 px-3 py-2.5">
-                    <dt className="text-xs font-bold uppercase text-[#7a3e1d]"><Icon size={15} className="mr-1 inline" aria-hidden="true" />{meal.label}{!editable && timings?.[meal.id] ? <span className="mt-0.5 block font-medium normal-case text-[#8a6a55]">{timings[meal.id]}</span> : null}</dt>
+                    <dt className="text-xs font-bold uppercase text-[#7a3e1d]"><Icon size={15} className="mr-1 inline" aria-hidden="true" />{meal.label}{!editable && timings?.[meal.id] ? <span className="mt-0.5 block font-medium normal-case text-[#6f5240]">{timings[meal.id]}</span> : null}</dt>
                     <dd className="min-w-0 text-sm">{editable ? <Cell day={day} meal={meal} value={value(day, meal)} editable onChange={onChange} /> : <Dishes text={value(day, meal)} />}</dd>
                   </div>
                 )
