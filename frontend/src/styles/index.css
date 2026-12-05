@@ -199,6 +199,16 @@ html[data-theme="dark"] select option { background: #0f172a; color: #e8ecf5; }
 /* Keeps headers clear of the phone's status bar and notch. Zero in a normal browser window. */
 .safe-top { padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
 img { max-width: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Taps respond at once, with no double-tap zoom on buttons and links. */
+a, button, summary, label, select, input { touch-action: manipulation; }
+
+/* Opened from the home screen it is an app: no pull-to-refresh bounce, and the bottom bar clears the home bar. */
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior-y: none; }
+  body { -webkit-user-select: none; user-select: none; }
+  input, textarea, [contenteditable], p, td, dd, .select-text { -webkit-user-select: text; user-select: text; }
+}
 button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
 
 /* Smooth theme switch */

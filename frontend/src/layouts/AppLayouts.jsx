@@ -1079,12 +1079,12 @@ export function AuthLayout() {
       </section>
 
       {/* Auth content */}
-      <section className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
+      <section className="flex min-h-[100dvh] items-center justify-center px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:py-10 lg:px-12">
         <div className="relative w-full max-w-[430px]">
-          <ThemeToggle className="absolute -top-14 right-0 lg:-top-10" />
+          <ThemeToggle className="absolute right-0 top-0 z-10 lg:-top-10" />
           {/* Mobile brand */}
-          <div className="mb-10 text-center lg:hidden">
-            <FullLogo className="mx-auto h-16 w-auto" />
+          <div className="mb-8 text-center lg:hidden">
+            <FullLogo className="mx-auto h-12 w-auto sm:h-16" />
             <div className="mx-auto mt-4 h-1 w-10 rounded-full bg-brand" />
             <p className="mt-3 text-xs font-medium uppercase tracking-[0.16em] text-ink-400">
               Property operations

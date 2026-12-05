@@ -2,7 +2,7 @@ import { Building2, UserCog, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import { Button, Card, Field, Input } from '../../components/ui'
+import { Button, Field, Input } from '../../components/ui'
 import { authApi } from '../../services/authApi'
 import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
@@ -10,16 +10,22 @@ import { toast } from '../../store/toastStore'
 import { passwordStrength } from '../../utils/format'
 import { managerApi, staffApi, tenantApi } from '../../services/apis'
 import { homePath } from '../../config/authz'
+import { InstallTip, isInstalledApp } from '../../components/auth/InstallTip'
+
+// The sign-in forms are plain full screens on a phone, like an app's, and a card only on bigger screens.
+function AuthPanel({ children }) {
+  return <div className="sm:rounded-[var(--thy-radius)] sm:border sm:border-line sm:bg-card sm:p-8 sm:shadow-[var(--thy-shadow)]">{children}</div>
+}
 
 function PasswordField({ id, value, onChange, error, label = 'Password', autoComplete = 'current-password' }) {
   const [show, setShow] = useState(false)
   return (
     <Field label={label} htmlFor={id} required error={error}>
       <div className="relative">
-        <Input id={id} type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} />
+        <Input id={id} type={show ? 'text' : 'password'} className="!h-12 pr-12 sm:!h-11" value={value} onChange={onChange} autoComplete={autoComplete} enterKeyHint="go" />
         <button
           type="button"
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400"
+          className="absolute right-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center text-ink-500"
           onClick={() => setShow((s) => !s)}
           aria-label={show ? 'Hide password' : 'Show password'}
         >
@@ -43,7 +49,8 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
+  // Opened from the home screen it stays signed in, like an app. The tick box is still there to change it.
+  const [rememberMe, setRememberMe] = useState(() => isInstalledApp())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [errors, setErrors] = useState({})
@@ -80,13 +87,13 @@ export function LoginPage() {
   }
 
   return (
-    <Card className="p-8">
-      <p className="text-xs uppercase tracking-[0.2em] text-brand">Sign in</p>
-      <h1 className="mt-2 font-display text-3xl text-ink-950">Welcome back</h1>
-      <p className="mt-1 text-sm text-ink-600">Use your email or phone and password.</p>
-      <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
+    // On a phone it is a plain full screen, like an app's sign-in. A card shape is used only on bigger screens.
+    <div className="sm:rounded-[var(--thy-radius)] sm:border sm:border-line sm:bg-card sm:p-8 sm:shadow-[var(--thy-shadow)]">
+      <h1 className="font-display text-[28px] leading-tight text-ink-950 sm:text-3xl">Welcome back</h1>
+      <p className="mt-1 text-[15px] text-ink-600 sm:text-sm">Sign in with your email or phone.</p>
+      <form className="mt-6 grid gap-4 sm:mt-8" onSubmit={onSubmit}>
         <Field label="Email or phone" htmlFor="identifier" required error={errors.identifier}>
-          <Input id="identifier" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
+          <Input id="identifier" className="!h-12 sm:!h-11" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" />
         </Field>
         <PasswordField id="password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
         <label className="flex items-start gap-2.5 text-sm text-ink-800">
@@ -97,8 +104,8 @@ export function LoginPage() {
           </span>
         </label>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading} className="w-full" size="lg">
-          Continue
+        <Button type="submit" loading={loading} className="w-full !h-12 text-base sm:!h-11 sm:text-[15px]" size="lg">
+          Sign in
         </Button>
       </form>
       <div className="mt-6 flex justify-between text-sm text-ink-600">
@@ -109,6 +116,8 @@ export function LoginPage() {
           First-time setup
         </Link>
       </div>
+
+      <InstallTip />
 
       <div className="mt-7 border-t border-line pt-6">
         <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">
@@ -137,7 +146,7 @@ export function LoginPage() {
           ))}
         </div>
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -172,7 +181,7 @@ export function SetupOwnerPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <p className="text-xs uppercase tracking-[0.2em] text-brand">Onboarding</p>
       <h1 className="mt-2 font-display text-3xl text-ink-950">Set up the business owner</h1>
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
@@ -197,7 +206,7 @@ export function SetupOwnerPage() {
       <p className="mt-6 text-sm text-ink-600">
         Already have an account? <Link to="/login">Sign in</Link>
       </p>
-    </Card>
+    </AuthPanel>
   )
 }
 
@@ -236,7 +245,7 @@ export function VerifyOwnerPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <h1 className="font-display text-3xl text-ink-950">Verify your number</h1>
       <p className="mt-2 text-sm text-ink-600">Enter the 6-digit OTP. In development it is printed in the backend terminal.</p>
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
@@ -254,7 +263,7 @@ export function VerifyOwnerPage() {
       <p className="mt-4 text-sm text-ink-400">
         {seconds > 0 ? `You can request a new OTP in ${seconds}s from setup.` : 'Return to setup to request a new OTP.'}
       </p>
-    </Card>
+    </AuthPanel>
   )
 }
 
@@ -279,7 +288,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <h1 className="font-display text-3xl text-ink-950">Reset password</h1>
       {done ? (
         <p className="mt-4 text-sm text-ink-600">
@@ -299,7 +308,7 @@ export function ForgotPasswordPage() {
       <Link className="mt-6 inline-block text-sm" to="/login">
         Back to sign in
       </Link>
-    </Card>
+    </AuthPanel>
   )
 }
 
@@ -333,7 +342,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <h1 className="font-display text-3xl text-ink-950">Choose a new password</h1>
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" label="New password" />
@@ -349,7 +358,7 @@ export function ResetPasswordPage() {
           Update password
         </Button>
       </form>
-    </Card>
+    </AuthPanel>
   )
 }
 
@@ -377,7 +386,7 @@ export function AcceptTenantPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <h1 className="font-display text-3xl text-ink-950">Activate tenant account</h1>
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="tenant-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
@@ -386,7 +395,7 @@ export function AcceptTenantPage() {
           Activate
         </Button>
       </form>
-    </Card>
+    </AuthPanel>
   )
 }
 
@@ -419,7 +428,7 @@ export function ActivateManagerPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <h1 className="font-display text-3xl text-ink-950">Activate manager account</h1>
       {info ? <p className="mt-2 text-sm text-ink-600">{info.manager?.name || info.managerName} · {info.property?.name}</p> : null}
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
@@ -430,7 +439,7 @@ export function ActivateManagerPage() {
           Activate
         </Button>
       </form>
-    </Card>
+    </AuthPanel>
   )
 }
 
@@ -462,7 +471,7 @@ export function ActivateStaffPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthPanel>
       <h1 className="font-display text-3xl text-ink-950">Activate staff account</h1>
       {info?.staff ? <p className="mt-2 text-sm text-ink-600">{info.staff.name} · {info.staff.designation}</p> : null}
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
@@ -472,6 +481,6 @@ export function ActivateStaffPage() {
           Activate
         </Button>
       </form>
-    </Card>
+    </AuthPanel>
   )
 }

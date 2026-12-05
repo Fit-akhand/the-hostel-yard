@@ -39,6 +39,7 @@ import SignedDocument from '../src/models/SignedDocument.js'
 import StoredFile from '../src/models/StoredFile.js'
 import TenantLink from '../src/models/TenantLink.js'
 import { seedExtras } from './seedDemoExtras.js'
+import { seedNewFeatures } from './seedDemoNewFeatures.js'
 
 const uri = process.env.SEED_MONGODB_URI || 'mongodb://127.0.0.1:27017/hostel_yard_local'
 const ORG_NAME = 'The Hostel Yard Demo'
@@ -234,6 +235,7 @@ for (const [title, message, type] of [['Payment received', 'A new UPI payment is
   for (const u of [owner, manager]) await Notification.create({ organization: org._id, recipient: u._id, type, title, message })
 
 Object.assign(stats, await seedExtras({ org, owner, props, allTenants, demoTenant: pick1 }))
+Object.assign(stats, await seedNewFeatures({ org, owner, props, allTenants, demoTenant: pick1 }))
 
 console.log('Done', stats, { demoUsers: ['owner@demo.thehostelyard.app', 'manager@demo.thehostelyard.app', 'tenant@demo.thehostelyard.app'] })
 // Let background notifications finish before closing the connection.
