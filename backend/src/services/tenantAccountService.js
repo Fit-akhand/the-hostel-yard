@@ -141,6 +141,11 @@ export const inviteTenant =
       )
     }
 
+    if (tenantUser && tenantUser.phone !== tenant.phone) {
+      tenantUser.phone = tenant.phone
+      await tenantUser.save()
+    }
+
     // --------------------------------------------------
     // CANCEL OLD INVITATIONS
     // --------------------------------------------------
