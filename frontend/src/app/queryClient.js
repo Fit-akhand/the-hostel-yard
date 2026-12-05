@@ -1,6 +1,9 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
 
 export const queryClient = new QueryClient({
+  // After anything is saved, what was fetched earlier is marked old, so the next screen opened asks the server
+  // again. The screen in front is left alone, so nothing being typed there is reset.
+  mutationCache: new MutationCache({ onSuccess: () => { queryClient.invalidateQueries({ refetchType: 'none' }) } }),
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => {

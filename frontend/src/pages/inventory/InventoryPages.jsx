@@ -298,11 +298,12 @@ export function RoomDetailPage() {
           </Link>
         ))}
       </div>
-      <h2 className="mt-8 font-display text-2xl">Allocations</h2>
+      <h2 className="mt-8 font-display text-2xl">Residents</h2>
+      <p className="mb-2 text-sm text-ink-600">Open a name to see the resident’s details.</p>
       <DataTable
         rows={roomAllocations}
-        rowTo={(a) => `/allocations/${a._id}`}
-        emptyTitle="No allocations"
+        rowTo={(a) => `/tenants/${a.tenant?._id || a.tenant}`}
+        emptyTitle="Nobody has stayed in this room"
         columns={[
           { key: 'tenant', header: 'Tenant', render: (a) => nameOf(a.tenant) },
           { key: 'bed', header: 'Bed', render: (a) => a.bed?.bedNumber },
@@ -422,6 +423,7 @@ export function BedDetailPage() {
       <h2 className="mt-8 font-display text-2xl">Allocations</h2>
       <DataTable
         rows={related}
+        rowTo={(a) => `/tenants/${a.tenant?._id || a.tenant}`}
         emptyTitle="No allocation history"
         columns={[
           { key: 'tenant', header: 'Tenant', render: (a) => nameOf(a.tenant) },
