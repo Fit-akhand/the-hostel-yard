@@ -1,3 +1,6 @@
-export const EXPENSE_CATEGORIES = ['ELECTRICITY', 'WATER', 'INTERNET', 'FOOD', 'MAINTENANCE', 'SALARY', 'CLEANING', 'SUPPLIES', 'TAX', 'MARKETING', 'OTHER']
+export const EXPENSE_CATEGORIES = ['ELECTRICITY', 'WIFI', 'VEGETABLES', 'MILK', 'GAS', 'GROCERY', 'MAINTENANCE', 'SALARY', 'CLEANING', 'OTHER']
 export const EXPENSE_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'OTHER']
-export const expenseWords = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
+export const expenseWords = (value) => {
+  if (value === 'WIFI') return 'WiFi'
+  return String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
+}

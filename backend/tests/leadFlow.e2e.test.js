@@ -1874,6 +1874,100 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.ok(await ChangeLog.exists({ area: 'MAINTENANCE', action: /Switched off/ }))
   })
 
+  it('moves a resident’s sign-in to the new mobile number when it is edited', async () => {
+    const { Tenant, User, TenantInvitation } = mongoose.models
+    const bcrypt = (await import('bcryptjs')).default
+    const tenant = await Tenant.findById(ids.tenant)
+    const account = await User.findById(tenant.user)
+    account.passwordHash = await bcrypt.hash('Move-Number-1', 4)
+    account.status = 'ACTIVE'
+    await account.save()
+    const signIn = async (identifier) => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier, password: 'Move-Number-1' }) })).status
+    const before = tenant.phone
+
+    const saved = (await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '+91 97000 11122' })).tenant
+    assert.deepEqual([saved.phone, (await User.findById(account._id)).phone], ['9700011122', '9700011122'])
+    assert.match(saved.signInNote, /sign in with the new mobile number/)
+    assert.deepEqual([await signIn('9700011122'), await signIn('+919700011122'), await signIn(before)], [200, 200, 401])
+
+    // A number that signs in elsewhere, or a dummy one, changes nothing at all.
+    const owner = await User.findOne({ role: 'BUSINESS_OWNER', email: 'business_owner1@hy-e2e.test' })
+    await User.updateOne({ _id: owner._id }, { phone: '9700099999' })
+    assert.equal((await call('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700099999', name: 'Should Not Save' })).status, 409)
+    assert.equal((await call('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '0000000009' })).status, 400)
+    const kept = await Tenant.findById(ids.tenant)
+    assert.deepEqual([kept.phone, kept.name === 'Should Not Save', await signIn('9700011122')], ['9700011122', false, 200])
+
+    // An account left on an older number is brought into line when the resident is saved.
+    await User.updateOne({ _id: account._id }, { phone: '9700033344' })
+    await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700011122' })
+    assert.equal((await User.findById(account._id)).phone, '9700011122')
+
+    // A waiting invitation sent to the old number stops working.
+    await User.updateOne({ _id: account._id }, { status: 'INVITED' })
+    const invite = await TenantInvitation.create({ organization: kept.organization, property: kept.property, tenant: kept._id, user: account._id, tokenHash: 'e2e-old-link', status: 'PENDING', invitedBy: owner._id, expiresAt: new Date(Date.now() + 86400000) })
+    const moved = (await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700055566' })).tenant
+    assert.match(moved.signInNote, /Send a new invitation/)
+    assert.equal((await TenantInvitation.findById(invite._id)).status, 'CANCELLED')
+
+    // A resident without the app: only their record changes, and a dummy number may stay as it is.
+    const plain = await Tenant.create({ organization: kept.organization, property: kept.property, name: 'No App', phone: '0000000042', gender: 'OTHER', status: 'ACTIVE', moveInDate: new Date() })
+    await ok('owner', 'PUT', `/tenants/${plain._id}`, { phone: '0000000042', name: 'No App Edited' })
+    assert.equal((await ok('owner', 'PUT', `/tenants/${plain._id}`, { phone: '9700077788' })).tenant.phone, '9700077788')
+    await Tenant.deleteOne({ _id: plain._id })
+  })
+
+  it('shifts a resident to another bed and keeps the rent, deposit and bills', async () => {
+    const { Room, Bed, Tenant, Allocation, RentPlan, RentDue, Deposit, Property, User } = mongoose.models
+    const first = await Room.findById(ids.room)
+    const base = { organization: first.organization, property: first.property }
+    const owner = await User.findOne({ email: 'business_owner1@hy-e2e.test' })
+    const [from, to] = await Room.create(['SH1', 'SH2'].map((roomNumber) => ({ ...base, roomNumber, floor: 9, type: 'DOUBLE', capacity: 2 })))
+    const [bedA, bedB] = await Bed.create(['A', 'B'].map((bedNumber) => ({ ...base, room: from._id, bedNumber })))
+    const [bedC] = await Bed.create([{ ...base, room: to._id, bedNumber: 'A' }])
+    const since = new Date(Date.now() - 10 * 86400000)
+    const make = async (name, phone, bed) => {
+      const tenant = await Tenant.create({ ...base, name, phone, gender: 'OTHER', status: 'ACTIVE', moveInDate: since })
+      const allocation = await Allocation.create({ ...base, tenant: tenant._id, room: bed.room, bed: bed._id, startDate: since, status: 'ACTIVE' })
+      await Bed.updateOne({ _id: bed._id }, { status: 'OCCUPIED' })
+      return { tenant, allocation }
+    }
+    const mover = await make('Shift One', '9700100001', bedA)
+    const other = await make('Shift Two', '9700100002', bedB)
+    const plan = await RentPlan.create({ ...base, tenant: mover.tenant._id, allocation: mover.allocation._id, monthlyRent: 9100, dueDay: 7, startDate: since })
+    const due = await RentDue.create({ ...base, tenant: mover.tenant._id, allocation: mover.allocation._id, rentPlan: plan._id, billingMonth: today.slice(0, 7), dueDate: new Date(), amount: 9100, paidAmount: 100, status: 'PARTIAL' })
+    await Deposit.create({ ...base, tenant: mover.tenant._id, amount: 5000, receivedOn: today, method: 'CASH', recordedBy: owner._id })
+
+    const shift = (as, body) => call(as, 'POST', '/allocations/shift', { tenantId: String(mover.tenant._id), bedId: String(bedC._id), date: today, ...body })
+    const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10)
+    const elsewhere = await Property.create({ organization: base.organization, name: 'Other House', type: 'PG', address: 'A', city: 'B', state: 'C', pincode: '1' })
+    const farRoom = await Room.create({ organization: base.organization, property: elsewhere._id, roomNumber: '1', floor: 0, type: 'SINGLE', capacity: 1 })
+    const farBed = await Bed.create({ organization: base.organization, property: elsewhere._id, room: farRoom._id, bedNumber: 'A' })
+    assert.equal((await shift('owner', { bedId: String(bedA._id) })).status, 400, 'the bed they are on')
+    assert.equal((await shift('owner', { bedId: String(bedB._id) })).status, 400, 'someone else is on it')
+    assert.equal((await shift('owner', { bedId: String(farBed._id) })).status, 400, 'another property')
+    assert.equal((await shift('owner', { date: day(3) })).status, 400, 'a future date')
+    assert.equal((await shift('owner', { date: day(-30) })).status, 400, 'before they had the bed')
+    assert.equal((await shift('staff', {})).status, 403)
+    assert.equal(await Allocation.countDocuments({ tenant: mover.tenant._id }), 1, 'refused shifts change nothing')
+
+    // Someone serving notice still lives here, so they may change beds too.
+    await Tenant.updateOne({ _id: mover.tenant._id }, { status: 'NOTICE_PERIOD' })
+    assert.equal((await shift('owner', {})).status, 200)
+    const history = await Allocation.find({ tenant: mover.tenant._id }).sort({ createdAt: 1 })
+    assert.deepEqual(history.map((a) => [a.status, String(a.bed)]), [['ENDED', String(bedA._id)], ['ACTIVE', String(bedC._id)]])
+    assert.equal(history[0].endDate.toISOString().slice(0, 10), today)
+    assert.deepEqual((await Bed.find({ _id: { $in: [bedA._id, bedB._id, bedC._id] } }).sort({ _id: 1 })).map((b) => b.status), ['AVAILABLE', 'OCCUPIED', 'OCCUPIED'])
+    const [planNow, dueNow, tenantNow] = await Promise.all([RentPlan.findById(plan._id), RentDue.findById(due._id), Tenant.findById(mover.tenant._id)])
+    assert.deepEqual([String(planNow.allocation), planNow.monthlyRent, planNow.dueDay, planNow.status], [String(history[1]._id), 9100, 7, 'ACTIVE'])
+    assert.deepEqual([dueNow.amount, dueNow.paidAmount, String(dueNow.allocation)], [9100, 100, String(mover.allocation._id)])
+    assert.deepEqual([tenantNow.status, await Deposit.countDocuments({ tenant: mover.tenant._id, amount: 5000 })], ['NOTICE_PERIOD', 1])
+
+    // A resident without a bed has nothing to shift from.
+    await Allocation.updateOne({ _id: other.allocation._id }, { status: 'ENDED' })
+    assert.equal((await shift('owner', { tenantId: String(other.tenant._id), bedId: String(bedA._id) })).status, 409)
+  })
+
   it('signs the phone apps in with a token, and never trusts their cookies', async () => {
     const bcrypt = (await import('bcryptjs')).default
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('App-Test-1', 4) })

@@ -40,19 +40,20 @@ export const createExpenseSchema = z.object({
 
   category: z.enum([
     'ELECTRICITY',
-    'WATER',
-    'INTERNET',
-    'FOOD',
+    'WIFI',
+    'VEGETABLES',
+    'MILK',
+    'GAS',
+    'GROCERY',
     'MAINTENANCE',
     'SALARY',
     'CLEANING',
-    'SUPPLIES',
-    'TAX',
-    'MARKETING',
     'OTHER',
   ], {
     message: 'Invalid expense category',
   }),
+
+  otherType: z.string().trim().max(120, 'Keep “What type” under 120 characters.').optional().nullable(),
 
   amount: z
     .number()
@@ -106,7 +107,12 @@ export const updateExpenseSchema = z
         'ELECTRICITY',
         'WATER',
         'INTERNET',
+        'WIFI',
         'FOOD',
+        'VEGETABLES',
+        'MILK',
+        'GAS',
+        'GROCERY',
         'MAINTENANCE',
         'SALARY',
         'CLEANING',
@@ -118,6 +124,8 @@ export const updateExpenseSchema = z
         message: 'Invalid expense category',
       })
       .optional(),
+
+    otherType: z.string().trim().max(120, 'Keep “What type” under 120 characters.').optional().nullable(),
 
     amount: z
       .number()
@@ -206,7 +214,12 @@ export const expenseListQuerySchema = z.object({
       'ELECTRICITY',
       'WATER',
       'INTERNET',
+      'WIFI',
       'FOOD',
+      'VEGETABLES',
+      'MILK',
+      'GAS',
+      'GROCERY',
       'MAINTENANCE',
       'SALARY',
       'CLEANING',

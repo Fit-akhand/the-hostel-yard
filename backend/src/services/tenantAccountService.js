@@ -165,7 +165,6 @@ export const inviteTenant =
       await tenantUser.save()
       await PasswordResetToken.deleteMany({ user: tenantUser._id })
     }
-
     if (tenantUser && tenantUser.phone !== tenant.phone) {
       tenantUser.phone = tenant.phone
       await tenantUser.save()
