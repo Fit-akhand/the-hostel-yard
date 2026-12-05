@@ -5,6 +5,7 @@ import {
   getAllocations,
   getAllocationById,
   endAllocation,
+  shiftAllocation,
 } from '../controllers/allocationController.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
@@ -18,6 +19,7 @@ import {
   createAllocationSchema,
   allocationIdParamSchema,
   endAllocationSchema,
+  shiftAllocationSchema,
 } from '../validators/allocationValidator.js'
 
 const router = express.Router()
@@ -33,6 +35,13 @@ router.get(
   '/',
   protect,
   getAllocations
+)
+
+router.post(
+  '/shift',
+  protect,
+  validate(shiftAllocationSchema),
+  shiftAllocation
 )
 
 router.get(
