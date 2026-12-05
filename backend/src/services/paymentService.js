@@ -759,7 +759,7 @@ export const getTenantPaymentInformation = async ({
 
       isEnabled: true,
     }).select(
-      'upiId accountName qrImageUrl bank paymentInstructions isEnabled'
+      'upiId accountName qrImageUrl qrImageData bank paymentInstructions isEnabled'
     )
 
   return {
@@ -776,8 +776,10 @@ export const getTenantPaymentInformation = async ({
 
     dues,
 
-    paymentSettings:
-      paymentSettings || null,
+    // The uploaded QR picture, when there is one, is what residents are shown as the QR.
+    paymentSettings: paymentSettings
+      ? (({ qrImageData, ...rest }) => ({ ...rest, qrImageUrl: qrImageData || rest.qrImageUrl || null }))(paymentSettings.toObject())
+      : null,
   }
 }
 

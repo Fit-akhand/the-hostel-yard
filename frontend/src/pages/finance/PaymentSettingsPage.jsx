@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { paymentSettingsApi, propertyApi } from '../../services/apis'
 import { Button, Card, ErrorState, Field, Input, PageHeader, Select, TableSkeleton, Textarea } from '../../components/ui'
@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/authStore'
 import { usePropertyStore } from '../../store/propertyStore'
 import { isOwnerRole } from '../../config/authz'
 import { asArray } from '../../utils/collections'
+import { compressImage } from '../../utils/imageCompress'
 import { formatDateTime } from '../../utils/format'
 
 const BANK = { holder: '', accountNumber: '', ifsc: '', bankName: '' }
@@ -17,7 +18,7 @@ const fromSettings = (s) => ({
   bank: Object.fromEntries(Object.keys(BANK).map((k) => [k, s.bank?.[k] || ''])), repeat: s.bank?.accountNumber || '',
 })
 const FIELD_NAMES = {
-  upiId: 'UPI ID', accountName: 'account name', qrImageUrl: 'QR link', paymentInstructions: 'instructions', isEnabled: 'on or off',
+  upiId: 'UPI ID', accountName: 'account name', qrImageUrl: 'QR link', qrImageData: 'QR picture', paymentInstructions: 'instructions', isEnabled: 'on or off',
   'bank.holder': 'account holder', 'bank.accountNumber': 'account number', 'bank.ifsc': 'IFSC', 'bank.bankName': 'bank name',
 }
 
@@ -58,6 +59,18 @@ export function PaymentSettingsPage() {
     onError: (e) => toast.error(e.message),
   })
 
+  // The owner's own QR picture. It needs the details saved first, because it belongs to them.
+  const qrFile = useRef(null)
+  const uploadQr = useMutation({
+    mutationFn: async (file) => paymentSettingsApi.uploadQr(propertyId, await compressImage(file, { maxSide: 700, quality: 0.9 })),
+    onSuccess: () => { toast.success('QR picture saved.'); refresh() },
+    onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
+  })
+  const removeQr = useMutation({
+    mutationFn: () => paymentSettingsApi.removeQr(propertyId),
+    onSuccess: () => { toast.success('QR picture removed.'); refresh() },
+    onError: (e) => toast.error(e.message),
+  })
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
   const setBank = (key) => (e) => setForm({ ...form, bank: { ...form.bank, [key]: e.target.value } })
   const names = asArray(properties.data)
@@ -91,7 +104,21 @@ export function PaymentSettingsPage() {
               <Field label="UPI ID" hint="Like name@bank"><Input value={form.upiId} onChange={set('upiId')} autoComplete="off" /></Field>
               <Field label="Name shown on UPI"><Input value={form.accountName} onChange={set('accountName')} /></Field>
             </div>
-            <Field label="QR picture link (optional)" hint="Must start with https://"><Input type="url" value={form.qrImageUrl} onChange={set('qrImageUrl')} /></Field>
+            <div className="grid gap-3 rounded-2xl border border-line p-4">
+              <div>
+                <p className="text-sm font-semibold text-ink-950">QR picture</p>
+                <p className="text-xs text-ink-500">Your official QR. Residents and your team are shown it. PNG, JPG or WEBP.</p>
+              </div>
+              {saved?.qrImageData ? <img src={saved.qrImageData} alt="Your QR picture" className="mx-auto w-48 rounded-xl border border-line bg-white p-2" /> : null}
+              {saved ? (
+                <div className="flex flex-wrap gap-2">
+                  <input ref={qrFile} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose the QR picture" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) uploadQr.mutate(file) }} />
+                  <Button type="button" size="sm" variant="secondary" loading={uploadQr.isPending} onClick={() => qrFile.current?.click()}>{saved.qrImageData ? 'Change QR picture' : 'Upload QR picture'}</Button>
+                  {saved.qrImageData ? <Button type="button" size="sm" variant="ghost" className="text-danger" loading={removeQr.isPending} onClick={() => removeQr.mutate()}>Remove</Button> : null}
+                </div>
+              ) : <p className="text-sm text-ink-600">Save the details first, then add the QR picture here.</p>}
+            </div>
+            <Field label="QR picture link (optional)" hint="Only if the QR is already on a website. Must start with https://"><Input type="url" value={form.qrImageUrl} onChange={set('qrImageUrl')} /></Field>
           </Card>
           <Card className="grid gap-4 p-5">
             <h2 className="font-display text-lg text-ink-950">Bank account (optional)</h2>

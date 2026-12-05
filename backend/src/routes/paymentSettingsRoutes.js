@@ -10,7 +10,8 @@ import {
 
 import { protect } from '../middlewares/authMiddleware.js'
 import { handle } from '../utils/http.js'
-import { applyToAllProperties, getPaymentHistory } from '../services/paymentSettingsService.js'
+import { applyToAllProperties, getPaymentHistory, removePaymentQr, uploadPaymentQr } from '../services/paymentSettingsService.js'
+import { kycUpload } from '../middlewares/kycUpload.js'
 
 import {
   validate,
@@ -99,6 +100,22 @@ router.patch(
 // --------------------------------------------------
 // USE FOR ALL PROPERTIES, AND CHANGE RECORD (owner only)
 // --------------------------------------------------
+
+// The owner's QR picture.
+router.post(
+  '/property/:propertyId/qr',
+  protect,
+  validateParams(propertyIdParamSchema),
+  kycUpload,
+  handle((req) => uploadPaymentQr({ user: req.user, propertyId: req.params.propertyId, file: req.file }).then(() => ({ saved: true })), { status: 201, message: 'QR picture saved.' })
+)
+
+router.delete(
+  '/property/:propertyId/qr',
+  protect,
+  validateParams(propertyIdParamSchema),
+  handle((req) => removePaymentQr({ user: req.user, propertyId: req.params.propertyId }).then(() => ({ removed: true })), { message: 'QR picture removed.' })
+)
 
 router.post(
   '/property/:propertyId/apply-all',

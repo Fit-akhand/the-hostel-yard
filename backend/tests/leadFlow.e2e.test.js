@@ -1473,6 +1473,31 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.ok(empty.rent.lastRentMonth, 'offers the latest month that has rent')
   })
 
+  it('keeps the owner’s own QR picture, shows it where a QR is needed, and lets only the owner change it', async () => {
+    const path = `/payment-settings/property/${ids.property}`
+    const { PaymentSettings } = mongoose.models
+    await PaymentSettings.deleteMany({})
+    const form = (name, type, size = 8) => { const f = new FormData(); f.append('file', new Blob([Buffer.alloc(size, 1)], { type }), name); return f }
+    assert.equal((await call('owner', 'POST', `${path}/qr`, form('qr.png', 'image/png'))).status, 404, 'save the details first')
+    await ok('owner', 'POST', path, { upiId: 'qrtest@testbank', accountName: 'Test Holder' })
+    assert.equal((await call('manager', 'POST', `${path}/qr`, form('qr.png', 'image/png'))).status, 403, 'only the owner')
+    assert.equal((await call('owner', 'POST', `${path}/qr`, form('qr.pdf', 'application/pdf'))).status, 400)
+    assert.equal((await call('owner', 'POST', `${path}/qr`, form('big.png', 'image/png', 500 * 1024))).status, 400, 'over 400 KB')
+    assert.equal((await call('owner', 'POST', `${path}/qr`, form('qr.png', 'image/png'))).status, 201)
+    const saved = await ok('owner', 'GET', path)
+    assert.match(saved.paymentSettings.qrImageData, /^data:image\/png;base64,/)
+    const upi = await ok('manager', 'GET', `/bookings/upi?propertyId=${ids.property}`)
+    assert.match(upi.qrImageUrl, /^data:image\/png;base64,/, 'shown where a QR is needed')
+    assert.equal((await call('manager', 'DELETE', `${path}/qr`)).status, 403)
+    // Saving other details later keeps the picture.
+    await ok('owner', 'PUT', path, { paymentInstructions: 'Pay and send the screenshot.' })
+    assert.ok((await ok('owner', 'GET', path)).paymentSettings.qrImageData)
+    const history = await ok('owner', 'GET', `${path}/history`)
+    assert.ok(history.changes.some((c) => c.action === 'Uploaded a QR picture'), 'the change is recorded, never the picture')
+    await ok('owner', 'DELETE', `${path}/qr`)
+    assert.equal((await ok('owner', 'GET', path)).paymentSettings.qrImageData, null)
+  })
+
   it('lets only the owner set prices, fills them for bookings and the public page, and changes rent only when chosen', async () => {
     const { Room, Property, RentPlan } = mongoose.models
     const base_ = `/pricing/property/${ids.property}`

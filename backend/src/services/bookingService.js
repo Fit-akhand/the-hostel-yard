@@ -180,9 +180,9 @@ const view = async (user, booking) => bookingView(await booking.populate(POPULAT
 export const upiDetails = async ({ user, propertyId }) => {
   await checkPropertyAccess({ user, propertyId, permission: [PERMISSIONS.MANAGE_BOOKINGS, PERMISSIONS.COLLECT_RENT] })
   const settings = await PaymentSettings.findOne({ organization: user.organization, property: propertyId, isEnabled: true })
-    .select('upiId accountName qrImageUrl bank')
+    .select('upiId accountName qrImageUrl qrImageData bank')
     .lean()
-  return { upiId: settings?.upiId || null, accountName: settings?.accountName || null, qrImageUrl: settings?.qrImageUrl || null, bank: settings?.bank?.accountNumber ? settings.bank : null }
+  return { upiId: settings?.upiId || null, accountName: settings?.accountName || null, qrImageUrl: settings?.qrImageData || settings?.qrImageUrl || null, bank: settings?.bank?.accountNumber ? settings.bank : null }
 }
 
 // Money taken on a booking cannot exceed the first month's rent plus the deposit, when those are set.

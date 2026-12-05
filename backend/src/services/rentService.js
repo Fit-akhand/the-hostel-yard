@@ -489,7 +489,7 @@ export const getTenantRentPaymentInfo = async ({
       property:
         rentDue.property._id,
     }).select(
-      'upiId accountName qrImageUrl bank paymentInstructions isEnabled'
+      'upiId accountName qrImageUrl qrImageData bank paymentInstructions isEnabled'
     )
 
   if (!paymentSettings) {
@@ -545,7 +545,7 @@ export const getTenantRentPaymentInfo = async ({
       accountName:
         paymentSettings.accountName,
       qrImageUrl:
-        paymentSettings.qrImageUrl,
+        paymentSettings.qrImageData || paymentSettings.qrImageUrl,
       bank: paymentSettings.bank?.accountNumber ? paymentSettings.bank : null,
       paymentInstructions:
         paymentSettings.paymentInstructions,

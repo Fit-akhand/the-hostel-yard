@@ -9,7 +9,9 @@ import { createError, isOwner } from './access.js'
 // may view payment settings can read it. Money always goes straight to the business account.
 
 const EMPTY_BANK = { holder: null, accountNumber: null, ifsc: null, bankName: null }
-const TEXT_FIELDS = ['upiId', 'accountName', 'qrImageUrl', 'paymentInstructions', 'isEnabled']
+const TEXT_FIELDS = ['upiId', 'accountName', 'qrImageUrl', 'qrImageData', 'paymentInstructions', 'isEnabled']
+const QR_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const QR_MAX_BYTES = 400 * 1024
 const DEFAULT_INSTRUCTIONS = 'Scan the QR and pay your rent.'
 
 const snapshot = (settings) => ({
@@ -99,10 +101,17 @@ export const updatePaymentSettings = ({ user, propertyId, settingsData }) =>
     },
   })
 
+// The owner's own QR picture (PNG, JPG or WEBP, up to 400 KB). Shown to residents and the team where a QR is needed.
 export const uploadPaymentQr = async ({ user, propertyId, file }) => {
-  if (!file) throw createError('Payment QR image is required.', 400)
-  return change({ user, propertyId, action: 'Uploaded a QR picture', apply: (settings) => { settings.qrImageUrl = file.path || file.location || file.filename } })
+  if (!file) throw createError('Choose the QR picture.', 400)
+  if (!QR_TYPES.includes(file.mimetype)) throw createError('The QR must be a PNG, JPG or WEBP picture.', 400)
+  if (file.size > QR_MAX_BYTES) throw createError('The QR picture is larger than 400 KB. Use a smaller picture.', 400)
+  const data = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`
+  return change({ user, propertyId, action: 'Uploaded a QR picture', apply: (settings) => { settings.qrImageData = data } })
 }
+
+export const removePaymentQr = ({ user, propertyId }) =>
+  change({ user, propertyId, action: 'Removed the QR picture', apply: (settings) => { settings.qrImageData = null } })
 
 export const enablePaymentSettings = ({ user, propertyId }) =>
   change({ user, propertyId, action: 'Turned payments on', apply: (settings) => { settings.isEnabled = true } })
@@ -116,7 +125,7 @@ export const applyToAllProperties = async ({ user, propertyId }) => {
   await findProperty(user, propertyId)
   const source = await findSettings(user, propertyId)
   const copy = {
-    upiId: source.upiId, accountName: source.accountName, qrImageUrl: source.qrImageUrl, qrImagePublicId: source.qrImagePublicId,
+    upiId: source.upiId, accountName: source.accountName, qrImageUrl: source.qrImageUrl, qrImageData: source.qrImageData, qrImagePublicId: source.qrImagePublicId,
     bank: source.bank?.accountNumber ? source.toObject().bank : EMPTY_BANK, paymentInstructions: source.paymentInstructions, isEnabled: source.isEnabled,
   }
   const others = await Property.find({ organization: user.organization, status: 'ACTIVE', _id: { $ne: propertyId } }).select('_id').lean()

@@ -35,6 +35,12 @@ const paymentSettingsSchema = new mongoose.Schema(
       default: null,
     },
 
+    // The QR picture uploaded by the owner, kept as a small image inside the settings.
+    qrImageData: {
+      type: String,
+      default: null,
+    },
+
     qrImagePublicId: {
       type: String,
       trim: true,

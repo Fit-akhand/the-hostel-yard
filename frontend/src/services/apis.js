@@ -163,6 +163,12 @@ export const paymentSettingsApi = {
   disable: (propertyId) =>
     mutate('patch', `/payment-settings/property/${propertyId}/disable`, {}, 'paymentSettings'),
   applyToAll: (propertyId) => mutate('post', `/payment-settings/property/${propertyId}/apply-all`, {}),
+  uploadQr: (propertyId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post(`/payment-settings/property/${propertyId}/qr`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
+  removeQr: (propertyId) => apiClient.delete(`/payment-settings/property/${propertyId}/qr`).then((r) => pickData(unwrap(r))),
   history: (propertyId) => get(`/payment-settings/property/${propertyId}/history`),
 }
 
