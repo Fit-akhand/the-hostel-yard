@@ -11,7 +11,7 @@ import { PERMISSIONS } from '../../config/permissions'
 import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, expenseWords as words } from '../../utils/expenses'
 
-const FIELD = { amount: 'Amount', category: 'Category', paymentMethod: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link' }
+const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link' }
 const shown = (field, value) => {
   if (value === null || value === undefined || value === '') return 'empty'
   if (field === 'amount') return formatINR(value)
@@ -21,7 +21,7 @@ const shown = (field, value) => {
 
 function EditModal({ expense, onClose, onSaved }) {
   const [form, setForm] = useState({
-    category: expense.category, amount: String(expense.amount), paymentMethod: expense.paymentMethod,
+    category: expense.category, otherType: expense.otherType || '', amount: String(expense.amount), paymentMethod: expense.paymentMethod,
     expenseDate: toInputDate(expense.expenseDate), paidTo: expense.paidTo || '', description: expense.description || '',
   })
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -44,6 +44,7 @@ function EditModal({ expense, onClose, onSaved }) {
         {expense.linked ? <p className="rounded-xl border border-line p-3 text-sm text-ink-700 sm:col-span-2">The amount and category come from {expense.linked === 'PAYROLL' ? 'Payroll' : 'a referral'} and cannot be changed here.</p> : null}
         <Field label="Amount (₹)"><Input type="number" min="1" step="any" value={form.amount} onChange={set('amount')} required disabled={Boolean(expense.linked)} /></Field>
         <Field label="Category"><Select value={form.category} onChange={set('category')} disabled={Boolean(expense.linked)}>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}</Select></Field>
+        {form.category === 'OTHER' ? <div className="sm:col-span-2"><Field label="What type" required><Input value={form.otherType} onChange={set('otherType')} maxLength={120} required /></Field></div> : null}
         <Field label="Paid by"><Select value={form.paymentMethod} onChange={set('paymentMethod')}>{EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}</Select></Field>
         <Field label="Date"><Input type="date" value={form.expenseDate} onChange={set('expenseDate')} required /></Field>
         <div className="sm:col-span-2"><Field label="Paid to / where"><Input value={form.paidTo} onChange={set('paidTo')} maxLength={120} /></Field></div>

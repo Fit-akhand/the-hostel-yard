@@ -479,6 +479,7 @@ export function ExpenseFormPage() {
   const [form, setForm] = useState({
     propertyId: '',
     category: 'MAINTENANCE',
+    otherType: '',
     amount: '',
     paymentMethod: 'UPI',
     expenseDate: toInputDate(new Date()),
@@ -503,10 +504,15 @@ export function ExpenseFormPage() {
             </Select>
           </Field>
           <Field label="Category">
-            <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, otherType: e.target.value === 'OTHER' ? form.otherType : '' })}>
               {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
             </Select>
           </Field>
+          {form.category === 'OTHER' ? (
+            <Field label="What type" required>
+              <Input value={form.otherType} onChange={(e) => setForm({ ...form, otherType: e.target.value })} maxLength={120} required placeholder="e.g. Bonus, Stationery, Repair" />
+            </Field>
+          ) : null}
           <Field label="Amount"><Input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <Field label="Payment method">
             <Select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>

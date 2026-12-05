@@ -146,6 +146,7 @@ export const createExpense = async ({
   const {
     propertyId,
     category,
+    otherType,
     amount,
     paymentMethod,
     expenseDate,
@@ -175,6 +176,9 @@ export const createExpense = async ({
         propertyId,
 
       category,
+
+      otherType:
+        category === 'OTHER' ? (otherType || null) : null,
 
       amount,
 
@@ -513,6 +517,7 @@ export const updateExpense = async ({
 
   const allowedFields = [
     'category',
+    'otherType',
     'amount',
     'paymentMethod',
     'expenseDate',

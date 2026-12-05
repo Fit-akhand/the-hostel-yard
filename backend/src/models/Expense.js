@@ -22,7 +22,12 @@ const expenseSchema = new mongoose.Schema(
         'ELECTRICITY',
         'WATER',
         'INTERNET',
+        'WIFI',
         'FOOD',
+        'VEGETABLES',
+        'MILK',
+        'GAS',
+        'GROCERY',
         'MAINTENANCE',
         'SALARY',
         'CLEANING',
@@ -33,6 +38,13 @@ const expenseSchema = new mongoose.Schema(
       ],
       required: true,
       index: true,
+    },
+
+    otherType: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: null,
     },
 
     amount: {
