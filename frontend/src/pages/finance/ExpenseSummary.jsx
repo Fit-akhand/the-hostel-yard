@@ -18,7 +18,7 @@ const label = (key, value) => (key === 'byCategory' ? words(value) : value)
 const save = (data) => {
   if (isApp) { toast.error('Excel download is not in the app yet. Open this on the website.'); return }
   const rows = [['Date', 'Property', 'Category', 'Paid to / where', 'Description', 'Paid by', 'Added by', 'Amount (₹)'],
-    ...data.rows.map((r) => [r.date, r.property, words(r.category), r.paidTo, r.description, words(r.method), r.addedBy, r.amount]),
+    ...data.rows.map((r) => [formatDate(r.date), r.property, words(r.category), r.paidTo, r.description, words(r.method), r.addedBy, r.amount]),
     ['', '', '', '', '', '', 'Total', data.total]]
   downloadXlsx(`expenses-${data.from}-to-${data.to}`, [
     { name: 'Expenses', rows },

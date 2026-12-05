@@ -17,6 +17,7 @@ import { checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, loadBooking, localPhone } from './bookingService.js'
 import { verifyPayment } from './paymentService.js'
+import { showDate } from '../utils/showDate.js'
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
@@ -238,7 +239,7 @@ export const moveIn = async ({ user, bookingId, data }) => {
       { _id: booking.enquiry },
       {
         $set: { status: 'CONVERTED', tenant: result.tenant._id },
-        $push: { notes: { text: `Moved in on ${moveInDay}.`, by: user._id, byName: user.name, at: new Date() } },
+        $push: { notes: { text: `Moved in on ${showDate(moveInDay)}.`, by: user._id, byName: user.name, at: new Date() } },
       }
     )
   }

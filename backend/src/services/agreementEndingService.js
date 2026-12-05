@@ -10,8 +10,9 @@ import { createNotifications } from './notificationService.js'
 import { addMonthsToDay, endingGroup, reminderDue } from '../utils/agreementDates.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { accessiblePropertyIds, createError } from './access.js'
+import { showDate } from '../utils/showDate.js'
 
-const longDate = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const longDate = (day) => showDate(day)
 const monthName = (day) => new Date(`${day.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 // Residents still living here whose agreement has ended or ends by the close of next month.

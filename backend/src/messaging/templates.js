@@ -1,7 +1,8 @@
 import { CHANNELS } from './messenger.js'
+import { showDate } from '../utils/showDate.js'
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
-const date = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+const date = (d) => showDate(d)
 const sign = '\n\n- The Hostel Yard'
 
 // Which settings switch controls each message type.

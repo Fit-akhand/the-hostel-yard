@@ -97,7 +97,7 @@ export function TenantDashboardPage() {
     <div className="grid grid-cols-1 gap-4">
       <Greeting name={data.name.split(' ')[0]} subtitle="Here’s your account summary.">
         <span className="rounded-xl border border-line bg-card px-3.5 py-2 text-sm font-semibold text-ink-800">
-          {new Date(`${data.today}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+          {new Date(`${data.today}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}
         </span>
       </Greeting>
 

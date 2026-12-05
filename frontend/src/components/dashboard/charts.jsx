@@ -16,7 +16,7 @@ export const shortINR = (value) => {
   const short = n >= 1e7 ? `${+(n / 1e7).toFixed(1)}Cr` : n >= 1e5 ? `${+(n / 1e5).toFixed(1)}L` : n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n)
   return `${value < 0 ? '−' : ''}₹${short}`
 }
-const dayLabel = (day) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+const dayLabel = (day) => new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
 const tooltipStyle = { borderRadius: 12, border: '1px solid var(--color-line)', background: 'var(--color-paper)', color: 'var(--color-ink-950)', fontSize: 12 }
 
 function Key({ color, label }) {

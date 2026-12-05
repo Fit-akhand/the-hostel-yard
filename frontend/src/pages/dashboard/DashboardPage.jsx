@@ -18,7 +18,6 @@ import { cx, formatDate, formatINR } from '../../utils/format'
 import { monthLabel, todayIndia } from '../../utils/dates'
 
 const shortMonth = (month) => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
-const dayOnly = (day) => Number(day.slice(8))
 const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'Advance' }
 
 const lastMonths = (count = 12) => {
@@ -76,7 +75,8 @@ export function DashboardPage() {
   const { collection, expenses, dues, net, beds, tenants, complaints, bookings, staff, period } = data
   const owner = user?.role === ROLES.BUSINESS_OWNER
   const name = shortMonth(period.month)
-  const before = period.running ? `${dayOnly(period.previous.from)}–${dayOnly(period.previous.to)} ${shortMonth(period.previous.month)}` : shortMonth(period.previous.month)
+  const { from, to } = period.previous
+  const before = period.running ? (from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`) : shortMonth(period.previous.month)
   const vs = (figure, upIsGood = true) => <Delta now={figure.total} before={figure.previous} label={before} upIsGood={upIsGood} />
 
   // The rent screen is not open to every role; others go to the residents who owe.

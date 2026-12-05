@@ -87,7 +87,7 @@ describe('sending through Twilio (pretend)', () => {
     assert.equal(sent.get('ContentSid'), SID)
     assert.equal(sent.get('Body'), null)
     assert.equal(sent.get('To'), 'whatsapp:+919812345678')
-    assert.deepEqual(JSON.parse(sent.get('ContentVariables')), { 1: 'Asha', 2: 'Rs. 8,000', 3: '2026-11', 4: 'P', 5: '05 Nov 2026', 6: '3' })
+    assert.deepEqual(JSON.parse(sent.get('ContentVariables')), { 1: 'Asha', 2: 'Rs. 8,000', 3: '2026-11', 4: 'P', 5: '05/11/2026', 6: '3' })
   })
 
   it('does not send plain text without a template, and says it can be retried', async () => {

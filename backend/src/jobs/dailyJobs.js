@@ -15,6 +15,7 @@ import { createNotifications } from '../services/notificationService.js'
 import { deliver, getSettings } from '../messaging/deliveryService.js'
 import { applyAllAdvances } from '../services/advanceService.js'
 import { sendAgreementReminders, sendAgreementSummary } from '../services/agreementEndingService.js'
+import { showDate } from '../utils/showDate.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -119,7 +120,7 @@ const sendOwnerDigest = async (organization, owner, settings, today) => {
   const open = await RentDue.find({ organization, billingMonth: monthKey(today), status: { $in: ['PENDING', 'PARTIAL'] } }).lean()
   const sum = (rows) => rows.reduce((t, d) => t + (d.amount - (d.paidAmount || 0)), 0)
   const vars = {
-    date: today.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+    date: showDate(today),
     overdueCount: new Set(overdue.map((d) => String(d.tenant))).size, overdueAmount: sum(overdue), pendingAmount: sum(open),
     pendingPayments: await Payment.countDocuments({ organization, status: 'PENDING' }),
     openComplaints: await Complaint.countDocuments({ organization, status: { $in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } }),

@@ -18,6 +18,7 @@ import { accessiblePropertyIds, checkPropertyAccess, createError, notifyStaff } 
 import { heldBedIds } from './bookingHolds.js'
 import { buildReferral } from './referralService.js'
 import { deleteKycFile } from './kycStorage.js'
+import { showDate } from '../utils/showDate.js'
 
 export const BOOKING_VIEW = [PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS]
 const BED_VIEW = [...BOOKING_VIEW, PERMISSIONS.VIEW_ROOMS, PERMISSIONS.VIEW_ALLOCATIONS]
@@ -109,7 +110,7 @@ const resolveBed = async ({ organization, propertyId, roomId, bedId, moveInDate,
     const why = {
       HELD: 'is already booked by someone else',
       OCCUPIED: 'is occupied',
-      LATER: `becomes vacant on ${dayOf(occupant?.expectedMoveOutDate)}. Choose that date or a later one`,
+      LATER: `becomes vacant on ${showDate(occupant?.expectedMoveOutDate)}. Choose that date or a later one`,
       MAINTENANCE: 'is under maintenance',
       UNAVAILABLE: 'is not in use',
     }[state]
@@ -324,7 +325,7 @@ export const createBooking = async ({ user, data }) => {
     enquiry.status = 'BOOKED'
     enquiry.booking = booking._id
     enquiry.property = propertyId
-    enquiry.notes.push({ text: `Booked${paid ? ` with ${rupees(paid)} token` : ''}, moving in on ${moveInDay}.`, by: user._id, byName: user.name })
+    enquiry.notes.push({ text: `Booked${paid ? ` with ${rupees(paid)} token` : ''}, moving in on ${showDate(moveInDay)}.`, by: user._id, byName: user.name })
     await enquiry.save()
   }
 
@@ -333,7 +334,7 @@ export const createBooking = async ({ user, data }) => {
     property: propertyId,
     type: 'BOOKING_NEW',
     title: 'New booking',
-    message: `${data.name} booked for ${moveInDay}${paid ? ` and paid ${rupees(paid)}` : ''}. Added by ${user.name}.`,
+    message: `${data.name} booked for ${showDate(moveInDay)}${paid ? ` and paid ${rupees(paid)}` : ''}. Added by ${user.name}.`,
     data: { bookingId: booking._id },
     external: false,
   })
