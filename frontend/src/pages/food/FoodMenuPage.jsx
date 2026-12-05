@@ -22,6 +22,7 @@ export function FoodMenuPage() {
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, retry: false })
   const list = asArray(properties.data)
   const [chosen, setChosen] = useState('')
+  useEffect(() => setChosen(''), [currentPropertyId])
   const propertyId = chosen || currentPropertyId || list[0]?._id || ''
   const query = useQuery({ queryKey: ['food-menu', propertyId], queryFn: () => foodMenuApi.get(propertyId), enabled: Boolean(propertyId), refetchOnWindowFocus: false })
   const [form, setForm] = useState(null)

@@ -93,6 +93,7 @@ export function PricesPage() {
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const current = usePropertyStore((s) => s.currentPropertyId)
   const [chosen, setChosen] = useState('')
+  useEffect(() => setChosen(''), [current])
   const propertyId = chosen || current || asArray(properties.data)[0]?._id || ''
   const query = useQuery({ queryKey: ['pricing', propertyId], queryFn: () => pricingApi.get(propertyId), enabled: Boolean(propertyId) })
   const history = useQuery({ queryKey: ['pricing-history', propertyId], queryFn: () => pricingApi.history(propertyId), enabled: Boolean(propertyId) })

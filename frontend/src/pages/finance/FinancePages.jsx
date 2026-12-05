@@ -21,7 +21,7 @@ import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { ExpenseSummary } from './ExpenseSummary'
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, expenseWords as words } from '../../utils/expenses'
-import { usePropertyStore } from '../../store/propertyStore'
+import { useInProperty, usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
@@ -135,7 +135,8 @@ export function RentPage() {
 
 export function RentPlanCreatePage() {
   const navigate = useNavigate()
-  const tenants = useQuery({ queryKey: ['tenants', { status: 'ACTIVE' }], queryFn: () => tenantApi.list({ status: 'ACTIVE' }) })
+  const { propertyId } = useInProperty()
+  const tenants = useQuery({ queryKey: ['tenants', { status: 'ACTIVE', propertyId }], queryFn: () => tenantApi.list({ status: 'ACTIVE', ...(propertyId ? { propertyId } : {}) }) })
   const allocations = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list() })
   const [params] = useSearchParams()
   const [form, setForm] = useState({
@@ -303,6 +304,7 @@ export function PaymentListPage() {
     queryKey: ['payments', { status, method }],
     queryFn: () => paymentApi.list({ ...(status ? { status } : {}), ...(method ? { method } : {}) }),
   })
+  const { inProperty } = useInProperty()
   return (
     <div>
       <PageHeader title="Payments" />
@@ -321,7 +323,7 @@ export function PaymentListPage() {
       <DataTable
         loading={query.isLoading}
         error={query.error}
-        rows={query.data || []}
+        rows={asArray(query.data).filter(inProperty)}
         rowTo={(p) => `/payments/${p._id}`}
         emptyTitle="No payments"
         columns={[

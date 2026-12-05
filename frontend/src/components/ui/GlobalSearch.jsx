@@ -25,7 +25,7 @@ export function GlobalSearch() {
 
   // Data is only fetched once the user starts searching, then cached.
   const enabled = open
-  const tenants = useQuery({ queryKey: ['tenants', {}], queryFn: () => tenantApi.list(), enabled, staleTime: 60_000 })
+  const tenants = useQuery({ queryKey: ['tenants', { propertyId: currentPropertyId }], queryFn: () => tenantApi.list(currentPropertyId ? { propertyId: currentPropertyId } : undefined), enabled, staleTime: 60_000 })
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, enabled, staleTime: 60_000 })
   const rooms = useQuery({
     queryKey: ['rooms', { propertyId: currentPropertyId }],

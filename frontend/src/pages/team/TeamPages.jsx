@@ -96,7 +96,8 @@ const whatsappNumber = (phone) => {
 
 export function ManagerListPage() {
   const qc = useQueryClient()
-  const query = useQuery({ queryKey: ['managers', 'cards'], queryFn: managerApi.cards, refetchOnMount: 'always' })
+  const propertyId = usePropertyStore((s) => s.currentPropertyId)
+  const query = useQuery({ queryKey: ['managers', 'cards', propertyId], queryFn: () => managerApi.cards(propertyId ? { propertyId } : {}), refetchOnMount: 'always' })
   const managers = asArray(query.data?.managers)
   const invitations = asArray(query.data?.invitations)
   const user = useAuthStore((s) => s.user)
@@ -343,7 +344,7 @@ const KIND = { PAYMENT: [IndianRupee, 'green'], EXPENSE: [ReceiptText, 'purple']
 
 // What this manager looks after and what they did lately.
 function ManagerWork({ id }) {
-  const cards = useQuery({ queryKey: ['managers', 'cards'], queryFn: managerApi.cards })
+  const cards = useQuery({ queryKey: ['managers', 'cards', ''], queryFn: () => managerApi.cards() })
   const activity = useQuery({ queryKey: ['manager', id, 'activity'], queryFn: () => managerApi.activity(id) })
   const m = asArray(cards.data?.managers).find((row) => row._id === id)
   if (!m) return null
@@ -377,6 +378,7 @@ export function StaffListPage() {
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
   const [status, setStatus] = useState('ACTIVE')
   const [page, setPage] = useState(1)
+  useEffect(() => setPage(1), [propertyId])
   const query = useQuery({
     queryKey: ['staff', { propertyId, status, page }],
     queryFn: () => staffApi.list({ status, page, limit: 20, ...(propertyId ? { propertyId } : {}) }),

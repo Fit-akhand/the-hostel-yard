@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { paymentApi } from '../../services/apis'
 import { Badge, Button, Card, PageHeader } from '../../components/ui'
 import { toast } from '../../store/toastStore'
+import { useInProperty } from '../../store/propertyStore'
 import { formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { extractCredits, parseCsv } from '../../utils/bankStatement'
@@ -24,13 +25,17 @@ const sampleStatement = (payments) => {
 export function ReconcilePage() {
   const qc = useQueryClient()
   const pending = useQuery({ queryKey: ['payments', { status: 'PENDING', method: '' }], queryFn: () => paymentApi.list({ status: 'PENDING' }) })
-  const payments = useMemo(() => asArray(pending.data).filter((p) => p.transactionReference), [pending.data])
+  const { propertyId, inProperty } = useInProperty()
+  const payments = useMemo(() => asArray(pending.data).filter((p) => p.transactionReference && inProperty(p)), [pending.data, propertyId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [credits, setCredits] = useState(null)
   const [fileName, setFileName] = useState('')
   const [picked, setPicked] = useState(new Set())
   const [progress, setProgress] = useState(null)
 
   const outcome = useMemo(() => (credits ? matchPayments({ credits, payments }) : null), [credits, payments])
+  useEffect(() => {
+    if (credits) setPicked(new Set(matchPayments({ credits, payments }).results.filter((r) => r.status === 'MATCH').map((r) => r.payment._id)))
+  }, [propertyId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = (text, name) => {
     try {

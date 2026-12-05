@@ -6,6 +6,7 @@ import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../com
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
+import { usePropertyStore } from '../../store/propertyStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { todayText } from '../../utils/dates'
@@ -184,7 +185,8 @@ export function SettlementPage() {
 // ------------------------------------------------------------------ all deposits
 
 export function DepositListPage() {
-  const query = useQuery({ queryKey: ['deposits'], queryFn: () => depositApi.list() })
+  const propertyId = usePropertyStore((s) => s.currentPropertyId)
+  const query = useQuery({ queryKey: ['deposits', propertyId], queryFn: () => depositApi.list(propertyId ? { propertyId } : {}) })
   const rows = asArray(query.data)
   const held = rows.filter((d) => d.status === 'HELD').reduce((t, d) => t + d.amount, 0)
 

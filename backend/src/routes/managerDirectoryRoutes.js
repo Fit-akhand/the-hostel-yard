@@ -32,7 +32,11 @@ const router = express.Router()
 router.use(protect, authorizeRoles('BUSINESS_OWNER'))
 
 router.get('/', wrap(async (req, res) => send(res, await svc.listManagers({ owner: req.user }))))
-router.get('/cards', wrap(async (req, res) => send(res, await getManagerCards(req.user))))
+router.get('/cards', wrap(async (req, res) => {
+  const propertyId = String(req.query.propertyId || '')
+  if (propertyId && !/^[a-f\d]{24}$/i.test(propertyId)) return res.status(400).json({ success: false, message: 'Invalid property id.' })
+  send(res, await getManagerCards(req.user, propertyId || null))
+}))
 router.get('/:managerId/activity', wrap(async (req, res) => send(res, await getManagerActivity(req.user, req.params.managerId))))
 router.delete('/invitations/:invitationId', wrap(async (req, res) => send(res, await svc.cancelInvitation({ owner: req.user, invitationId: req.params.invitationId }), 'Invitation cancelled.')))
 router.post('/invitations/:invitationId/resend', wrap(async (req, res) => send(res, await svc.resendInvitation({ owner: req.user, invitationId: req.params.invitationId }), 'New invitation link created.')))

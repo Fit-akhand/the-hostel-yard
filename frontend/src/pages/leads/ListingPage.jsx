@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useInProperty } from '../../store/propertyStore'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Copy, ExternalLink } from 'lucide-react'
@@ -96,7 +97,9 @@ function ListingCard({ item, orgSlug }) {
 export function ListingPage() {
   const query = useQuery({ queryKey: ['listings'], queryFn: listingApi.list, refetchOnWindowFocus: false })
   const orgSlug = query.data?.orgSlug
+  const { inProperty } = useInProperty()
   const items = query.data?.items || []
+  const shown = items.filter((i) => inProperty({ property: i.property }))
   const all = orgSlug && items.some((i) => i.listing.published) ? `${publicOrigin()}/stays/${orgSlug}` : null
 
   return (
@@ -109,7 +112,7 @@ export function ListingPage() {
       <div className="grid gap-3">
         {query.isLoading ? <TableSkeleton rows={3} /> : null}
         {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
-        {items.map((item) => <ListingCard key={item.property._id} item={item} orgSlug={orgSlug} />)}
+        {shown.map((item) => <ListingCard key={item.property._id} item={item} orgSlug={orgSlug} />)}
         {query.data && !items.length ? <EmptyState title="Add a property first" /> : null}
       </div>
     </div>

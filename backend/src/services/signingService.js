@@ -241,9 +241,10 @@ export const createAgreement = async ({ user, tenantId, terms: given }) => {
   return doc
 }
 
-export const listDocuments = async ({ user, tenantId, kind, status }) => {
+export const listDocuments = async ({ user, tenantId, propertyId, kind, status }) => {
   const allowed = await accessiblePropertyIds(user, DOC_VIEW)
-  const filter = { organization: user.organization, property: { $in: allowed } }
+  const wanted = propertyId ? allowed.filter((p) => String(p) === propertyId) : allowed
+  const filter = { organization: user.organization, property: { $in: wanted } }
   if (tenantId) filter.tenant = tenantId
   if (kind) filter.kind = kind
   if (status === 'WAITING') filter.status = { $in: ['SENT', 'TENANT_SIGNED'] }

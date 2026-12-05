@@ -674,8 +674,8 @@ export function DashboardLayout() {
 
   // Small numbers beside menu items where something is waiting.
   const waitingQuery = useQuery({
-    queryKey: ['dashboard', 'home', '', todayIndia().slice(0, 7)],
-    queryFn: () => dashboardApi.home({ month: todayIndia().slice(0, 7) }),
+    queryKey: ['dashboard', 'home', currentPropertyId, todayIndia().slice(0, 7)],
+    queryFn: () => dashboardApi.home({ month: todayIndia().slice(0, 7), ...(currentPropertyId ? { propertyId: currentPropertyId } : {}) }),
     staleTime: 60000,
     retry: false,
   })

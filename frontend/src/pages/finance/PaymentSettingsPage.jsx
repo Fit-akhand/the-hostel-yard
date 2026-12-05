@@ -28,6 +28,7 @@ export function PaymentSettingsPage() {
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const current = usePropertyStore((s) => s.currentPropertyId)
   const [chosen, setChosen] = useState('')
+  useEffect(() => setChosen(''), [current])
   const propertyId = chosen || current || ''
   const settings = useQuery({ queryKey: ['payment-settings', propertyId], queryFn: () => paymentSettingsApi.get(propertyId), enabled: Boolean(propertyId), retry: false })
   const history = useQuery({ queryKey: ['payment-history', propertyId], queryFn: () => paymentSettingsApi.history(propertyId), enabled: owner && Boolean(propertyId) })
