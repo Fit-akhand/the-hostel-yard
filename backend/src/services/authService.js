@@ -6,7 +6,6 @@ import SetupVerification from '../models/SetupVerification.js'
 import { generateAccessToken } from '../utils/token.js'
 import { phoneForms } from '../utils/loginPhone.js'
 import { startSession } from './sessionService.js'
-import { phoneForms } from '../utils/loginPhone.js'
 
 import { createOtp, verifyOtp } from './otpService.js'
 import { sendPasswordResetMessage } from '../messaging/messenger.js'

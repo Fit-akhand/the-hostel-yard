@@ -4,7 +4,6 @@ import { withdrawNotice } from './tenantService.js'
 import { createError, daysBetween, notifyStaff, startOfDay, tenantForUser } from './access.js'
 import { showDate } from '../utils/showDate.js'
 import { extensionEndedByNotice } from './extensionService.js'
-import { showDate } from '../utils/showDate.js'
 
 const noticePeriodFor = async (organization) =>
   (await FinanceSettings.findOne({ organization }).select('noticePeriodDays').lean())?.noticePeriodDays ?? 30
