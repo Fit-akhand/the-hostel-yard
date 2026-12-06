@@ -178,6 +178,7 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift
 export function RoomMap({ propertyId }) {
   const query = useQuery({ queryKey: ['room-map', propertyId], queryFn: () => roomApi.map(propertyId ? { propertyId } : {}), refetchOnMount: 'always' })
   const [only, setOnly] = useState(null)
+  const [floorFilter, setFloorFilter] = useState(null)
   const [search, setSearch] = useState('')
   const [tip, setTip] = useState(null)
   const [selection, setSelection] = useState(null)
@@ -205,22 +206,31 @@ export function RoomMap({ propertyId }) {
   const matches = (room) => !q || String(room.roomNumber).toLowerCase().includes(q) || room.beds.some((b) => `${b.resident?.name || ''} ${b.booking?.name || ''}`.toLowerCase().includes(q))
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   const addable = properties.filter((p) => p.canAddRooms)
-  const filtering = Boolean(only || q)
+  const allFloors = [...new Set(properties.flatMap((p) => asArray(p.floors).map((f) => f.floor)))].sort((a, b) => a - b)
+  const filtering = Boolean(only || q || floorFilter !== null)
   // A floor with no rooms yet is shown unless a filter or search is on.
-  const visible = (floor, list) => (filtering ? list.length > 0 : true)
+  const visible = (floor, list) => (floorFilter !== null && floor !== floorFilter ? false : filtering ? list.length > 0 : true)
 
   return (
     <div className="grid gap-5">
       {addable.length ? <div className="flex justify-end"><Button onClick={() => setAdding({ type: 'FLOOR' })}><Plus size={16} /> Add floor</Button></div> : null}
       <Card className="grid gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show beds by status">
-          <button type="button" aria-pressed={!only} onClick={() => setOnly(null)} className={cx('rounded-full border px-3 py-1.5 text-sm', !only ? 'border-ink-950 font-semibold text-ink-950' : 'border-line text-ink-600')}>All {plural(total, 'bed')}</button>
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap" role="group" aria-label="Show beds by status">
+          <button type="button" aria-pressed={!only} onClick={() => setOnly(null)} className={cx('shrink-0 rounded-full border px-3 py-1.5 text-sm transition active:scale-95', !only ? 'border-ink-950 bg-ink-950 font-semibold text-paper' : 'border-line text-ink-600')}>All {plural(total, 'bed')}</button>
           {Object.entries(BED_STATES).map(([state, meta]) => (
-            <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? null : state)} className={cx('flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm', only === state ? 'border-ink-950 font-semibold text-ink-950' : 'border-line text-ink-700')}>
+            <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? null : state)} className={cx('flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition active:scale-95', only === state ? 'border-ink-950 bg-ink-950 font-semibold text-paper' : 'border-line text-ink-700')}>
               <span className={cx('h-3.5 w-2.5 rounded-[3px]', meta.pill)} />{meta.label} {counts[state] || 0}
             </button>
           ))}
         </div>
+        {allFloors.length > 1 ? (
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap" role="group" aria-label="Filter by floor">
+            <button type="button" aria-pressed={floorFilter === null} onClick={() => setFloorFilter(null)} className={cx('shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95', floorFilter === null ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-600')}>All floors</button>
+            {allFloors.map((f) => (
+              <button key={f} type="button" aria-pressed={floorFilter === f} onClick={() => setFloorFilter(floorFilter === f ? null : f)} className={cx('shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95', floorFilter === f ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-600')}>{floorName(f)}</button>
+            ))}
+          </div>
+        ) : null}
         <div className="max-w-sm"><Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a room number or resident" aria-label="Find a room or resident" /></div>
       </Card>
 

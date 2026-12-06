@@ -105,6 +105,29 @@ export function TenantDashboardPage() {
       <Notices />
       <AddPictureReminder name={data.name} />
 
+      <div className="rounded-2xl bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 p-4 text-white shadow-[0_14px_32px_rgba(8,12,22,0.22)] sm:hidden">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">{data.property || 'My stay'}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tracking-tight">
+              {stay ? `Room ${stay.roomNumber} · Bed ${stay.bedNumber}` : 'Bed not assigned'}
+            </p>
+          </div>
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${dues.total ? 'bg-rose-500/20 text-rose-200' : 'bg-emerald-500/20 text-emerald-200'}`}>
+            {dues.total ? `${dues.count} due` : 'Paid up'}
+          </span>
+        </div>
+        <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+          <div>
+            <p className="text-xs text-white/60">{nextDue?.overdue ? 'Overdue rent' : dues.total ? 'Total pending' : 'Monthly rent'}</p>
+            <p className="mt-0.5 text-lg font-bold tabular">{formatINR(dues.total || rent?.monthly || 0)}</p>
+          </div>
+          <Link to={payTo} className="shrink-0 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-95">
+            {dues.total ? 'Pay now' : 'View rent'}
+          </Link>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat icon={CalendarClock} tone="red" label={nextDue?.overdue ? 'Rent overdue' : 'Next rent due'} value={nextDue ? formatINR(nextDue.amount) : rent ? formatINR(rent.monthly) : '—'} colorValue={Boolean(nextDue)}
           hint={nextDue ? `Due on ${formatDate(nextDue.dueDate)}` : 'Nothing due now'} footer={rent ? `Rent day: ${ordinal(rent.dueDay)} of every month` : null} to={payTo} />

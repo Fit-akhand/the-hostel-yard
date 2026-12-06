@@ -141,6 +141,38 @@ export function DashboardPage() {
         ) : <span className="text-sm text-ink-600">{formatDate(data.today)}</span>}
       </Greeting>
 
+      {collection && dues ? (
+        <div className="rounded-2xl bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 p-4 text-white shadow-[0_14px_32px_rgba(8,12,22,0.22)] sm:hidden">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">Collection · {name}</p>
+              <p className="mt-1 font-display text-3xl font-semibold tracking-tight tabular">{formatINR(collection.total)}</p>
+            </div>
+            {may(PERMISSIONS.COLLECT_RENT) ? (
+              <button type="button" onClick={() => setCollecting(true)} className="shrink-0 rounded-full bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-95">
+                + Collect
+              </button>
+            ) : null}
+          </div>
+          <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-xs">
+            <div>
+              <p className="text-white/55">Pending dues</p>
+              <p className="mt-0.5 font-semibold text-rose-300 tabular">{formatINR(dues.total)}</p>
+            </div>
+            <div>
+              <p className="text-white/55">{net ? 'Net income' : 'Today'}</p>
+              <p className="mt-0.5 font-semibold text-emerald-300 tabular">{formatINR(net ? net.total : collection.today)}</p>
+            </div>
+            {beds ? (
+              <div>
+                <p className="text-white/55">Occupancy</p>
+                <p className="mt-0.5 font-semibold tabular">{beds.occupancy}% <span className="text-white/55">({beds.vacant} free)</span></p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {daily.length ? (
         <Panel title="Daily accounts">
           {/* One row that slides sideways, so every quick action is one swipe away on any screen. */}
