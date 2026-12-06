@@ -37,14 +37,17 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
 
       <div
         className={cx(
-          'relative z-10 max-h-[90vh] w-full overflow-y-auto',
-          'border border-line bg-paper/85 glass-strong',
-          'rounded-t-[20px] shadow-[0_20px_60px_rgba(11,16,32,0.18)]',
-          'sm:rounded-[22px]',
+          'thy-sheet relative z-10 max-h-[90vh] w-full overflow-y-auto',
+          'border border-line bg-paper/90 glass-strong pb-[env(safe-area-inset-bottom)]',
+          'rounded-t-[24px] shadow-[0_20px_60px_rgba(11,16,32,0.18)]',
+          'sm:rounded-[22px] sm:pb-0',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
         )}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-paper/70 px-6 py-5 backdrop-blur">
+        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-ink-300/80" />
+        </div>
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-paper/75 px-5 py-4 backdrop-blur sm:px-6 sm:py-5">
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-ink-950">
               {title}

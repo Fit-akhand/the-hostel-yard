@@ -31,6 +31,7 @@ import {
   Menu,
   MessageSquareWarning,
   PhoneCall,
+  Plus,
   Receipt,
   Search,
   Settings2,
@@ -50,7 +51,8 @@ import { useAuthStore } from '../store/authStore'
 import { usePropertyStore } from '../store/propertyStore'
 import { NAV_GROUPS, TENANT_NAV } from '../config/navigation'
 import { canAccessNavItem } from '../config/authz'
-import { ROLES } from '../config/permissions'
+import { PERMISSIONS, ROLES } from '../config/permissions'
+import { Modal } from '../components/modals/Modal'
 import {
   notificationApi,
   propertyApi,
@@ -420,18 +422,34 @@ function SupportCard() {
    BOTTOM BAR (phones)
 ========================================================= */
 
-function BottomBar({ items, onMore }) {
-  const cell = (active) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? 'text-brand' : 'text-ink-600'}`
+function BottomBar({ items, onMore, onQuick }) {
+  const cell = (active) =>
+    `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-semibold transition-transform active:scale-95 ${
+      active ? 'text-brand' : 'text-ink-600'
+    }`
   return (
-    <nav aria-label="Quick menu" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Quick menu" className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 border-t border-line bg-card/85 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] glass-strong lg:hidden">
       {items.map(({ to, label, Icon }) => (
         <NavLink key={to} to={to} end={to === '/tenant' || to === '/dashboard'} className={({ isActive }) => cell(isActive)}>
-          <Icon size={21} aria-hidden="true" />
-          {label}
+          {({ isActive }) => (
+            <>
+              <span className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand-soft text-brand' : ''}`}>
+                <Icon size={19} aria-hidden="true" />
+              </span>
+              {label}
+            </>
+          )}
         </NavLink>
       ))}
+      {onQuick ? (
+        <button type="button" onClick={onQuick} aria-label="Quick actions" className="mx-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_4px_14px_rgba(220,38,38,0.35)] transition-transform active:scale-90">
+          <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      ) : null}
       <button type="button" onClick={onMore} className={cell(false)}>
-        <Menu size={21} aria-hidden="true" />
+        <span className="flex h-7 w-11 items-center justify-center rounded-full">
+          <Menu size={19} aria-hidden="true" />
+        </span>
         <span className="text-[11px] font-semibold">Menu</span>
       </button>
     </nav>
@@ -610,6 +628,7 @@ export function DashboardLayout() {
   const location = useLocation()
 
   const [open, setOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
 
   const currentPropertyId = usePropertyStore(
     (s) => s.currentPropertyId
@@ -784,8 +803,8 @@ export function DashboardLayout() {
         <DemoBanner />
         <MaintenanceBanner />
         {/* Header */}
-        <header className="safe-top sticky top-0 z-20 border-b border-line bg-card">
-          <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <header className="safe-top sticky top-0 z-20 border-b border-line bg-card/85 glass-strong">
+          <div className="flex h-14 items-center gap-2.5 px-3.5 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
             <button
               type="button"
               className={[
@@ -876,7 +895,42 @@ export function DashboardLayout() {
         </main>
       </div>
 
-      <BottomBar items={STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 4)} onMore={() => setOpen(true)} />
+      <BottomBar
+        items={STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)}
+        onQuick={() => setQuickOpen(true)}
+        onMore={() => setOpen(true)}
+      />
+
+      {quickOpen ? (
+        <Modal open title="Quick actions" onClose={() => setQuickOpen(false)}>
+          <div className="grid grid-cols-2 gap-3">
+            {canAccessNavItem(user, { to: '/expenses/new', permission: PERMISSIONS.ADD_EXPENSES }) ? (
+              <Link to="/expenses/new" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><Receipt size={20} /></span>
+                <span className="text-sm font-semibold text-ink-950">Add expense</span>
+              </Link>
+            ) : null}
+            {canAccessNavItem(user, { to: '/rent', permission: PERMISSIONS.VIEW_DUES }) ? (
+              <Link to="/rent" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><CircleDollarSign size={20} /></span>
+                <span className="text-sm font-semibold text-ink-950">Rent &amp; dues</span>
+              </Link>
+            ) : null}
+            {canAccessNavItem(user, { to: '/bookings/new', permission: PERMISSIONS.MANAGE_BOOKINGS }) ? (
+              <Link to="/bookings/new" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={20} /></span>
+                <span className="text-sm font-semibold text-ink-950">New booking</span>
+              </Link>
+            ) : null}
+            {canAccessNavItem(user, { to: '/rooms', permission: PERMISSIONS.VIEW_ROOMS }) ? (
+              <Link to="/rooms" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><BedDouble size={20} /></span>
+                <span className="text-sm font-semibold text-ink-950">Room map</span>
+              </Link>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
     </div>
   )
 }
@@ -891,6 +945,7 @@ export function TenantLayout() {
 
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
 
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'unread'],
@@ -950,8 +1005,8 @@ export function TenantLayout() {
         <DemoBanner />
         <MaintenanceBanner />
         {/* Header */}
-        <header className="safe-top sticky top-0 z-20 border-b border-line bg-card">
-          <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <header className="safe-top sticky top-0 z-20 border-b border-line bg-card/85 glass-strong">
+          <div className="flex h-14 items-center gap-2.5 px-3.5 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"

@@ -23,7 +23,7 @@ export function Button({
       'shadow-[0_1px_2px_rgba(18,26,47,.08),0_5px_14px_rgba(225,29,46,.12)]',
       'hover:bg-brand-dark',
       'hover:shadow-[0_4px_12px_rgba(18,26,47,.10),0_8px_22px_rgba(225,29,46,.16)]',
-      'active:translate-y-px',
+      'active:translate-y-px active:scale-[0.98]',
     ].join(' '),
 
     secondary: [
@@ -31,7 +31,7 @@ export function Button({
       'shadow-[0_1px_2px_rgba(18,26,47,.035)]',
       'hover:border-ink-200 hover:bg-card',
       'hover:shadow-[0_4px_12px_rgba(18,26,47,.06)]',
-      'active:translate-y-px',
+      'active:translate-y-px active:scale-[0.98]',
     ].join(' '),
 
     ghost: [
@@ -45,7 +45,7 @@ export function Button({
       'shadow-[0_1px_2px_rgba(18,26,47,.08)]',
       'hover:brightness-[.96]',
       'hover:shadow-[0_4px_12px_rgba(180,35,24,.16)]',
-      'active:translate-y-px',
+      'active:translate-y-px active:scale-[0.98]',
     ].join(' '),
 
     gold: [
@@ -53,7 +53,7 @@ export function Button({
       'shadow-[0_1px_2px_rgba(18,26,47,.06)]',
       'hover:brightness-[.97]',
       'hover:shadow-[0_4px_12px_rgba(18,26,47,.08)]',
-      'active:translate-y-px',
+      'active:translate-y-px active:scale-[0.98]',
     ].join(' '),
   }
 

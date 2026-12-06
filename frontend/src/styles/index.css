@@ -96,13 +96,13 @@ html[data-theme="dark"] .bg-danger { background-color: #dc2626; }
 
   --thy-bg: var(--color-paper);
   --thy-text: var(--color-ink-950);
-  --thy-orb-1: transparent;
-  --thy-orb-2: transparent;
-  --thy-orb-3: transparent;
-  --thy-sheen: transparent;
-  --thy-glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.05);
+  --thy-orb-1: rgba(220, 38, 38, 0.045);
+  --thy-orb-2: rgba(37, 99, 235, 0.045);
+  --thy-orb-3: rgba(15, 23, 42, 0.03);
+  --thy-sheen: rgba(255, 255, 255, 0.6);
+  --thy-glass-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.05);
   --thy-radius: 16px;
-  --thy-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.04);
+  --thy-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.045);
   --thy-scroll: #cbd5e1;
   --thy-scroll-hover: #94a3b8;
   --thy-focus-ring: rgba(220, 38, 38, 0.2);
@@ -261,4 +261,6 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
 /* A section that slides down under the thing that was tapped. */
 @keyframes thy-open { from { opacity: 0; transform: translateY(-8px) } to { opacity: 1; transform: translateY(0) } }
 .thy-open { animation: thy-open .22s ease-out }
-@media (prefers-reduced-motion: reduce) { .thy-open { animation: none } }
+@keyframes thy-sheet-up { from { opacity: 0; transform: translateY(20px) } to { opacity: 1; transform: translateY(0) } }
+.thy-sheet { animation: thy-sheet-up .24s cubic-bezier(0.16, 1, 0.3, 1) }
+@media (prefers-reduced-motion: reduce) { .thy-open, .thy-sheet { animation: none } }
