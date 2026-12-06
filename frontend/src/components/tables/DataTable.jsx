@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
 import {
   EmptyState,
   ErrorState,
@@ -131,37 +132,47 @@ export function DataTable({
       </div>
 
       {/* Mobile */}
-      <div className="grid gap-3 md:hidden">
+      <div className="grid gap-2.5 md:hidden">
         {safeRows.map((row) => {
           const id = row._id || row.id
+          const [primary, ...rest] = safeColumns
+          const secondary = rest.slice(0, 4)
+          const clickable = Boolean(rowTo || onRowClick)
 
           const content = (
             <div
               className={cx(
-                'rounded-xl border border-line/80 bg-card p-4',
-                'shadow-[0_1px_2px_rgba(18,26,47,.03)]',
-                'transition-all duration-200',
-                'hover:border-ink-200 hover:shadow-md'
+                'rounded-2xl border border-line/80 bg-card p-4',
+                'shadow-[0_1px_3px_rgba(15,23,42,0.04)]',
+                'transition-all duration-150',
+                clickable && 'active:scale-[0.99] hover:border-ink-200 hover:shadow-md'
               )}
             >
-              <div className="grid gap-3">
-                {safeColumns.slice(0, 6).map((col) => (
-                  <div
-                    key={col.key}
-                    className="flex items-start justify-between gap-4"
-                  >
-                    <span className="shrink-0 text-xs font-medium text-ink-400">
-                      {col.header}
-                    </span>
-
-                    <span className="min-w-0 text-right text-sm font-medium text-ink-900">
-                      {col.render
-                        ? col.render(row)
-                        : row[col.key]}
-                    </span>
+              {primary ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 text-[15px] font-semibold text-ink-950">
+                    {primary.render ? primary.render(row) : row[primary.key]}
                   </div>
-                ))}
-              </div>
+                  {clickable ? (
+                    <ChevronRight size={17} className="shrink-0 text-ink-400" aria-hidden="true" />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {secondary.length ? (
+                <div className={cx('grid grid-cols-2 gap-x-4 gap-y-2.5', primary && 'mt-3 border-t border-line/60 pt-3')}>
+                  {secondary.map((col) => (
+                    <div key={col.key} className="min-w-0">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-ink-400">
+                        {col.header}
+                      </p>
+                      <div className="mt-0.5 truncate text-sm font-medium text-ink-900 tabular">
+                        {col.render ? col.render(row) : row[col.key]}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           )
 
