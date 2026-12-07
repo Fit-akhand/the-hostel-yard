@@ -1,17 +1,15 @@
 import jwt from 'jsonwebtoken'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+export const SESSION_IDLE_MS = 2 * DAY_MS
 
 // The access token is short-lived; the sign-in behind it is renewed with a refresh token.
 export const ACCESS_MS = 15 * 60 * 1000
 // Tokens made before refresh tokens existed carry no version and are no longer accepted.
 export const TOKEN_VERSION = 2
 
-// How long a sign-in lasts: one day, or fifteen when the person asked to stay signed in.
-export const sessionFor = (rememberMe) => {
-  const days = rememberMe ? 15 : 1
-  return { expiresIn: `${days}d`, ms: days * DAY_MS }
-}
+// Every sign-in lasts 2 days of inactivity and extends by another 2 days whenever renewed.
+export const sessionFor = () => ({ expiresIn: '2d', ms: SESSION_IDLE_MS })
 
 export const generateAccessToken = (user, sessionId = null, expiresIn = ACCESS_MS / 1000) =>
   jwt.sign(

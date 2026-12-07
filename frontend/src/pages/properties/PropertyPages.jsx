@@ -6,6 +6,9 @@ import { Button, Card, Field, Input, PageHeader, Select } from '../../components
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
+import { authApi } from '../../services/authApi'
+import { Modal } from '../../components/modals/Modal'
+import { MyProfilePicture } from '../../components/people/ProfilePicture'
 
 const TYPES = ['PG', 'HOSTEL', 'HOTEL', 'FLAT', 'OTHER']
 
@@ -128,9 +131,35 @@ export function OrganizationPage() {
 
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user)
+  const setUser = useAuthStore((s) => s.setUser)
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(user?.name || '')
+
+  const save = useMutation({
+    mutationFn: () => authApi.updateMe({ name: name.trim() }),
+    onSuccess: (updated) => {
+      if (updated) setUser(updated)
+      toast.success('Profile updated.')
+      setEditing(false)
+    },
+    onError: (err) => toast.error(err.message),
+  })
+
   return (
-    <div className="max-w-xl">
-      <PageHeader title="Profile" />
+    <div className="grid max-w-xl gap-4">
+      <PageHeader
+        title="Profile"
+        actions={
+          !user?.isDemo && !user?.isMaintenance ? (
+            <Button variant="secondary" onClick={() => { setName(user?.name || ''); setEditing(true) }}>
+              Edit profile
+            </Button>
+          ) : null
+        }
+      />
+
+      {!user?.isDemo && !user?.isMaintenance ? <MyProfilePicture name={user?.name} /> : null}
+
       <Card className="p-6">
         <dl className="grid gap-4">
           <Item label="Name" value={user?.name} />
@@ -139,6 +168,39 @@ export function ProfilePage() {
           <Item label="Role" value={user?.role?.replaceAll('_', ' ')} />
         </dl>
       </Card>
+
+      {editing ? (
+        <Modal
+          open
+          title="Edit profile"
+          onClose={() => setEditing(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button type="submit" form="edit-profile-form" loading={save.isPending} disabled={name.trim().length < 2}>
+                Save changes
+              </Button>
+            </>
+          }
+        >
+          <form
+            id="edit-profile-form"
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate()
+            }}
+          >
+            <MyProfilePicture name={name || user?.name} />
+            <Field label="Name" required>
+              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+            </Field>
+            <Field label="Phone" hint="Mobile number cannot be changed here.">
+              <Input value={user?.phone || ''} disabled />
+            </Field>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   )
 }

@@ -54,4 +54,7 @@ export const authApi = {
 
   resetPassword: async (body) =>
     unwrap(await apiClient.post('/auth/reset-password', body)),
+
+  updateMe: async (body) =>
+    pickData(unwrap(await apiClient.patch('/auth/me', body)), 'user'),
 }

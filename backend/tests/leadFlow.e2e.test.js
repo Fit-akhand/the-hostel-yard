@@ -898,7 +898,7 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await call('cleaner', 'GET', '/tenants/cards')).status, 403)
   })
 
-  it('signs in for 1 day, or 15 days when asked to stay signed in', async () => {
+  it('signs in for 2 days of inactivity and extends by 2 days when renewed', async () => {
     const bcrypt = (await import('bcryptjs')).default
     const jwt = (await import('jsonwebtoken')).default
     await mongoose.models.User.updateOne({ email: 'business_owner1@hy-e2e.test' }, { passwordHash: await bcrypt.hash('Session-Test-1', 4) })
@@ -919,17 +919,17 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
       return { status: response.status, ...cookies(response) }
     }
     const day = 24 * 60 * 60
-    for (const [extra, days] of [[{}, 1], [{ rememberMe: false }, 1], [{ rememberMe: true }, 15]]) {
+    for (const extra of [{}, { rememberMe: false }, { rememberMe: true }]) {
       const result = await signIn(extra)
-      assert.deepEqual([result.status, result.accessMaxAge, result.life, result.refresh.maxAge, result.refresh.path], [200, 900, 900, days * day, '/api/auth'])
+      assert.deepEqual([result.status, result.accessMaxAge, result.life, result.refresh.maxAge, result.refresh.path], [200, 900, 900, 2 * day, '/api/auth'])
     }
 
-    // Renewing gives a new pair each time; the sign-in still ends when it was going to.
+    // Renewing gives a new pair each time and extends the 2-day inactivity window.
     const first = await signIn({})
     const second = await renew(first.refresh.value)
     assert.equal(second.status, 200)
     assert.notEqual(second.refresh.value, first.refresh.value)
-    assert.ok(second.refresh.maxAge <= day && second.refresh.maxAge > day - 120)
+    assert.equal(second.refresh.maxAge, 2 * day)
     assert.equal((await renew(first.refresh.value)).status, 200, 'two tabs renewing at once')
     const third = await renew(second.refresh.value)
     assert.equal((await renew(first.refresh.value)).status, 401, 'an old token coming back ends the sign-in')

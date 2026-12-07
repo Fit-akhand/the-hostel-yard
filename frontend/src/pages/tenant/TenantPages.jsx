@@ -1,5 +1,4 @@
 import { Link, useSearchParams } from 'react-router-dom'
-import { MyProfilePicture } from '../../components/people/ProfilePicture'
 import { useAuthStore } from '../../store/authStore'
 import { ProfilePage } from '../properties/PropertyPages'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
@@ -343,11 +342,5 @@ export function TenantNotificationsPage() {
 }
 
 export function TenantProfilePage() {
-  const user = useAuthStore((s) => s.user)
-  return (
-    <div className="grid max-w-xl gap-4">
-      <MyProfilePicture name={user?.name} />
-      <ProfilePage />
-    </div>
-  )
+  return <ProfilePage />
 }

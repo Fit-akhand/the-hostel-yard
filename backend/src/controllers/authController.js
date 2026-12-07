@@ -102,26 +102,58 @@ export const login = async (req, res, next) => {
   }
 }
 
+import User from '../models/User.js'
+import Tenant from '../models/Tenant.js'
+
+const serializeUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  phone: user.phone,
+  email: user.email,
+  role: user.role,
+  organization: user.organization,
+  profilePhoto: user.profilePhoto,
+  isPhoneVerified: user.isPhoneVerified,
+  isEmailVerified: user.isEmailVerified,
+  status: user.status,
+  isDemo: Boolean(user.isDemo),
+  ...(user.isMaintenance ? { isMaintenance: true, viewingAs: user.viewingAs, maintenanceName: user.maintenanceName } : {}),
+})
+
 export const getMe = async (req, res, next) => {
   try {
     res.status(200).json({
       success: true,
       data: {
-        user: {
-          id: req.user._id,
-          name: req.user.name,
-          phone: req.user.phone,
-          email: req.user.email,
-          role: req.user.role,
-          organization: req.user.organization,
-          profilePhoto: req.user.profilePhoto,
-          isPhoneVerified: req.user.isPhoneVerified,
-          isEmailVerified: req.user.isEmailVerified,
-          status: req.user.status,
-          isDemo: Boolean(req.user.isDemo),
-          ...(req.user.isMaintenance ? { isMaintenance: true, viewingAs: req.user.viewingAs, maintenanceName: req.user.maintenanceName } : {}),
-        },
+        user: serializeUser(req.user),
       },
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const updateMe = async (req, res, next) => {
+  try {
+    if (req.user.isMaintenance) {
+      return res.status(403).json({ success: false, message: 'Maintenance access is view-only.' })
+    }
+    const name = String(req.body.name || '').trim()
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: { name } },
+      { new: true, runValidators: true }
+    )
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Account not found.' })
+    }
+    if (updated.role === 'TENANT') {
+      await Tenant.updateMany({ user: updated._id }, { $set: { name } })
+    }
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated.',
+      data: { user: serializeUser(updated) },
     })
   } catch (error) {
     next(error)

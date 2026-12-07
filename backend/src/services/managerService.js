@@ -289,14 +289,18 @@ export const activateManager = async ({
     throw error
   }
 
-  // Make sure the phone wasn't registered
-  // after the invitation was created.
   const existingUser =
     await User.findOne({
       phone: invitation.phone,
     })
 
-  if (existingUser) {
+  const rejoining =
+    existingUser &&
+    existingUser.status === 'INVITED' &&
+    existingUser.role === 'PROPERTY_MANAGER' &&
+    String(existingUser.organization) === String(invitation.organization)
+
+  if (existingUser && !rejoining) {
     const error = new Error(
       'An account with this phone number already exists.'
     )
@@ -308,25 +312,34 @@ export const activateManager = async ({
   const passwordHash =
     await bcrypt.hash(password, 12)
 
-  const user = await User.create({
-  name: invitation.managerName,
-  phone: invitation.phone,
-  email: invitation.email,
-  organization: invitation.organization,
-  role: 'PROPERTY_MANAGER',
-  status: 'ACTIVE',
-  passwordHash,
-  isPhoneVerified: false,
-})
+  let user
+  if (rejoining) {
+    existingUser.passwordHash = passwordHash
+    existingUser.status = 'ACTIVE'
+    await existingUser.save()
+    user = existingUser
+  } else {
+    user = await User.create({
+      name: invitation.managerName,
+      phone: invitation.phone,
+      email: invitation.email,
+      organization: invitation.organization,
+      role: 'PROPERTY_MANAGER',
+      status: 'ACTIVE',
+      passwordHash,
+      isPhoneVerified: false,
+    })
+  }
 
   const assignment =
-    await PropertyManagerAssignment.create({
+    (await PropertyManagerAssignment.findOne({ manager: user._id, property: invitation.property })) ||
+    (await PropertyManagerAssignment.create({
       manager: user._id,
       property: invitation.property,
       assignedBy: invitation.invitedBy,
       permissions: invitation.permissions,
       status: 'ACTIVE',
-    })
+    }))
 
   invitation.status = 'ACTIVATED'
   invitation.activatedAt = new Date()

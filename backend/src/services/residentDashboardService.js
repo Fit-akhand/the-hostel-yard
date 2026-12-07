@@ -19,13 +19,25 @@ import { getMenuForResident } from './foodMenuService.js'
 
 const UNPAID = ['PENDING', 'PARTIAL', 'OVERDUE']
 
-// Whom a resident rings: the property's manager, otherwise the business.
-const contactFor = async (organization, property) => {
-  const assignment = await PropertyManagerAssignment.findOne({ property, status: 'ACTIVE' }).sort({ createdAt: -1 }).populate('manager', 'name phone status').lean()
-  if (assignment?.manager?.phone && assignment.manager.status === 'ACTIVE') return { name: assignment.manager.name, phone: assignment.manager.phone, role: 'Property manager' }
+// Whom a resident rings: all active managers assigned to their property, otherwise the business.
+const contactsFor = async (organization, property) => {
+  const assignments = await PropertyManagerAssignment.find({ property, status: 'ACTIVE' })
+    .sort({ createdAt: -1 })
+    .populate('manager', 'name phone status')
+    .lean()
+  const seen = new Set()
+  const managers = []
+  for (const a of assignments) {
+    const m = a.manager
+    if (m?.phone && m.status === 'ACTIVE' && !seen.has(String(m._id))) {
+      seen.add(String(m._id))
+      managers.push({ name: m.name, phone: m.phone, role: 'Property manager' })
+    }
+  }
+  if (managers.length) return managers
   const business = await Organization.findById(organization).select('name phone owner').populate('owner', 'name phone').lean()
   const phone = business?.phone || business?.owner?.phone
-  return phone ? { name: business.phone ? business.name : business.owner.name, phone, role: 'Management' } : null
+  return phone ? [{ name: business.phone ? business.name : business.owner.name, phone, role: 'Management' }] : []
 }
 
 export const getResidentDashboard = async (user) => {
@@ -33,7 +45,7 @@ export const getResidentDashboard = async (user) => {
   const property = tenant.property?._id || tenant.property
   const mine = { organization: tenant.organization, tenant: tenant._id }
 
-  const [allocation, plan, dues, payments, deposit, documents, settings, complaints, menu, announcements, contact] = await Promise.all([
+  const [allocation, plan, dues, payments, deposit, documents, settings, complaints, menu, announcements, contacts] = await Promise.all([
     Allocation.findOne({ tenant: tenant._id, status: 'ACTIVE' }).populate('room', 'roomNumber type floor').populate('bed', 'bedNumber').lean(),
     RentPlan.findOne({ ...mine, status: 'ACTIVE' }).select('monthlyRent dueDay').lean(),
     RentDue.find({ ...mine, status: { $in: UNPAID } }).sort({ dueDate: 1 }).lean(),
@@ -44,7 +56,7 @@ export const getResidentDashboard = async (user) => {
     Complaint.countDocuments({ ...mine, status: { $nin: ['RESOLVED', 'CLOSED', 'CANCELLED'] } }),
     getMenuForResident(user),
     getAnnouncements({ user, query: {} }),
-    contactFor(tenant.organization, property),
+    contactsFor(tenant.organization, property),
   ])
 
   const today = todayInIndia()
@@ -80,6 +92,7 @@ export const getResidentDashboard = async (user) => {
       meals: (menu.meals || []).map((meal) => ({ meal, time: menu.timings?.[meal] || '', items: (menu.entries || []).find((e) => e.day === menu.today && e.meal === meal)?.items || '' })),
     },
     announcements: announcements.filter((a) => a.status === 'PUBLISHED').slice(0, 3).map((a) => ({ _id: a._id, title: a.title, message: a.message, type: a.type, date: a.publishedAt || a.createdAt })),
-    contact,
+    contact: contacts[0] || null,
+    contacts,
   }
 }

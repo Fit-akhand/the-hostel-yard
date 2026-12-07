@@ -257,6 +257,7 @@ export const managerApi = {
   assign: (id, body) => mutate('post', `/managers/${id}/properties`, body, 'manager'),
   unassign: (id, propertyId) => apiClient.delete(`/managers/${id}/properties/${propertyId}`).then(unwrap),
   resendInvitation: (invitationId) => mutate('post', `/managers/invitations/${invitationId}/resend`, {}),
+  reinvite: (managerId) => mutate('post', `/managers/${managerId}/reinvite`, {}),
   cancelInvitation: (invitationId) => apiClient.delete(`/managers/invitations/${invitationId}`).then(unwrap),
 }
 
@@ -280,6 +281,7 @@ export const staffApi = {
   getInvitation: (token) =>
     apiClient.get(`/staff/invitations/${token}`).then((r) => r.data.data || r.data),
   activate: (body) => apiClient.post('/staff/invitations/activate', body).then((r) => r.data),
+  reinvite: (staffId) => apiClient.post(`/staff/${staffId}/reinvite`).then((r) => r.data.data || r.data),
 }
 
 export const notificationApi = {
@@ -438,16 +440,16 @@ export const listingApi = {
 
 // The resident's own profile picture, and the team's view of it.
 export const pictureApi = {
-  info: () => get('/me/photo/info'),
-  mineUrl: () => `${apiClient.defaults.baseURL}/me/photo`,
+  info: () => get('/auth/me/photo/info'),
+  mineUrl: () => `${apiClient.defaults.baseURL}/auth/me/photo`,
   // The date in the address makes a new picture show at once.
   residentUrl: (tenantId, at) => `${apiClient.defaults.baseURL}/tenants/${tenantId}/profile-picture${at ? `?v=${encodeURIComponent(at)}` : ''}`,
   save: (file) => {
     const form = new FormData()
     form.append('file', file)
-    return apiClient.post('/me/photo', form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+    return apiClient.post('/auth/me/photo', form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
   },
-  remove: () => apiClient.delete('/me/photo').then((r) => pickData(unwrap(r))),
+  remove: () => apiClient.delete('/auth/me/photo').then((r) => pickData(unwrap(r))),
 }
 
 // Signed-in resident (tenant portal).

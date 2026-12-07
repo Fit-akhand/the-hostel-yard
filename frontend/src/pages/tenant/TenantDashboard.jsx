@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -9,6 +10,7 @@ import { Badge, Button, Card, ErrorState, Skeleton } from '../../components/ui'
 import { DocumentThumbs } from '../../components/docs/DocumentThumbs'
 import { Empty, Greeting, IconCircle, Line, Panel, QuickActions, Stat } from '../../components/dashboard/parts'
 import { AddPictureReminder } from '../../components/people/ProfilePicture'
+import { Modal } from '../../components/modals/Modal'
 import { floorName } from '../inventory/RoomMapForms'
 import { formatDate, formatINR } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
@@ -65,6 +67,7 @@ function Notices() {
 }
 
 export function TenantDashboardPage() {
+  const [callOpen, setCallOpen] = useState(false)
   const home = useQuery({ queryKey: ['resident-home'], queryFn: residentApi.dashboard, refetchOnMount: 'always' })
 
   if (home.isLoading) {
@@ -79,7 +82,8 @@ export function TenantDashboardPage() {
   if (home.isError) return <ErrorState message={home.error.message} onRetry={() => home.refetch()} />
 
   const data = home.data
-  const { stay, agreement, nextDue, dues, lastPayment, deposit, rent, contact } = data
+  const { stay, agreement, nextDue, dues, lastPayment, deposit, rent, contact, contacts: rawContacts } = data
+  const contacts = rawContacts?.length ? rawContacts : (contact ? [contact] : [])
   const [agreementLabel, agreementTone] = AGREEMENT[agreement.state]
   const payTo = nextDue ? `/tenant/payments?due=${nextDue._id}` : '/tenant/payments'
   const receipt = lastPayment ? `/tenant/receipts/${lastPayment._id}` : null
@@ -91,7 +95,7 @@ export function TenantDashboardPage() {
     { label: 'Raise complaint', icon: MessageSquareWarning, tone: 'purple', to: '/tenant/complaints' },
     { label: 'My documents', icon: FileText, tone: 'orange', to: '/tenant/documents' },
     receipt && { label: 'Last receipt', icon: Download, tone: 'blue', to: receipt },
-    call && { label: 'Call manager', icon: Phone, tone: 'green', href: call },
+    contacts.length && { label: 'Call manager', icon: Phone, tone: 'green', onClick: () => setCallOpen(true) },
   ].filter(Boolean)
 
   return (
@@ -214,15 +218,47 @@ export function TenantDashboardPage() {
           ) : <Empty>The food menu for today has not been added.</Empty>}
         </Panel>
         <Panel title="Need help?" className="xl:col-span-3">
-          <p className="text-sm text-ink-600">{contact ? `${contact.role}: ${contact.name}` : 'Please speak to the staff at your property.'}</p>
-          {contact ? (
+          <p className="text-sm text-ink-600">
+            {contacts.length > 1
+              ? `${contacts.length} managers are assigned to your property.`
+              : contact
+                ? `${contact.role}: ${contact.name}`
+                : 'Please speak to the staff at your property.'}
+          </p>
+          {contacts.length ? (
             <div className="mt-3 grid gap-2">
-              <a href={call}><Button className="w-full"><Phone size={16} /> {contact.phone}</Button></a>
+              {contacts.length > 1 ? (
+                <Button className="w-full" onClick={() => setCallOpen(true)}><Phone size={16} /> Call manager</Button>
+              ) : (
+                <a href={call}><Button className="w-full"><Phone size={16} /> {contact.phone}</Button></a>
+              )}
               <Link to="/tenant/complaints"><Button variant="secondary" className="w-full">Raise a complaint{data.openComplaints ? ` (${data.openComplaints} open)` : ''}</Button></Link>
             </div>
           ) : null}
         </Panel>
       </div>
+
+      {callOpen ? (
+        <Modal open title="Call manager" onClose={() => setCallOpen(false)}>
+          <div className="grid gap-2.5">
+            {contacts.map((c) => (
+              <a
+                key={`${c.phone}-${c.name}`}
+                href={`tel:${c.phone}`}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-3.5 transition hover:border-brand/40 active:scale-[0.99]"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-ink-950">{c.name}</p>
+                  <p className="text-xs text-ink-500">{c.role} · <span className="tabular font-medium text-ink-700">{c.phone}</span></p>
+                </div>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                  <Phone size={18} aria-hidden="true" />
+                </span>
+              </a>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
     </div>
   )
 }

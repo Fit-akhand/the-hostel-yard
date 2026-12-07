@@ -236,6 +236,8 @@ export function ManagerDetailPage() {
   const [drafts, setDrafts] = useState({})
   const [addOpen, setAddOpen] = useState(false)
   const [add, setAdd] = useState({ propertyId: '', permissions: [] })
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteLink, setInviteLink] = useState('')
 
   useEffect(() => {
     if (!m) return
@@ -266,6 +268,10 @@ export function ManagerDetailPage() {
     mutationFn: () => managerApi.assign(id, add),
     onSuccess: () => { toast.success('Property assigned.'); setAddOpen(false); setAdd({ propertyId: '', permissions: [] }); refresh() }, onError: fail,
   })
+  const reinvite = useMutation({
+    mutationFn: () => managerApi.reinvite(id),
+    onSuccess: (res) => { setInviteLink(res?.invitationLink || ''); toast.success('Old password erased. New invitation link created.'); refresh() }, onError: fail,
+  })
 
   if (query.isLoading) return <p className="text-sm text-ink-600">Loading…</p>
   if (query.error) return <p className="text-sm text-danger">{query.error.message}</p>
@@ -284,6 +290,7 @@ export function ManagerDetailPage() {
             <a href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to The Hostel Yard here: ${publicOrigin()}/login`)}`} target="_blank" rel="noreferrer">
               <Button variant="secondary">Message on WhatsApp</Button>
             </a>
+            <Button variant="secondary" onClick={() => { setInviteLink(''); setInviteOpen(true) }}>Re-invite</Button>
             <Button variant={m.status === 'ACTIVE' ? 'danger' : 'primary'} loading={setStatus.isPending} onClick={() => setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}>
               {m.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
             </Button>
@@ -321,6 +328,20 @@ export function ManagerDetailPage() {
           <PermissionPicker allowed={MANAGER_ALLOWED_PERMISSIONS} value={drafts[p._id] || []} onChange={(permissions) => setDrafts({ ...drafts, [p._id]: permissions })} />
         </Card>
       ))}
+
+      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title={`Re-invite ${m.name}`}>
+        {!inviteLink ? (
+          <div className="grid gap-4">
+            <p className="text-sm text-ink-600">This will erase their old password and sign them out everywhere. They will need to set a new password using the new link.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setInviteOpen(false)}>Cancel</Button>
+              <Button variant="danger" loading={reinvite.isPending} onClick={() => reinvite.mutate()}>Erase password &amp; create link</Button>
+            </div>
+          </div>
+        ) : (
+          <InviteShare link={inviteLink} name={m.name} phone={m.phone} role="a property manager" property={m.properties?.[0]?.name} inviter="The Hostel Yard" />
+        )}
+      </Modal>
 
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Assign another property" wide>
         <div className="grid gap-4">
@@ -480,6 +501,8 @@ export function StaffDetailPage() {
   const [permissions, setPermissions] = useState([])
   const [statusOpen, setStatusOpen] = useState(false)
   const [nextStatus, setNextStatus] = useState('SUSPENDED')
+  const [reinviteOpen, setReinviteOpen] = useState(false)
+  const [reinviteLink, setReinviteLink] = useState('')
   useEffect(() => {
     if (!s) return
     setDesignation(s.designation || '')
@@ -495,6 +518,11 @@ export function StaffDetailPage() {
     onSuccess: () => { toast.success('Status updated.'); setStatusOpen(false) },
     onError: (e) => toast.error(e.message),
   })
+  const reinvite = useMutation({
+    mutationFn: () => staffApi.reinvite(staffId),
+    onSuccess: (res) => { setReinviteLink(res?.invitationLink || ''); toast.success('Old password erased. New invitation link created.') },
+    onError: (e) => toast.error(e.message),
+  })
   return (
     <div className="max-w-3xl">
       <PageHeader title={s?.staff?.name || s?.staffName || 'Staff'} description={nameOf(s?.property)} />
@@ -503,11 +531,25 @@ export function StaffDetailPage() {
         <StatusBadge status={s?.status} />
         <Field label="Designation"><Input value={designation} onChange={(e) => setDesignation(e.target.value)} /></Field>
         <PermissionPicker allowed={STAFF_ALLOWED_PERMISSIONS} value={permissions} onChange={setPermissions} />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={() => save.mutate()} loading={save.isPending}>Save</Button>
           <Button variant="secondary" onClick={() => setStatusOpen(true)}>Change status</Button>
+          {s?.status !== 'REMOVED' ? <Button variant="secondary" onClick={() => { setReinviteLink(''); setReinviteOpen(true) }}>Re-invite</Button> : null}
         </div>
       </Card>
+      <Modal open={reinviteOpen} onClose={() => setReinviteOpen(false)} title={`Re-invite ${s?.staff?.name || s?.staffName || 'staff'}`}>
+        {!reinviteLink ? (
+          <div className="grid gap-4">
+            <p className="text-sm text-ink-600">This will erase their old password and sign them out everywhere. They will need to set a new password using the new link.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setReinviteOpen(false)}>Cancel</Button>
+              <Button variant="danger" loading={reinvite.isPending} onClick={() => reinvite.mutate()}>Erase password &amp; create link</Button>
+            </div>
+          </div>
+        ) : (
+          <InviteShare link={reinviteLink} name={s?.staff?.name || s?.staffName} phone={s?.staff?.phone || s?.phone} role="staff" property={nameOf(s?.property)} inviter="The Hostel Yard" />
+        )}
+      </Modal>
       <ConfirmDialog
         open={statusOpen}
         title="Change staff status?"

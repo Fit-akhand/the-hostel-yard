@@ -55,6 +55,17 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
+    profilePicture: {
+      type: new mongoose.Schema({ storage: String, publicId: String, resourceType: String, format: String, fileId: mongoose.Schema.Types.ObjectId, mimeType: String, bytes: Number }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+
+    profilePictureAt: {
+      type: Date,
+      default: null,
+    },
+
     isPhoneVerified: {
       type: Boolean,
       default: false,

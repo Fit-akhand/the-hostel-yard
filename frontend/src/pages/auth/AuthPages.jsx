@@ -10,7 +10,7 @@ import { toast } from '../../store/toastStore'
 import { passwordStrength } from '../../utils/format'
 import { managerApi, staffApi, tenantApi } from '../../services/apis'
 import { homePath } from '../../config/authz'
-import { InstallTip, isInstalledApp } from '../../components/auth/InstallTip'
+import { InstallTip } from '../../components/auth/InstallTip'
 
 // The sign-in forms are plain full screens on a phone, like an app's, and a card only on bigger screens.
 function AuthPanel({ children }) {
@@ -49,8 +49,6 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  // Opened from the home screen it stays signed in, like an app. The tick box is still there to change it.
-  const [rememberMe, setRememberMe] = useState(() => isInstalledApp())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [errors, setErrors] = useState({})
@@ -61,7 +59,7 @@ export function LoginPage() {
     setError('')
     setErrors({})
     try {
-      const user = await login({ identifier, password, rememberMe })
+      const user = await login({ identifier, password })
       toast.success('Welcome back.')
       navigate(homePath(user.role), { replace: true })
     } catch (err) {
@@ -96,13 +94,6 @@ export function LoginPage() {
           <Input id="identifier" className="!h-12 sm:!h-11" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" />
         </Field>
         <PasswordField id="password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
-        <label className="flex items-start gap-2.5 text-sm text-ink-800">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
-          <span>
-            Keep me signed in for 15 days
-            <span className="block text-xs text-ink-600">{rememberMe ? 'Use this only on your own phone or computer.' : 'Otherwise you stay signed in for 1 day.'}</span>
-          </span>
-        </label>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Button type="submit" loading={loading} className="w-full !h-12 text-base sm:!h-11 sm:text-[15px]" size="lg">
           Sign in
@@ -394,6 +385,10 @@ export function AcceptTenantPage() {
         <Button type="submit" loading={loading} disabled={!token}>
           Activate
         </Button>
+        <p className="text-center text-sm text-ink-600">
+          Already set your password?{' '}
+          <Link to="/login" className="font-semibold text-brand hover:underline">Sign in</Link>
+        </p>
       </form>
     </AuthPanel>
   )
@@ -438,6 +433,10 @@ export function ActivateManagerPage() {
         <Button type="submit" loading={loading}>
           Activate
         </Button>
+        <p className="text-center text-sm text-ink-600">
+          Already set your password?{' '}
+          <Link to="/login" className="font-semibold text-brand hover:underline">Sign in</Link>
+        </p>
       </form>
     </AuthPanel>
   )
@@ -480,6 +479,10 @@ export function ActivateStaffPage() {
         <Button type="submit" loading={loading}>
           Activate
         </Button>
+        <p className="text-center text-sm text-ink-600">
+          Already set your password?{' '}
+          <Link to="/login" className="font-semibold text-brand hover:underline">Sign in</Link>
+        </p>
       </form>
     </AuthPanel>
   )

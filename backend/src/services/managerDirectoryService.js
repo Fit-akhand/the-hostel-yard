@@ -2,6 +2,7 @@ import User from '../models/User.js'
 import Property from '../models/Property.js'
 import ManagerInvitation from '../models/ManagerInvitation.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
+import PasswordResetToken from '../models/PasswordResetToken.js'
 import { MANAGER_ALLOWED_PERMISSIONS, RETIRED_PERMISSIONS } from '../constants/managerPermissions.js'
 import { generateInvitationToken } from '../utils/invitationToken.js'
 import { sendInvitationMessage } from './eventMessaging.js'
@@ -126,5 +127,53 @@ export const resendInvitation = async ({ owner, invitationId }) => {
     expiresAt: invitation.expiresAt,
     manager: { name: invitation.managerName, phone: invitation.phone },
     property: { name: invitation.property?.name },
+  }
+}
+
+// Re-invites an existing manager: erases their old password, invalidates active sessions,
+// and sends a fresh activation link so they must set a new password.
+export const reinviteManager = async ({ owner, managerId }) => {
+  const manager = await loadManager(owner, managerId)
+  const assignment = await PropertyManagerAssignment.findOne({ manager: manager._id, status: 'ACTIVE' }).populate('property', 'name permissions')
+  const property = assignment?.property || await Property.findOne({ organization: owner.organization, deletedAt: null }).select('name')
+  if (!property) throw fail('Assign a property to this manager before re-inviting.', 400)
+
+  manager.passwordHash = null
+  manager.status = 'INVITED'
+  manager.tokenVersion = (manager.tokenVersion || 0) + 1
+  await manager.save()
+  await PasswordResetToken.deleteMany({ user: manager._id })
+
+  await ManagerInvitation.updateMany(
+    { organization: owner.organization, phone: manager.phone, status: 'PENDING' },
+    { $set: { status: 'CANCELLED' } }
+  )
+
+  const { token, tokenHash } = generateInvitationToken()
+  const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+  await ManagerInvitation.create({
+    organization: owner.organization,
+    property: property._id,
+    invitedBy: owner._id,
+    managerName: manager.name,
+    phone: manager.phone,
+    email: manager.email || null,
+    permissions: assignment?.permissions?.length ? assignment.permissions : [],
+    invitationTokenHash: tokenHash,
+    status: 'PENDING',
+    expiresAt,
+  })
+
+  const invitationLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/manager/activate/${token}`
+  await sendInvitationMessage({
+    organization: owner.organization, property: property._id, propertyName: property.name, inviterName: owner.name,
+    name: manager.name, role: 'a property manager', link: invitationLink, phone: manager.phone, email: manager.email,
+  })
+
+  return {
+    invitationLink,
+    expiresAt,
+    manager: { name: manager.name, phone: manager.phone },
+    property: { name: property.name },
   }
 }

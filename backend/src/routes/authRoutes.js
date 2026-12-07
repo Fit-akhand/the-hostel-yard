@@ -6,12 +6,17 @@ import {
   login,
   demoLogin,
   getMe,
+  updateMe,
   logout,
   refresh,
   ownerTest,
   forgotPassword,
   resetPassword,
 } from '../controllers/authController.js'
+import { z } from 'zod'
+import { kycUpload } from '../middlewares/kycUpload.js'
+import { sendKycFile } from '../services/kycStorage.js'
+import { removeUserPicture, saveUserPicture, userPicture, userPictureInfo } from '../services/profilePictureService.js'
 
 import { validate } from '../middlewares/validateMiddleware.js'
 import { protect } from '../middlewares/authMiddleware.js'
@@ -89,6 +94,36 @@ router.post(
 )
 
 router.get('/me', protect, getMe)
+router.patch('/me', protect, validate(z.object({ name: z.string().trim().min(2, 'Enter at least 2 characters.').max(100) }).strict()), updateMe)
+
+router.get('/me/photo/info', protect, async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await userPictureInfo(req.user) })
+  } catch (error) {
+    next(error)
+  }
+})
+router.get('/me/photo', protect, async (req, res, next) => {
+  try {
+    await sendKycFile(res, await userPicture(req.user))
+  } catch (error) {
+    next(error)
+  }
+})
+router.post('/me/photo', protect, kycUpload, async (req, res, next) => {
+  try {
+    res.status(201).json({ success: true, message: 'Picture saved.', data: await saveUserPicture(req.user, req.file) })
+  } catch (error) {
+    next(error)
+  }
+})
+router.delete('/me/photo', protect, async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, message: 'Picture removed.', data: await removeUserPicture(req.user) })
+  } catch (error) {
+    next(error)
+  }
+})
 
 router.post('/refresh', refreshLimit, refresh)
 

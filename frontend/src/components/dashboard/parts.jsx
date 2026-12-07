@@ -115,7 +115,7 @@ export function QuickActions({ items, className }) {
   return (
     <Panel title="Quick actions" className={className}>
       <ul className="grid grid-cols-3 gap-2.5">
-        {items.map(({ label, icon, tone, to, href }) => {
+        {items.map(({ label, icon, tone, to, href, onClick }) => {
           const body = (
             <>
               <IconCircle icon={icon} tone={tone} className="!h-10 !w-10" />
@@ -123,6 +123,7 @@ export function QuickActions({ items, className }) {
             </>
           )
           const shape = 'flex h-full min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-xl border border-line p-2 text-center transition hover:-translate-y-0.5 hover:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30'
+          if (onClick) return <li key={label}><button type="button" onClick={onClick} className={`${shape} w-full`}>{body}</button></li>
           return <li key={label}>{href ? <a href={href} className={shape}>{body}</a> : <Link to={to} className={shape}>{body}</Link>}</li>
         })}
       </ul>

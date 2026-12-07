@@ -249,7 +249,7 @@ function NotificationButton({ to, count }) {
 ========================================================= */
 
 function UserAvatar({ user, dark = false }) {
-  const own = user?.role === ROLES.TENANT && !user?.isDemo
+  const own = Boolean(user && !user.isDemo)
   const { url } = useMyPicture(own)
   if (own && url) return <PrivateImage src={url} alt="Your profile photo" className="h-10 w-10 shrink-0 rounded-full border border-line object-cover" />
   return (
@@ -401,17 +401,53 @@ function NavGroup({ group, children }) {
 
 // Whom a resident can ring, always within reach.
 function SupportCard() {
+  const [open, setOpen] = useState(false)
   const home = useQuery({ queryKey: ['resident-home'], queryFn: residentApi.dashboard })
-  const contact = home.data?.contact
-  if (!contact) return null
+  const contacts = home.data?.contacts?.length ? home.data.contacts : (home.data?.contact ? [home.data.contact] : [])
+  if (!contacts.length) return null
+  if (contacts.length === 1) {
+    const contact = contacts[0]
+    return (
+      <a href={`tel:${contact.phone}`} className="mx-4 mb-3 flex items-center gap-3 rounded-xl border border-brand/20 bg-brand-soft p-3">
+        <Headphones size={26} className="shrink-0 text-brand" aria-hidden="true" />
+        <span className="min-w-0">
+          <span className="block text-xs text-ink-600">{contact.name} · {contact.role}</span>
+          <span className="block truncate text-sm font-bold text-ink-950">{contact.phone}</span>
+        </span>
+      </a>
+    )
+  }
   return (
-    <a href={`tel:${contact.phone}`} className="mx-4 mb-3 flex items-center gap-3 rounded-xl border border-brand/20 bg-brand-soft p-3">
-      <Headphones size={26} className="shrink-0 text-brand" aria-hidden="true" />
-      <span className="min-w-0">
-        <span className="block text-xs text-ink-600">Support · {contact.role}</span>
-        <span className="block truncate text-sm font-bold text-ink-950">{contact.phone}</span>
-      </span>
-    </a>
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="mx-4 mb-3 flex w-[calc(100%-2rem)] items-center gap-3 rounded-xl border border-brand/20 bg-brand-soft p-3 text-left transition hover:brightness-95">
+        <Headphones size={26} className="shrink-0 text-brand" aria-hidden="true" />
+        <span className="min-w-0">
+          <span className="block text-xs text-ink-600">Call manager</span>
+          <span className="block truncate text-sm font-bold text-ink-950">{contacts.length} managers available</span>
+        </span>
+      </button>
+      {open ? (
+        <Modal open title="Call manager" onClose={() => setOpen(false)}>
+          <div className="grid gap-2.5">
+            {contacts.map((c) => (
+              <a
+                key={`${c.phone}-${c.name}`}
+                href={`tel:${c.phone}`}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-3.5 transition hover:border-brand/40 active:scale-[0.99]"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-ink-950">{c.name}</p>
+                  <p className="text-xs text-ink-500">{c.role} · <span className="tabular font-medium text-ink-700">{c.phone}</span></p>
+                </div>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                  <PhoneCall size={18} aria-hidden="true" />
+                </span>
+              </a>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
+    </>
   )
 }
 
@@ -580,46 +616,32 @@ function Sidebar({
 
       {/* User / Sign out */}
       <div className="border-t border-line p-3">
-        {!tenant ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-ink-50/80 p-2">
-            <Link to="/profile" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition hover:opacity-85">
-              <UserAvatar user={user} dark />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink-950">
-                  {user?.name}
-                </p>
-                <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">
-                  {user?.role?.replaceAll('_', ' ')}
-                </p>
-              </div>
-            </Link>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-ink-50/80 p-2">
+          <Link to={tenant ? '/tenant/profile' : '/profile'} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition hover:opacity-85">
+            <UserAvatar user={user} dark />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-ink-950">
+                {user?.name}
+              </p>
+              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">
+                {user?.role?.replaceAll('_', ' ')}
+              </p>
+            </div>
+          </Link>
 
-            <button
-              type="button"
-              title="Sign out"
-              aria-label="Sign out"
-              onClick={async () => {
-                await logout()
-                navigate('/login')
-              }}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-500 transition hover:bg-card hover:text-danger active:scale-95"
-            >
-              <LogOut size={16} strokeWidth={1.8} />
-            </button>
-          </div>
-        ) : (
-          <Button
-            variant="ghost"
-            className="w-full justify-start gap-3 rounded-xl text-ink-600 hover:bg-ink-50 hover:text-ink-950"
+          <button
+            type="button"
+            title="Sign out"
+            aria-label="Sign out"
             onClick={async () => {
               await logout()
               navigate('/login')
             }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-500 transition hover:bg-card hover:text-danger active:scale-95"
           >
             <LogOut size={16} strokeWidth={1.8} />
-            Sign out
-          </Button>
-        )}
+          </button>
+        </div>
       </div>
     </div>
   )

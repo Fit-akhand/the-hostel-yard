@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 
 import Session from '../models/Session.js'
 import User from '../models/User.js'
-import { generateAccessToken, sessionFor } from '../utils/token.js'
+import { generateAccessToken, SESSION_IDLE_MS, sessionFor } from '../utils/token.js'
 
 // Two tabs may renew at the same moment: a token replaced this recently is still answered.
 const GRACE_MS = 60 * 1000
@@ -22,7 +22,7 @@ export const startSession = async (user, { rememberMe = false, app = false } = {
   return { accessToken: generateAccessToken(user, session._id), refreshToken: `${session._id}.${secret}`, refreshMs: ms }
 }
 
-// Exchanges a refresh token for a new pair. The sign-in still ends when it was always going to.
+// Exchanges a refresh token for a new pair and extends the 2-day inactivity window.
 export const renewSession = async (token) => {
   const match = read(token)
   if (!match) throw ended()
@@ -36,24 +36,24 @@ export const renewSession = async (token) => {
     await Session.updateOne({ _id: session._id }, { revokedAt: new Date() })
     throw ended()
   }
-  const remaining = session.expiresAt.getTime() - Date.now()
+  const nextExpiry = new Date(Date.now() + SESSION_IDLE_MS)
 
   if (session.tokenHash === hash) {
     const next = newSecret()
     const rotated = await Session.findOneAndUpdate(
       { _id: session._id, tokenHash: hash, revokedAt: null },
-      { $set: { tokenHash: fingerprint(next), rotatedAt: new Date() }, $push: { usedHashes: { $each: [hash], $slice: -KEEP_USED } } },
+      { $set: { tokenHash: fingerprint(next), rotatedAt: new Date(), expiresAt: nextExpiry }, $push: { usedHashes: { $each: [hash], $slice: -KEEP_USED } } },
       { returnDocument: 'after' }
     )
-    if (rotated) return { user, accessToken: generateAccessToken(user, session._id), refreshToken: `${session._id}.${next}`, refreshMs: remaining }
+    if (rotated) return { user, accessToken: generateAccessToken(user, session._id), refreshToken: `${session._id}.${next}`, refreshMs: SESSION_IDLE_MS }
     // Another request renewed it a moment ago.
-    return { user, accessToken: generateAccessToken(user, session._id), refreshToken: null, refreshMs: remaining }
+    return { user, accessToken: generateAccessToken(user, session._id), refreshToken: null, refreshMs: SESSION_IDLE_MS }
   }
 
   const used = session.usedHashes.indexOf(hash)
   if (used !== -1) {
     const justReplaced = used === session.usedHashes.length - 1 && Date.now() - session.rotatedAt.getTime() < GRACE_MS
-    if (justReplaced) return { user, accessToken: generateAccessToken(user, session._id), refreshToken: null, refreshMs: remaining }
+    if (justReplaced) return { user, accessToken: generateAccessToken(user, session._id), refreshToken: null, refreshMs: SESSION_IDLE_MS }
     // An old token came back: someone else may hold it, so this sign-in ends for everyone.
     await Session.updateOne({ _id: session._id }, { revokedAt: new Date() })
   }

@@ -31,7 +31,7 @@ export function MyProfilePicture({ name }) {
       {url ? <PrivateImage src={url} alt="Your profile photo" className="h-20 w-20 rounded-full border border-line object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand" aria-hidden="true">{initials(name)}</span>}
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-ink-950">Profile photo</p>
-        <p className="text-xs text-ink-500">Your hostel owner and managers can see it.</p>
+        <p className="text-xs text-ink-500">Shown on your profile and menu.</p>
         <div className="flex flex-wrap gap-2">
           <PhotoButton title="Profile photo" label="Click photo" disabled={save.isPending} onPhoto={(file) => save.mutate(file)} />
           <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Profile photo" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) save.mutate(file) }} />

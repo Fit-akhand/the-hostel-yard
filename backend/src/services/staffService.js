@@ -6,6 +6,7 @@ import User from '../models/User.js'
 import StaffAssignment from '../models/StaffAssignment.js'
 import StaffInvitation from '../models/StaffInvitation.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
+import PasswordResetToken from '../models/PasswordResetToken.js'
 
 import {
   generateInvitationToken,
@@ -493,7 +494,13 @@ export const activateStaff =
           invitation.phone,
       })
 
-    if (existingUser) {
+    const rejoining =
+      existingUser &&
+      existingUser.status === 'INVITED' &&
+      existingUser.role === 'STAFF' &&
+      String(existingUser.organization) === String(invitation.organization)
+
+    if (existingUser && !rejoining) {
       throw createError(
         'An account with this phone number already exists.',
         409
@@ -506,64 +513,76 @@ export const activateStaff =
         12
       )
 
-    const user =
-      await User.create({
-        name:
-          invitation.staffName,
+    let user
+    if (rejoining) {
+      existingUser.passwordHash = passwordHash
+      existingUser.status = 'ACTIVE'
+      await existingUser.save()
+      user = existingUser
+    } else {
+      user =
+        await User.create({
+          name:
+            invitation.staffName,
 
-        phone:
-          invitation.phone,
+          phone:
+            invitation.phone,
 
-        email:
-          invitation.email,
+          email:
+            invitation.email,
 
-        organization:
-          invitation.organization,
+          organization:
+            invitation.organization,
 
-        role: 'STAFF',
-
-        status: 'ACTIVE',
-
-        passwordHash,
-
-        isPhoneVerified:
-          false,
-      })
-
-    let assignment
-
-    try {
-      assignment =
-        await StaffAssignment.create({
-          staff:
-            user._id,
-
-          property:
-            invitation.property,
-
-          assignedBy:
-            invitation.invitedBy,
-
-          designation:
-            invitation.designation,
-
-          permissions:
-            invitation.permissions,
-
-          joiningDate:
-            invitation.joiningDate,
-
-          notes:
-            invitation.notes,
+          role: 'STAFF',
 
           status: 'ACTIVE',
-        })
-    } catch (error) {
-      await User.deleteOne({
-        _id: user._id,
-      })
 
-      throw error
+          passwordHash,
+
+          isPhoneVerified:
+            false,
+        })
+    }
+
+    let assignment = await StaffAssignment.findOne({ staff: user._id, property: invitation.property })
+
+    if (!assignment) {
+      try {
+        assignment =
+          await StaffAssignment.create({
+            staff:
+              user._id,
+
+            property:
+              invitation.property,
+
+            assignedBy:
+              invitation.invitedBy,
+
+            designation:
+              invitation.designation,
+
+            permissions:
+              invitation.permissions,
+
+            joiningDate:
+              invitation.joiningDate,
+
+            notes:
+              invitation.notes,
+
+            status: 'ACTIVE',
+          })
+      } catch (error) {
+        if (!rejoining) {
+          await User.deleteOne({
+            _id: user._id,
+          })
+        }
+
+        throw error
+      }
     }
 
     invitation.status =
@@ -918,3 +937,58 @@ export const changeStaffStatus =
 
     return assignment
   }
+
+// Re-invites an existing staff member: erases their old password, invalidates active sessions,
+// and creates a fresh activation link so they must set a new password.
+export const reinviteStaff = async ({ user, staffId }) => {
+  const assignment = await StaffAssignment.findOne({ _id: staffId, organization: user.organization }).populate('property', 'name')
+  if (!assignment) throw createError('Staff not found.', 404)
+  if (assignment.status === 'REMOVED') throw createError('Removed staff cannot be re-invited.', 400)
+
+  if (user.role === 'PROPERTY_MANAGER') {
+    const mgr = await PropertyManagerAssignment.findOne({ manager: user._id, property: assignment.property._id, status: 'ACTIVE' })
+    if (!mgr || !mgr.permissions.includes(PERMISSIONS.MANAGE_STAFF)) throw createError('You do not have permission to manage staff here.', 403)
+  } else if (user.role !== 'BUSINESS_OWNER') {
+    throw createError('Forbidden.', 403)
+  }
+
+  const staffUser = await User.findById(assignment.staff)
+  if (!staffUser) throw createError('Staff account not found.', 404)
+
+  staffUser.passwordHash = null
+  staffUser.status = 'INVITED'
+  staffUser.tokenVersion = (staffUser.tokenVersion || 0) + 1
+  await staffUser.save()
+  await PasswordResetToken.deleteMany({ user: staffUser._id })
+
+  await StaffInvitation.updateMany(
+    { organization: user.organization, phone: staffUser.phone, status: 'PENDING' },
+    { $set: { status: 'CANCELLED' } }
+  )
+
+  const { token, tokenHash } = generateInvitationToken()
+  const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+  await StaffInvitation.create({
+    organization: user.organization,
+    property: assignment.property._id,
+    invitedBy: user._id,
+    staffName: staffUser.name,
+    phone: staffUser.phone,
+    email: staffUser.email || null,
+    designation: assignment.designation,
+    permissions: assignment.permissions,
+    joiningDate: assignment.joiningDate,
+    notes: assignment.notes,
+    invitationTokenHash: tokenHash,
+    status: 'PENDING',
+    expiresAt,
+  })
+
+  const invitationLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/staff/activate/${token}`
+  await sendInvitationMessage({
+    organization: user.organization, property: assignment.property._id, propertyName: assignment.property?.name, inviterName: user.name,
+    name: staffUser.name, role: assignment.designation || 'staff', link: invitationLink, phone: staffUser.phone, email: staffUser.email,
+  })
+
+  return { invitationLink, expiresAt, staff: { name: staffUser.name, phone: staffUser.phone } }
+}
