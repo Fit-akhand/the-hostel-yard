@@ -144,14 +144,11 @@ function Brand({ compact = false, dark = false }) {
 function navClass(active) {
   return [
     'group relative flex items-center gap-3',
-    'rounded-xl px-3 py-2.5',
+    'rounded-xl px-3 py-2',
     'text-[13px] font-semibold',
-    'transition-all duration-150 ease-out',
+    'transition-all duration-150 ease-out active:scale-[0.98]',
     active
-      ? [
-          'bg-brand text-white',
-          'shadow-[0_6px_18px_rgba(233,35,35,.16)]',
-        ].join(' ')
+      ? 'bg-brand-soft text-brand'
       : [
           'text-ink-600',
           'hover:bg-ink-50',
@@ -283,8 +280,8 @@ function PropertySelector({
   onRetry,
 }) {
   return (
-    <div className="px-4 pb-4">
-      <div className="mb-2 flex items-center justify-between">
+    <div className="px-4 pb-3">
+      <div className="mb-1.5 flex items-center justify-between">
         <label
           htmlFor="current-property"
           className="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-400"
@@ -389,15 +386,15 @@ function NavGroup({ group, children }) {
       /* storage unavailable */
     }
   }
-  if (group.id === 'overview') return <div className="mb-3 space-y-0.5">{children}</div>
+  if (group.id === 'overview') return <div className="mb-2 space-y-0.5">{children}</div>
 
   return (
-    <div className="mb-2">
-      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500 hover:text-ink-950">
+    <div className="mt-2 border-t border-line/60 pt-2">
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-ink-400 transition-colors hover:text-ink-950">
         {group.label}
-        <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+        <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180 transition-transform duration-150' : 'transition-transform duration-150'} />
       </button>
-      {open ? <div className="space-y-0.5">{children}</div> : null}
+      {open ? <div className="mt-0.5 space-y-0.5">{children}</div> : null}
     </div>
   )
 }
@@ -427,25 +424,28 @@ function BottomBar({ items, onMore, onQuick }) {
     `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-semibold transition-transform active:scale-95 ${
       active ? 'text-brand' : 'text-ink-600'
     }`
+  const renderTab = ({ to, label, Icon }) => (
+    <NavLink key={to} to={to} end={to === '/tenant' || to === '/dashboard'} className={({ isActive }) => cell(isActive)}>
+      {({ isActive }) => (
+        <>
+          <span className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand-soft text-brand' : ''}`}>
+            <Icon size={19} aria-hidden="true" />
+          </span>
+          {label}
+        </>
+      )}
+    </NavLink>
+  )
+  const split = onQuick ? Math.ceil(items.length / 2) : items.length
   return (
     <nav aria-label="Quick menu" className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 border-t border-line bg-card/85 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] glass-strong lg:hidden">
-      {items.map(({ to, label, Icon }) => (
-        <NavLink key={to} to={to} end={to === '/tenant' || to === '/dashboard'} className={({ isActive }) => cell(isActive)}>
-          {({ isActive }) => (
-            <>
-              <span className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand-soft text-brand' : ''}`}>
-                <Icon size={19} aria-hidden="true" />
-              </span>
-              {label}
-            </>
-          )}
-        </NavLink>
-      ))}
+      {items.slice(0, split).map(renderTab)}
       {onQuick ? (
         <button type="button" onClick={onQuick} aria-label="Quick actions" className="mx-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_4px_14px_rgba(220,38,38,0.35)] transition-transform active:scale-90">
           <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
         </button>
       ) : null}
+      {items.slice(split).map(renderTab)}
       <button type="button" onClick={onMore} className={cell(false)}>
         <span className="flex h-7 w-11 items-center justify-center rounded-full">
           <Menu size={19} aria-hidden="true" />
@@ -495,7 +495,7 @@ function Sidebar({
       </div>
 
       {!tenant ? (
-        <div className="border-b border-line pt-4">
+        <div className="border-b border-line pt-3">
           <PropertySelector
             properties={properties}
             currentPropertyId={currentPropertyId}
@@ -532,10 +532,10 @@ function Sidebar({
                           {item.label}
                         </span>
 
-                        {counts[item.to] ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${isActive ? 'bg-white text-brand' : 'bg-brand-soft text-brand'}`} aria-label={`${counts[item.to]} waiting`}>{counts[item.to]}</span> : null}
+                        {counts[item.to] ? <span className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white" aria-label={`${counts[item.to]} waiting`}>{counts[item.to]}</span> : null}
 
                         {isActive ? (
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-brand" aria-hidden="true" />
                         ) : null}
                       </>
                     )}
@@ -565,7 +565,7 @@ function Sidebar({
                       </span>
 
                       {isActive ? (
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
+                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-brand" aria-hidden="true" />
                       ) : null}
                     </>
                   )}
@@ -579,38 +579,47 @@ function Sidebar({
       {tenant ? <SupportCard onNavigate={onNavigate} /> : null}
 
       {/* User / Sign out */}
-      <div className="border-t border-line p-4">
+      <div className="border-t border-line p-3">
         {!tenant ? (
-          <div className="mb-3 flex items-center gap-3 rounded-xl bg-ink-50 p-2.5">
-            <UserAvatar user={user} dark />
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-ink-50/80 p-2">
+            <Link to="/profile" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition hover:opacity-85">
+              <UserAvatar user={user} dark />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink-950">
+                  {user?.name}
+                </p>
+                <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">
+                  {user?.role?.replaceAll('_', ' ')}
+                </p>
+              </div>
+            </Link>
 
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-ink-950">
-                {user?.name}
-              </p>
-
-              <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-400">
-                {user?.role?.replaceAll('_', ' ')}
-              </p>
-            </div>
+            <button
+              type="button"
+              title="Sign out"
+              aria-label="Sign out"
+              onClick={async () => {
+                await logout()
+                navigate('/login')
+              }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-500 transition hover:bg-card hover:text-danger active:scale-95"
+            >
+              <LogOut size={16} strokeWidth={1.8} />
+            </button>
           </div>
-        ) : null}
-
-        <Button
-          variant="ghost"
-          className={[
-            'w-full justify-start gap-3 rounded-xl',
-            'text-ink-600',
-            'hover:bg-ink-50 hover:text-ink-950',
-          ].join(' ')}
-          onClick={async () => {
-            await logout()
-            navigate('/login')
-          }}
-        >
-          <LogOut size={16} strokeWidth={1.8} />
-          Sign out
-        </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            className="w-full justify-start gap-3 rounded-xl text-ink-600 hover:bg-ink-50 hover:text-ink-950"
+            onClick={async () => {
+              await logout()
+              navigate('/login')
+            }}
+          >
+            <LogOut size={16} strokeWidth={1.8} />
+            Sign out
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -819,6 +828,11 @@ export function DashboardLayout() {
             >
               <Menu size={20} strokeWidth={1.8} />
             </button>
+
+            {/* Logo on mobile/tablet (same as tenant view) */}
+            <Link to="/dashboard" className="shrink-0 lg:hidden" aria-label="The Hostel Yard home">
+              <FullLogo className="h-7 w-auto sm:h-9" />
+            </Link>
 
             {/* Search */}
             <GlobalSearch />
