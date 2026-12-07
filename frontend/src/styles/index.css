@@ -60,8 +60,8 @@ html[data-theme="dark"] {
   --color-ink-50: rgba(255, 255, 255, 0.05);
 
   --color-paper: #070a12;
-  --color-card: rgba(255, 255, 255, 0.055);
-  --color-line: rgba(255, 255, 255, 0.10);
+  --color-card: rgba(15, 23, 42, 0.72);
+  --color-line: rgba(255, 255, 255, 0.11);
 
   --color-brand: #f56565;
   --color-brand-dark: #dc2626;
@@ -77,10 +77,10 @@ html[data-theme="dark"] {
   --color-info: #60a5fa;
   --color-info-bg: rgba(59, 130, 246, 0.16);
 
-  --thy-orb-1: rgba(239, 68, 68, 0.22);
-  --thy-orb-2: rgba(99, 102, 241, 0.20);
-  --thy-orb-3: rgba(20, 184, 166, 0.12);
-  --thy-sheen: rgba(255, 255, 255, 0.07);
+  --thy-orb-1: rgba(239, 68, 68, 0.16);
+  --thy-orb-2: rgba(99, 102, 241, 0.15);
+  --thy-orb-3: rgba(20, 184, 166, 0.10);
+  --thy-sheen: rgba(255, 255, 255, 0.09);
   --thy-glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
   --thy-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   --thy-scroll: rgba(255, 255, 255, 0.18);

@@ -142,7 +142,7 @@ export function DashboardPage() {
       </Greeting>
 
       {collection && dues ? (
-        <div className="rounded-2xl bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 p-4 text-white shadow-[0_14px_32px_rgba(8,12,22,0.22)] sm:hidden">
+        <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 p-4 text-white shadow-[0_14px_32px_rgba(8,12,22,0.22)] sm:hidden">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">Collection · {name}</p>
