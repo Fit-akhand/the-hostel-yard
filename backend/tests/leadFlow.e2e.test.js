@@ -1991,5 +1991,22 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await login({ origin: 'https://elsewhere.example', 'x-client': 'app' })).status, 403)
     assert.equal((await send('/auth/me', { authorization: 'Bearer not-a-token' })).status, 401)
   })
-})
 
+  it('lets demo guests play with made-up data, but keeps the outside world closed', async () => {
+    const { generateAccessToken } = await import('../src/utils/token.js')
+    const User = mongoose.models.User
+    const org = await mongoose.models.Organization.create({ name: 'Demo Play', owner: new mongoose.Types.ObjectId() })
+    const guest = await User.create({ name: 'Demo Owner', role: 'BUSINESS_OWNER', phone: '9000009001', email: 'owner@demo-e2e.test', status: 'ACTIVE', isDemo: true, organization: org._id })
+    await mongoose.models.Organization.updateOne({ _id: org._id }, { owner: guest._id })
+    who.guest = generateAccessToken(await User.findById(guest._id))
+    const made = await call('guest', 'POST', '/properties', { name: 'Guest Villa', type: 'PG', address: '5 Play Road', city: 'Noida', state: 'Uttar Pradesh', pincode: '201301' })
+    assert.ok(made.status < 300, `a guest can add a property: ${made.status} ${made.message}`)
+    assert.equal((await call('guest', 'GET', '/properties')).status, 200)
+    for (const [method, path] of [['POST', '/managers'], ['POST', '/staff'], ['PATCH', '/auth/me'], ['POST', '/auth/me/photo'], ['POST', '/gateway/orders'], ['POST', '/notification-settings/test']]) {
+      assert.equal((await call('guest', method, path, { x: 1 })).status, 403, `${method} ${path} stays closed for a demo guest`)
+    }
+    const { deliver } = await import('../src/messaging/deliveryService.js')
+    assert.deepEqual(await deliver({ organization: org._id, type: 'TEST', to: { phone: '9000009001' }, force: ['SMS'] }), [])
+    assert.equal(await mongoose.models.MessageLog.countDocuments({ organization: org._id }), 0)
+  })
+})

@@ -4,6 +4,12 @@ import { tokenFrom } from '../utils/appClient.js'
 import { TOKEN_VERSION } from '../utils/token.js'
 import { sessionIsLive } from '../services/sessionService.js'
 import { asMaintenance } from '../services/maintenanceService.js'
+import { rateLimit } from './rateLimit.js'
+
+// The shared demo is a play area: guests may add, edit and delete made-up data. Only things that reach the
+// outside world (sign-in details, messages, uploads, payment gateway, ID checks, jobs) stay closed.
+const DEMO_CLOSED = /^\/api\/(auth(?!\/logout)|managers|staff|notification-settings|finance-settings|gateway|jobs|id-check|documents|document-templates|agreements|public|reservations)(\/|$)|\/(kyc|photo)(\/|$)/
+const demoWriteLimit = rateLimit({ name: 'demo-write', windowMs: 15 * 60 * 1000, max: 150, message: 'Too many changes from this device in the demo. Please wait a few minutes.' })
 
 export const protect = async (req, res, next) => {
   try {
@@ -60,17 +66,16 @@ export const protect = async (req, res, next) => {
       return next()
     }
 
-    // Shared demo guests may look around but never change data.
-    if (
-      user.isDemo &&
-      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-      !req.originalUrl.startsWith('/api/auth/logout')
-    ) {
-      return res.status(403).json({
-        success: false,
-        message:
-          'This is a read-only demo. Sign in with your own account to make changes.',
-      })
+    // Shared demo guests can play with the made-up data, but not with things that reach the outside world.
+    if (user.isDemo && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      if (DEMO_CLOSED.test(req.originalUrl.split('?')[0])) {
+        return res.status(403).json({
+          success: false,
+          message: 'This part is switched off in the demo. Sign in with your own account to use it.',
+        })
+      }
+      req.user = user
+      return demoWriteLimit(req, res, next)
     }
 
     req.user = user

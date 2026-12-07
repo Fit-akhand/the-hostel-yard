@@ -3,6 +3,7 @@ import NotificationSettings, { DEFAULT_SETTINGS } from '../models/NotificationSe
 import { CHANNELS, sendOnChannel } from './messenger.js'
 import { TEMPLATES, TYPE_GROUP } from './templates.js'
 import { whatsappTemplate } from './whatsappTemplates.js'
+import { isDemoOrganization } from '../services/access.js'
 
 export const getSettings = async (organization) =>
   (await NotificationSettings.findOne({ organization }).lean()) || { ...DEFAULT_SETTINGS, organization }
@@ -25,6 +26,8 @@ const typeEnabled = (settings, type) => {
 export const deliver = async ({ organization, property = null, tenant = null, user = null, type, vars = {}, to, dedupeKey = null, force = [], redact = [] }) => {
   const results = []
   try {
+    // The demo organisation holds made-up people: nothing is ever sent to them.
+    if (await isDemoOrganization(organization)) return results
     const settings = await getSettings(organization)
     if (!typeEnabled(settings, type)) return results
 

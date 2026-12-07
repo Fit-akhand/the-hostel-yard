@@ -114,7 +114,7 @@ export function LoginPage() {
         <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">
           Just looking? Explore the live demo
         </p>
-        <p className="mt-1 text-center text-xs text-ink-600">No sign-in needed. Sample data, read-only.</p>
+        <p className="mt-1 text-center text-xs text-ink-600">No sign-in needed. Made-up data. Try it: add a property, raise a complaint, pay a due.</p>
         <div className="mt-4 grid grid-cols-3 gap-2.5">
           {DEMO_ROLES.map(({ role, label, hint, Icon }) => (
             <button

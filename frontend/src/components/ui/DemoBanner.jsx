@@ -12,7 +12,7 @@ export function DemoBanner() {
         <Info size={14} /> Live demo
       </span>
       <span>
-        You are viewing sample data as a guest <strong className="capitalize">{String(user.role).replace('_', ' ').toLowerCase()}</strong>. Changes are disabled.
+        You are trying made-up data as a guest <strong className="capitalize">{String(user.role).replace('_', ' ').toLowerCase()}</strong>. Go ahead and play: nothing here is real.
       </span>
       <button type="button" onClick={logout} className="font-semibold text-brand underline-offset-4 hover:underline">
         Exit demo
