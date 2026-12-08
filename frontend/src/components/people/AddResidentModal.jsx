@@ -100,7 +100,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
 
         <fieldset className="grid gap-3 rounded-xl border border-line p-3">
           <legend className="px-1 text-sm font-semibold text-ink-950">Agreement</legend>
-          <Choice value={f.agreement} onChange={(agreement) => set({ agreement })} options={[{ id: 'YES', label: 'Agreement hai', hint: 'Fill every detail the agreement needs' }, { id: 'NO', label: 'No agreement', hint: 'Nothing more is asked' }]} />
+          <Choice value={f.agreement} onChange={(agreement) => set({ agreement })} options={[{ id: 'YES', label: 'Make agreement', hint: 'Fill every detail the agreement needs' }, { id: 'NO', label: 'No agreement', hint: 'Nothing more is asked' }]} />
           {f.agreement === 'YES' ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <p className="text-xs text-ink-600 sm:col-span-2">Gender is needed above. The resident's name must be the full name (first and last), as on the ID.</p>
