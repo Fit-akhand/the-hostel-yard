@@ -2043,5 +2043,17 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const two = await ok('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500014', name: 'Sita Devi', bedId: String(bedB._id), cycle: '1-7', security: null, billsFrom: '2026-01' })
     assert.ok(two.bills.length >= 2 && two.bills[0].billingMonth === '2026-01')
     assert.equal(await mongoose.models.Deposit.countDocuments({ tenant: two.tenantId }), 0)
+    // With an agreement, every agreement detail is needed; without one, none are asked.
+    const room2 = await Room.create({ organization: org, property: ids.property, roomNumber: '910', floor: 9, type: 'SINGLE', capacity: 1 })
+    const bedC = await Bed.create({ organization: org, property: ids.property, room: room2._id, bedNumber: 'B1' })
+    const withAgreement = { ...body, phone: '9876500015', name: 'Mohan Lal Gupta', gender: 'MALE', bedId: String(bedC._id), security: null, agreement: { fatherName: 'Ram Lal Gupta', motherName: 'Sheela Gupta', permanentAddress: '12 Gandhi Road, Jaipur', idType: 'AADHAAR', idLast4: '4321', agreementMonths: 11, lockInMonths: 6 } }
+    const incompleteAgreement = await call('owner', 'POST', '/allocations/existing', { ...withAgreement, agreement: { ...withAgreement.agreement, motherName: 'Sheela' } })
+    assert.equal(incompleteAgreement.status, 400)
+    assert.match(incompleteAgreement.message, /Mother/)
+    assert.equal((await Bed.findById(bedC._id)).status, 'AVAILABLE')
+    const three = await ok('owner', 'POST', '/allocations/existing', withAgreement)
+    const kept = await mongoose.models.Tenant.findById(three.tenantId).lean()
+    assert.deepEqual([kept.kyc.details.fatherName, kept.kyc.details.idLast4, kept.agreementMonths, kept.lockInMonths], ['Ram Lal Gupta', '4321', 11, 6])
+    assert.equal(kept.agreementEndDate.toISOString().slice(0, 10), '2026-12-09')
   })
 })

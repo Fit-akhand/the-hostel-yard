@@ -64,6 +64,16 @@ export const addExistingResidentSchema = z.object({
   cycle: z.enum(['1-7', '15-20'], { message: 'Choose the rent cycle.' }),
   monthlyRent: z.coerce.number().min(1, 'Enter the monthly rent.').max(1000000),
   billsFrom: ym.optional(),
+  // Only when the resident has an agreement: everything the agreement needs.
+  agreement: z.object({
+    fatherName: z.string().trim().min(2).max(100),
+    motherName: z.string().trim().min(2).max(100),
+    permanentAddress: z.string().trim().min(5).max(400),
+    idType: z.enum(['AADHAAR', 'PAN', 'DRIVING_LICENCE', 'PASSPORT', 'VOTER_ID', 'OTHER']),
+    idLast4: z.string().trim().min(1).max(4),
+    agreementMonths: z.coerce.number().int().min(1).max(60),
+    lockInMonths: z.coerce.number().int().min(0).max(60),
+  }).strict().nullable().optional(),
   security: z.object({
     amount: z.coerce.number().min(1, 'Enter the security amount.').max(10000000),
     receivedOn: ymd,

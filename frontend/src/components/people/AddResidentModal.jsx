@@ -38,6 +38,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const thisMonth = today.slice(0, 7)
   const [f, setF] = useState({
     name: '', phone: '', gender: '', moveInDate: today, cycle: '', rent: '',
+    agreement: 'NO', father: '', mother: '', address: '', idType: 'AADHAAR', idLast4: '', agMonths: '11', lockMonths: '11',
     security: 'NO', secAmount: '', secDate: today, secMethod: 'CASH', secRef: '', secPhoto: null,
     paid: 'NO', paidMonth: thisMonth, paidAmount: '', paidDate: today, paidMethod: 'CASH', paidRef: '', paidPhoto: null, pendingFrom: thisMonth,
   })
@@ -46,7 +47,8 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const monthMin = f.moveInDate.slice(0, 7)
   const rentNumber = Number(f.rent)
   const paidAmount = Number(f.paidAmount || f.rent)
-  const ready = f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && f.cycle && rentNumber >= 1 && f.moveInDate &&
+  const agreementReady = f.agreement === 'NO' || (f.gender && [f.father, f.mother, f.address].every((v) => v.trim().length >= 2) && f.idLast4.trim() && Number(f.agMonths) >= 1 && Number(f.lockMonths) <= Number(f.agMonths))
+  const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && f.cycle && rentNumber >= 1 && f.moveInDate &&
     (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && paidAmount <= rentNumber && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
 
   const save = useMutation({
@@ -55,6 +57,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
       const made = await allocationApi.addExisting({
         bedId: bed._id, name: f.name.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), ...(f.gender ? { gender: f.gender } : {}),
         moveInDate: f.moveInDate, cycle: f.cycle, monthlyRent: rentNumber, billsFrom,
+        agreement: f.agreement === 'YES' ? { fatherName: f.father.trim(), motherName: f.mother.trim(), permanentAddress: f.address.trim(), idType: f.idType, idLast4: f.idLast4.trim(), agreementMonths: Number(f.agMonths), lockInMonths: Number(f.lockMonths) } : null,
         security: f.security === 'YES' ? { amount: Number(f.secAmount), receivedOn: f.secDate, method: f.secMethod, ...(f.secRef.trim() ? { reference: f.secRef.trim() } : {}) } : null,
       })
       const notes = []
@@ -83,13 +86,30 @@ export function AddResidentModal({ bed, room, property, onClose }) {
     <Modal open wide title={`Add resident · Room ${room.roomNumber}, bed ${bed.bedNumber}`} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate()}>Add resident</Button></>}>
       <div className="grid gap-5">
-        <p className="text-sm text-ink-600">{property.name}. For a person who already lives here. ID, agreement and photo can be added later from their page.</p>
+        <p className="text-sm text-ink-600">{property.name}. For a person who already lives here. The agreement can be made from their page later.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" required><Input {...input('name')} autoFocus autoComplete="off" /></Field>
           <Field label="Mobile number" required><Input {...input('phone')} inputMode="tel" autoComplete="off" /></Field>
           <Field label="Gender"><Select {...input('gender')}><option value="">Not set</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field>
           <Field label="Date of shifting" required><Input type="date" max={today} {...input('moveInDate')} /></Field>
         </div>
+
+        <fieldset className="grid gap-3 rounded-xl border border-line p-3">
+          <legend className="px-1 text-sm font-semibold text-ink-950">Agreement</legend>
+          <Choice value={f.agreement} onChange={(agreement) => set({ agreement })} options={[{ id: 'YES', label: 'Agreement hai', hint: 'Fill every detail the agreement needs' }, { id: 'NO', label: 'No agreement', hint: 'Nothing more is asked' }]} />
+          {f.agreement === 'YES' ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <p className="text-xs text-ink-600 sm:col-span-2">Gender is needed above. The resident's name must be the full name (first and last), as on the ID.</p>
+              <Field label="Father's full name" required><Input {...input('father')} autoComplete="off" /></Field>
+              <Field label="Mother's full name" required><Input {...input('mother')} autoComplete="off" /></Field>
+              <div className="sm:col-span-2"><Field label="Permanent address" required><Input {...input('address')} autoComplete="off" /></Field></div>
+              <Field label="ID type" required><Select {...input('idType')}><option value="AADHAAR">Aadhaar</option><option value="PAN">PAN</option><option value="DRIVING_LICENCE">Driving licence</option><option value="PASSPORT">Passport</option><option value="VOTER_ID">Voter ID</option><option value="OTHER">Other</option></Select></Field>
+              <Field label="Last 4 digits of the ID" required><Input {...input('idLast4')} maxLength={4} inputMode="text" autoComplete="off" /></Field>
+              <Field label="Agreement length (months)" required><Input type="number" inputMode="numeric" min="1" max="60" {...input('agMonths')} /></Field>
+              <Field label="Lock-in (months)" required hint="Not more than the agreement"><Input type="number" inputMode="numeric" min="0" max="60" {...input('lockMonths')} /></Field>
+            </div>
+          ) : null}
+        </fieldset>
 
         <Field label="Current rent cycle" required><Choice value={f.cycle} onChange={(cycle) => set({ cycle })} options={CYCLES} /></Field>
         <Field label="Monthly rent (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" {...input('rent')} /></Field>

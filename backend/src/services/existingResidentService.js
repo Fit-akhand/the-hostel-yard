@@ -12,6 +12,8 @@ import { openBookingForBed } from './bookingHolds.js'
 import { localPhone } from './bookingService.js'
 import { recordChange } from './changeLogService.js'
 import { statusFor } from './paymentCorrectionService.js'
+import { missingPersonDetails } from '../utils/licenceRules.js'
+import { agreementEndDay } from '../utils/agreementDates.js'
 
 // The two rent cycles a property uses: rent falls due on the 1st (pay by the 7th) or on the 15th (pay by the 20th).
 export const CYCLE_DUE_DAY = { '1-7': 1, '15-20': 15 }
@@ -58,6 +60,18 @@ export const addExistingResident = async ({ user, data }) => {
   const same = await Tenant.findOne({ organization: user.organization, phone: { $in: [phone, `+91${phone}`] }, status: { $ne: 'LEFT' } }).select('name')
   if (same) throw createError(`${same.name} is already a resident with this mobile number.`, 409)
 
+  // With an agreement, every detail the agreement needs must be filled in. Without one, none are asked.
+  let kyc, agreementFields = {}
+  if (data.agreement) {
+    const a = data.agreement
+    const details = { fatherName: a.fatherName, motherName: a.motherName, permanentAddress: a.permanentAddress, idType: a.idType, idLast4: a.idLast4 }
+    const missing = missingPersonDetails({ name, gender: data.gender, details })
+    if (missing.length) throw createError(`Fill in the agreement details first: ${missing.join(', ')}.`, 400)
+    if (a.lockInMonths > a.agreementMonths) throw createError('The lock-in period cannot be longer than the agreement.', 400)
+    kyc = { details, documents: [] }
+    agreementFields = { address: a.permanentAddress, agreementMonths: a.agreementMonths, lockInMonths: a.lockInMonths, agreementEndDate: new Date(agreementEndDay(data.moveInDate, a.agreementMonths)) }
+  }
+
   const dueDay = CYCLE_DUE_DAY[data.cycle]
   const owner = { organization: user.organization, property: propertyId }
   const moveIn = new Date(data.moveInDate)
@@ -67,7 +81,7 @@ export const addExistingResident = async ({ user, data }) => {
     if (!taken) throw createError('That bed has just been taken. Pick another one.', 409)
     undo.push(() => Bed.updateOne({ _id: bed._id }, { $set: { status: 'AVAILABLE' } }))
 
-    const tenant = await Tenant.create({ ...owner, name, phone, gender: data.gender || 'OTHER', moveInDate: moveIn })
+    const tenant = await Tenant.create({ ...owner, name, phone, gender: data.gender || 'OTHER', moveInDate: moveIn, ...(kyc ? { kyc } : {}), ...agreementFields })
     undo.push(() => Tenant.deleteOne({ _id: tenant._id }))
     const allocation = await Allocation.create({ ...owner, tenant: tenant._id, room: bed.room, bed: bed._id, startDate: moveIn, notes: 'Added as an existing resident' })
     undo.push(() => Allocation.deleteOne({ _id: allocation._id }))
@@ -91,7 +105,7 @@ export const addExistingResident = async ({ user, data }) => {
 
     await recordChange({
       user, area: 'TENANT', property: propertyId,
-      action: `Added ${name} to room ${room.roomNumber}, bed ${bed.bedNumber} as an existing resident (shifted ${data.moveInDate}, cycle ${data.cycle.replace('-', ' to ')}, rent ₹${data.monthlyRent}${deposit ? `, security ₹${deposit.amount}` : ', no security'})`,
+      action: `Added ${name} to room ${room.roomNumber}, bed ${bed.bedNumber} as an existing resident (shifted ${data.moveInDate}, ${data.agreement ? `agreement ${data.agreement.agreementMonths} months` : 'no agreement'}, cycle ${data.cycle.replace('-', ' to ')}, rent ₹${data.monthlyRent}${deposit ? `, security ₹${deposit.amount}` : ', no security'})`,
     }).catch(() => {})
 
     return {
