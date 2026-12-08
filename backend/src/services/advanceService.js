@@ -124,8 +124,8 @@ export const recordAdvance = async ({ user, tenantId, data }) => {
   const reference = data.reference?.trim().toUpperCase() || null
   if (data.method !== 'CASH' && !reference) throw createError('Enter the transaction number.', 400)
   if (reference && data.method !== 'CASH') {
-    const used = (await referenceUsedElsewhere(user.organization, reference)) ||
-      (await Payment.exists({ organization: user.organization, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
+    const used = (await referenceUsedElsewhere(user.organization, reference, tenant._id)) ||
+      (await Payment.exists({ organization: user.organization, tenant: { $ne: tenant._id }, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
     if (used) throw createError('This transaction number is already recorded.', 409)
   }
   // The same money entered twice in a hurry.

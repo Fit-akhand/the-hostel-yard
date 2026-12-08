@@ -31,8 +31,8 @@ const preview = async (tenantOrId) => {
   const deposit = await Deposit.findOne({ tenant: tenantOrId._id })
   if (!deposit) return null
   const forfeit = mustForfeit(tenant || {})
-  const result = buildSettlement({ depositAmount: deposit.amount, dues: await openDues(tenantOrId), forfeit })
-  return { security: deposit.amount, forfeit, rentAdjusted: result.rentAdjusted, unpaidRent: result.unpaidRent, refund: result.refundAmount, forfeited: result.forfeited, stillOwed: result.stillOwed }
+  const result = buildSettlement({ depositAmount: deposit.amount - (deposit.adjusted || 0), dues: await openDues(tenantOrId), forfeit })
+  return { security: deposit.amount - (deposit.adjusted || 0), forfeit, rentAdjusted: result.rentAdjusted, unpaidRent: result.unpaidRent, refund: result.refundAmount, forfeited: result.forfeited, stillOwed: result.stillOwed }
 }
 
 const view = (request) =>

@@ -54,6 +54,19 @@ const rentDueSchema = new mongoose.Schema(
       min: 0,
     },
 
+    // Discounts and corrections, each with the reason. `amount` is what is asked now; this is how it got there.
+    adjustments: {
+      type: [{
+        kind: { type: String, enum: ['DISCOUNT', 'ADJUSTMENT'], required: true },
+        change: { type: Number, required: true },
+        note: { type: String, trim: true, maxlength: 300, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        byName: { type: String, default: '' },
+        at: { type: Date, default: Date.now },
+      }],
+      default: [],
+    },
+
     paidAmount: {
       type: Number,
       default: 0,

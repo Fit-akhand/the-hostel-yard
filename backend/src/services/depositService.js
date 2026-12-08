@@ -97,7 +97,7 @@ export const previewSettlement = async ({ user, tenantId, deductions = [], keepS
   if (!deposit) throw fail('No security deposit is recorded for this tenant.', 404)
   const dues = await openDues(user.organization, tenantId)
   const forfeit = mustForfeit(tenant, keepSecurity)
-  return { tenant: { _id: tenant._id, name: tenant.name, status: tenant.status, noticeShortDays: tenant.noticeShortDays || 0, noticeGivenBy: tenant.noticeGivenBy }, deposit, dues, forfeit, ...buildSettlement({ depositAmount: deposit.amount, dues, deductions, forfeit }) }
+  return { tenant: { _id: tenant._id, name: tenant.name, status: tenant.status, noticeShortDays: tenant.noticeShortDays || 0, noticeGivenBy: tenant.noticeGivenBy }, deposit, dues, forfeit, ...buildSettlement({ depositAmount: deposit.amount - (deposit.adjusted || 0), dues, deductions, forfeit }) }
 }
 
 export const settleDeposit = async ({ user, tenantId, deductions = [], refundMethod, settledOn, keepSecurity = false }) => {
@@ -110,7 +110,7 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
   if (deposit.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
 
   const dues = await openDues(user.organization, tenantId)
-  const result = buildSettlement({ depositAmount: deposit.amount, dues, deductions, forfeit: mustForfeit(tenant, keepSecurity) })
+  const result = buildSettlement({ depositAmount: deposit.amount - (deposit.adjusted || 0), dues, deductions, forfeit: mustForfeit(tenant, keepSecurity) })
 
   // Rent paid out of the deposit is recorded as a normal verified payment, so dues, receipts and reports stay right.
   for (const adj of result.adjustments) {

@@ -4,12 +4,13 @@ import AdvanceRent from '../models/AdvanceRent.js'
 import Booking from '../models/Booking.js'
 import Reservation from '../models/Reservation.js'
 
-export const referenceUsedElsewhere = async (organization, reference) => {
+// `tenantId`: money from the same resident may share one number (one UPI payment that pays rent and security).
+export const referenceUsedElsewhere = async (organization, reference, tenantId = null) => {
   const value = String(reference || '').trim()
   if (!value) return false
   const forms = [...new Set([value, value.toUpperCase()])]
   const found = await Promise.all([
-    AdvanceRent.exists({ organization, reference: { $in: forms }, status: 'ACTIVE' }),
+    AdvanceRent.exists({ organization, reference: { $in: forms }, status: 'ACTIVE', ...(tenantId ? { tenant: { $ne: tenantId } } : {}) }),
     Reservation.exists({ organization, utr: { $in: forms } }),
     Booking.exists({ organization, 'receipts.reference': { $in: forms } }),
   ])

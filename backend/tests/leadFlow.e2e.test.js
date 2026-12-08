@@ -1626,7 +1626,7 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const cash = (await ok('owner', 'POST', '/payments', { rentDueId: String(may._id), amount: 5000, method: 'CASH', paymentDate: today })).payment
     await ok('owner', 'POST', `/payments/${cash._id}/verify`)
     await ok('owner', 'POST', path, { amount: 1000, method: 'CASH', receivedOn: today })
-    assert.equal((await call('owner', 'PATCH', `/payments/${cash._id}/correct`, { amount: 5000, method: 'UPI', transactionReference: 'ADV0001', reason: 'test' })).status, 409)
+    // (The same resident may reuse that number: one transfer can pay advance rent and a month's rent together.)
     assert.equal((await call('owner', 'POST', `/payments/${cash._id}/remove`, { reason: 'not received' })).status, 200)
     assert.equal((await RentDue.findById(may._id)).paidAmount, 1000)
 
@@ -2119,5 +2119,52 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const done = await ok('owner', 'POST', `/deposits/tenant/${tenant._id}/settle`, {})
     assert.equal(done.deposit.settlement.forfeited, 8000)
     assert.equal(done.deposit.settlement.refundAmount, 0)
+  })
+
+  it('takes one amount for many months, shares one transaction number, and lets owner discount, adjust and use the security', async () => {
+    const { Tenant, Deposit, RentDue, Payment, AdvanceRent } = mongoose.models
+    const tenant = await Tenant.findById(ids.tenant)
+    await Tenant.updateOne({ _id: tenant._id }, { status: 'ACTIVE' })
+    await Deposit.deleteMany({ tenant: tenant._id })
+    await Deposit.create({ organization: tenant.organization, property: tenant.property, tenant: tenant._id, amount: 10000, receivedOn: today, method: 'CASH' })
+    const any = await RentDue.findOne({ tenant: tenant._id }).lean()
+    await RentDue.deleteMany({ tenant: tenant._id })
+    await Payment.deleteMany({ tenant: tenant._id })
+    const mk = (billingMonth, due) => RentDue.create({ rentPlan: any.rentPlan, allocation: any.allocation, organization: tenant.organization, property: tenant.property, tenant: tenant._id, billingMonth, dueDate: new Date(`${due}T00:00:00Z`), amount: 22000, paidAmount: 0, status: 'PENDING' })
+    const [m1, m2, m3, m4] = [await mk('2030-01', '2030-01-01'), await mk('2030-02', '2030-02-01'), await mk('2030-03', '2030-03-01'), await mk('2030-04', '2030-04-01')]
+    // 66,000 in one go pays the three oldest months, with one UTR on every payment.
+    const body = { tenantId: String(tenant._id), amount: 66000, method: 'UPI', transactionReference: 'UTR123456789', paymentDate: today, verify: true }
+    const many = await ok('owner', 'POST', '/payments/collect-many', body)
+    assert.deepEqual(many.payments.map((p) => [p.billingMonth, p.amount]), [['2030-01', 22000], ['2030-02', 22000], ['2030-03', 22000]])
+    assert.deepEqual((await RentDue.find({ tenant: tenant._id }).sort('billingMonth')).map((d) => d.status), ['PAID', 'PAID', 'PAID', 'PENDING'])
+    // More than is owed is refused.
+    assert.equal((await call('owner', 'POST', '/payments/collect-many', { ...body, amount: 30000, transactionReference: 'UTR987654321' })).status, 400)
+    // The same number may be used again for the same resident (rent and security came together) ...
+    await ok('owner', 'POST', '/payments/collect-many', { ...body, amount: 5000 })
+    const sum = await ok('owner', 'GET', '/payments/utr?reference=UTR123456789')
+    assert.equal(sum.total, 71000)
+    assert.equal(sum.parts.length, 4)
+    // ... but not for someone else.
+    const other = await Tenant.create({ organization: tenant.organization, property: tenant.property, name: 'Other Person', phone: '9000000077', gender: 'OTHER', moveInDate: new Date() })
+    const od = await RentDue.create({ rentPlan: any.rentPlan, allocation: any.allocation, organization: tenant.organization, property: tenant.property, tenant: other._id, billingMonth: '2030-05', dueDate: new Date('2030-05-01T00:00:00Z'), amount: 1000, paidAmount: 0, status: 'PENDING' })
+    assert.equal((await call('owner', 'POST', '/payments', { rentDueId: String(od._id), amount: 1000, method: 'UPI', transactionReference: 'UTR123456789', paymentDate: today })).status, 409)
+    // A discount and an adjustment need a note, and keep the history.
+    assert.equal((await call('owner', 'POST', `/payments/dues/${m4._id}/adjust`, { kind: 'DISCOUNT', amount: 1000 })).status, 400)
+    await ok('owner', 'POST', `/payments/dues/${m4._id}/adjust`, { kind: 'DISCOUNT', amount: 2000, note: 'Long stay discount' })
+    await ok('owner', 'POST', `/payments/dues/${m4._id}/adjust`, { kind: 'ADJUSTMENT', amount: 500, note: 'Extra bed linen' })
+    let d4 = await RentDue.findById(m4._id)
+    assert.equal(d4.amount, 20500)
+    assert.equal(d4.adjustments.length, 2)
+    assert.equal((await call('owner', 'POST', `/payments/dues/${m4._id}/adjust`, { kind: 'DISCOUNT', amount: 20000, note: 'Too much' })).status, 400)
+    // Security used for rent: owner or manager only, with a note.
+    d4 = await RentDue.findById(m4._id)
+    assert.deepEqual([d4.amount, d4.paidAmount], [20500, 5000])
+    await RentDue.updateOne({ _id: m4._id }, { $set: { amount: 22000, paidAmount: 5000, status: 'PARTIAL' } })
+    assert.equal((await call('owner', 'POST', `/payments/dues/${m4._id}/from-security`, { amount: 4000 })).status, 400)
+    await ok('owner', 'POST', `/payments/dues/${m4._id}/from-security`, { amount: 4000, note: 'Resident asked to use the security' })
+    assert.equal((await RentDue.findById(m4._id)).paidAmount, 9000)
+    assert.equal((await Deposit.findOne({ tenant: tenant._id })).adjusted, 4000)
+    assert.equal((await call('owner', 'POST', `/payments/dues/${m4._id}/from-security`, { amount: 7000, note: 'More than is left' })).status, 400)
+    await AdvanceRent.deleteMany({ tenant: tenant._id })
   })
 })

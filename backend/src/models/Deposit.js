@@ -37,6 +37,13 @@ const depositSchema = new mongoose.Schema(
     },
     hasProof: { type: Boolean, default: false },
 
+    // Security already used for rent while the resident still lives here. `amount - adjusted` is what is still held.
+    adjusted: { type: Number, default: 0, min: 0 },
+    adjustments: {
+      type: [{ amount: Number, billingMonth: String, note: String, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: String, at: { type: Date, default: Date.now } }],
+      default: [],
+    },
+
     status: { type: String, enum: ['HELD', 'SETTLED'], default: 'HELD', index: true },
 
     // Filled in when the tenant leaves.

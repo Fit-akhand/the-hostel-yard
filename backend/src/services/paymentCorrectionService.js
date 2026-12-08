@@ -61,8 +61,8 @@ const apply = async ({ user, paymentId, reason, change }) => {
         const reference = cash ? null : (change.transactionReference ?? payment.transactionReference)?.trim()
         if (!cash && !reference) throw createError(method === 'UPI' ? 'Enter the UPI reference.' : 'Enter the transaction number.', 400)
         if (reference && reference !== payment.transactionReference) {
-          if (await referenceUsedElsewhere(user.organization, reference)) throw createError('This transaction number has already been used for another payment.', 409)
-          if (await Payment.exists({ organization: user.organization, _id: { $ne: payment._id }, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }).session(session)) {
+          if (await referenceUsedElsewhere(user.organization, reference, payment.tenant)) throw createError('This transaction number has already been used for another payment.', 409)
+          if (await Payment.exists({ organization: user.organization, _id: { $ne: payment._id }, tenant: { $ne: payment.tenant }, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }).session(session)) {
             throw createError('A payment with this transaction reference already exists.', 409)
           }
         }

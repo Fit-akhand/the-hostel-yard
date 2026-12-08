@@ -52,9 +52,11 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const cycle = f.cycle || rentCycleFor(f.moveInDate).cycle
   const rentNumber = Number(f.rent)
   const paidAmount = Number(f.paidAmount || f.rent)
+  // Rent paid in one go can cover every month from the month chosen up to this one.
+  const monthsPaying = f.paidMonth && f.paidMonth <= thisMonth ? (Number(thisMonth.slice(0, 4)) - Number(f.paidMonth.slice(0, 4))) * 12 + Number(thisMonth.slice(5)) - Number(f.paidMonth.slice(5)) + 1 : 1
   const agreementReady = f.agreement === 'NO' || (f.gender && [f.father, f.mother, f.address].every((v) => v.trim().length >= 2) && f.idLast4.trim() && Number(f.agMonths) >= 1 && Number(f.lockMonths) <= Number(f.agMonths))
   const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && cycle && rentNumber >= 1 && f.moveInDate &&
-    (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && paidAmount <= rentNumber && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
+    (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && paidAmount <= rentNumber * monthsPaying && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
 
   const save = useMutation({
     mutationFn: async () => {
@@ -72,6 +74,12 @@ export function AddResidentModal({ bed, room, property, onClose }) {
       if (f.paid === 'YES') {
         const bill = made.bills.find((b) => b.billingMonth === f.paidMonth)
         try {
+          if (paidAmount > rentNumber) {
+            // More than one month: shared over the oldest months from the one chosen, all with the same UTR.
+            const lump = await paymentApi.collectMany({ tenantId: made.tenantId, amount: paidAmount, method: f.paidMethod, ...(f.paidMethod === 'UPI' && f.paidRef.trim() ? { transactionReference: f.paidRef.trim() } : {}), paymentDate: f.paidDate, verify: true })
+            if (f.paidPhoto) for (const p of lump.payments) await paymentApi.addProof(p._id, await compressImage(f.paidPhoto)).catch((e) => notes.push(`rent photo not attached (${e.message})`))
+            return { made, notes }
+          }
           const payment = await paymentApi.create({ rentDueId: bill._id, amount: paidAmount, method: f.paidMethod, ...(f.paidMethod === 'UPI' && f.paidRef.trim() ? { transactionReference: f.paidRef.trim() } : {}), paymentDate: f.paidDate })
           if (f.paidPhoto) await paymentApi.addProof(payment._id, await compressImage(f.paidPhoto)).catch((e) => notes.push(`rent photo not attached (${e.message})`))
           await paymentApi.verify(payment._id).catch(() => notes.push('rent payment saved but still to be verified'))
@@ -130,7 +138,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
                 <Field label="Security amount (₹)" required><Input type="number" inputMode="numeric" min="1" {...input('secAmount')} /></Field>
                 <Field label="Received on" required><Input type="date" max={today} {...input('secDate')} /></Field>
                 <Field label="How"><Select {...input('secMethod')}><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option></Select></Field>
-                {f.secMethod !== 'CASH' ? <Field label="Reference / UTR (optional)"><Input {...input('secRef')} autoComplete="off" /></Field> : null}
+                {f.secMethod !== 'CASH' ? <Field label="Reference / UTR (optional)" hint="Paid security and rent in one transfer? Use the same UTR for both."><Input {...input('secRef')} autoComplete="off" /></Field> : null}
               </div>
               {f.secMethod === 'UPI' ? <PhotoPicker label="Photo of the UPI payment (optional)" file={f.secPhoto} onChange={(secPhoto) => set({ secPhoto })} /> : null}
             </>
@@ -144,7 +152,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Rent paid for which month" required hint="Months after it, up to this month, are counted as due."><Input type="month" min={monthMin} max={thisMonth} {...input('paidMonth')} /></Field>
-                <Field label="Amount paid (₹)" required hint={rentNumber ? `Rent is ${formatINR(rentNumber)}` : undefined}><Input type="number" inputMode="numeric" min="1" step="any" placeholder={f.rent} {...input('paidAmount')} /></Field>
+                <Field label="Amount paid (₹)" required hint={rentNumber ? `Rent is ${formatINR(rentNumber)} a month. Paid more? It covers the next months too.` : undefined}><Input type="number" inputMode="numeric" min="1" step="any" placeholder={f.rent} {...input('paidAmount')} /></Field>
                 <Field label="Paid on" required><Input type="date" max={today} {...input('paidDate')} /></Field>
                 <Field label="How"><Select {...input('paidMethod')}><option value="CASH">Cash</option><option value="UPI">UPI</option></Select></Field>
                 {f.paidMethod === 'UPI' ? <Field label="UPI reference (UTR, optional)"><Input {...input('paidRef')} autoComplete="off" /></Field> : null}

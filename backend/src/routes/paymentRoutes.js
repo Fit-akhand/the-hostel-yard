@@ -38,6 +38,9 @@ import {
 import { z } from 'zod'
 import { handle, objectId } from '../utils/http.js'
 import { listCollectable } from '../services/collectionService.js'
+import { collectMany } from '../services/lumpPaymentService.js'
+import { adjustDue, adjustFromSecurity } from '../services/dueAdjustmentService.js'
+import { utrSummary } from '../services/utrService.js'
 
 const router = express.Router()
 
@@ -64,6 +67,16 @@ router.post(
   validate(createPaymentSchema),
   createPayment
 )
+
+// One amount for several months, a discount or adjustment on a month, security used for rent, and a transaction number's total.
+const money = z.number().positive().max(10000000)
+router.post('/collect-many', protect, validate(z.object({
+  tenantId: objectId, amount: money, method: z.enum(['CASH', 'UPI']), transactionReference: z.string().trim().max(100).optional().nullable(),
+  paymentDate: z.coerce.date(), notes: z.string().trim().max(300).optional().nullable(), verify: z.boolean().optional(),
+}).strict()), handle((req) => collectMany({ user: req.user, ...req.body }), { status: 201, message: 'Payment saved.' }))
+router.post('/dues/:dueId/adjust', protect, validate(z.object({ kind: z.enum(['DISCOUNT', 'ADJUSTMENT']), amount: z.number().refine((n) => n !== 0).refine((n) => Math.abs(n) <= 10000000), note: z.string().trim().min(3, 'Write a note saying why.').max(300) }).strict()), handle((req) => adjustDue({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Saved.' }))
+router.post('/dues/:dueId/from-security', protect, validate(z.object({ amount: money, note: z.string().trim().min(3, 'Write a note saying why.').max(300) }).strict()), handle((req) => adjustFromSecurity({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Security adjusted.' }))
+router.get('/utr', protect, validateQuery(z.object({ reference: z.string().trim().min(4).max(100) })), handle((req) => utrSummary({ user: req.user, reference: req.validatedQuery.reference })))
 
 // --------------------------------------------------
 // RENT THAT CAN BE COLLECTED NOW (declared before '/:paymentId')

@@ -356,13 +356,13 @@ export const createPayment = async ({
   }
 
   const reference = paymentData.transactionReference?.trim()
-  if (reference && paymentData.method !== 'CASH' && (await referenceUsedElsewhere(rentDue.organization, reference))) {
+  if (reference && paymentData.method !== 'CASH' && (await referenceUsedElsewhere(rentDue.organization, reference, rentDue.tenant))) {
     throw createError('This transaction number has already been used for another payment.', 409)
   }
   if (
     ['UPI', 'BANK_TRANSFER'].includes(paymentData.method) &&
     reference &&
-    (await Payment.exists({ organization: rentDue.organization, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
+    (await Payment.exists({ organization: rentDue.organization, tenant: { $ne: rentDue.tenant }, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))
   ) {
     throw createError('A payment with this transaction reference already exists.', 409)
   }
