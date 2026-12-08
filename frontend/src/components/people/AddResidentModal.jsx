@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { allocationApi, depositApi, paymentApi } from '../../services/apis'
 import { Button, Field, Input, Select } from '../ui'
 import { Modal } from '../modals/Modal'
@@ -34,6 +35,7 @@ const fail = (e) => e.errors?.[0]?.message || e.message
 // security, and the rent they have paid (with a photo of a UPI payment). Everything else can be added later.
 export function AddResidentModal({ bed, room, property, onClose }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const today = todayIndia()
   const thisMonth = today.slice(0, 7)
   const [f, setF] = useState({
@@ -74,10 +76,12 @@ export function AddResidentModal({ bed, room, property, onClose }) {
       }
       return { made, notes }
     },
-    onSuccess: ({ notes }) => {
+    onSuccess: ({ made, notes }) => {
       toast.success(`${f.name.trim()} added to room ${room.roomNumber}, bed ${bed.bedNumber}.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}`)
       for (const key of ['room-map', 'rooms', 'beds', 'bed-options', 'properties', 'tenants', 'rent-dues', 'collectable', 'payments', 'dashboard', 'deposits', 'report']) qc.invalidateQueries({ queryKey: [key] })
       onClose()
+      // The same next step as a booking move-in: with an agreement, photo, ID and both signatures; without one, the checklist.
+      navigate(`/tenants/${made.tenantId}/${f.agreement === 'YES' ? 'sign' : 'onboarding'}`)
     },
     onError: (e) => toast.error(fail(e)),
   })
@@ -86,7 +90,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
     <Modal open wide title={`Add resident · Room ${room.roomNumber}, bed ${bed.bedNumber}`} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate()}>Add resident</Button></>}>
       <div className="grid gap-5">
-        <p className="text-sm text-ink-600">{property.name}. For a person who already lives here. The agreement can be made from their page later.</p>
+        <p className="text-sm text-ink-600">{property.name}. For a person who already lives here. After saving, you go on to their photo, ID card and agreement signing (or the checklist if there is no agreement).</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" required><Input {...input('name')} autoFocus autoComplete="off" /></Field>
           <Field label="Mobile number" required><Input {...input('phone')} inputMode="tel" autoComplete="off" /></Field>
