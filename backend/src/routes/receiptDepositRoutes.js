@@ -4,6 +4,9 @@ import { protect } from '../middlewares/authMiddleware.js'
 import { validate } from '../middlewares/validateMiddleware.js'
 import { getReceipt } from '../services/receiptService.js'
 import * as deposits from '../services/depositService.js'
+import { addDepositProof, getDepositProof } from '../services/depositProofService.js'
+import { kycUpload } from '../middlewares/kycUpload.js'
+import { sendKycFile } from '../services/kycStorage.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id')
 const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -33,6 +36,14 @@ export const depositRouter = express.Router()
 depositRouter.use(protect)
 depositRouter.get('/', wrap(async (req, res) => send(res, { deposits: await deposits.listDeposits({ user: req.user, propertyId: req.query.propertyId }) })))
 depositRouter.get('/tenant/:tenantId', wrap(async (req, res) => send(res, { deposit: await deposits.getTenantDeposit({ user: req.user, tenantId: req.params.tenantId }) })))
+depositRouter.post('/tenant/:tenantId/proof', kycUpload, wrap(async (req, res) => {
+  if (!id.safeParse(req.params.tenantId).success) return res.status(400).json({ success: false, message: 'Invalid id.' })
+  send(res, await addDepositProof({ user: req.user, tenantId: req.params.tenantId, file: req.file }), 'Photo attached.', 201)
+}))
+depositRouter.get('/tenant/:tenantId/proof', wrap(async (req, res) => {
+  if (!id.safeParse(req.params.tenantId).success) return res.status(400).json({ success: false, message: 'Invalid id.' })
+  await sendKycFile(res, await getDepositProof({ user: req.user, tenantId: req.params.tenantId }))
+}))
 depositRouter.put('/tenant/:tenantId', validate(depositBody), wrap(async (req, res) => send(res, { deposit: await deposits.saveDeposit({ user: req.user, tenantId: req.params.tenantId, data: req.body }) }, 'Deposit saved.')))
 // A preview changes nothing, so it is a GET (the demo guests, who are read-only, can use it too).
 depositRouter.get('/tenant/:tenantId/preview', wrap(async (req, res) => {

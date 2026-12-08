@@ -50,3 +50,24 @@ export const shiftAllocationSchema =
       message: 'Enter a valid shifting date',
     }),
   })
+
+const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Enter a valid date.')
+const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Enter a valid month.')
+
+// A person who already lives in the property: their bed, rent cycle, rent, security and the date they shifted in.
+export const addExistingResidentSchema = z.object({
+  bedId: objectId,
+  name: z.string().trim().min(2, 'Enter the resident’s name.').max(100),
+  phone: z.string().trim().min(10, 'Enter a 10-digit mobile number.').max(15),
+  gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
+  moveInDate: ymd,
+  cycle: z.enum(['1-7', '15-20'], { message: 'Choose the rent cycle.' }),
+  monthlyRent: z.coerce.number().min(1, 'Enter the monthly rent.').max(1000000),
+  billsFrom: ym.optional(),
+  security: z.object({
+    amount: z.coerce.number().min(1, 'Enter the security amount.').max(10000000),
+    receivedOn: ymd,
+    method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']),
+    reference: z.string().trim().max(100).optional(),
+  }).strict().nullable().optional(),
+}).strict()

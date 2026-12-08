@@ -20,7 +20,9 @@ import {
   allocationIdParamSchema,
   endAllocationSchema,
   shiftAllocationSchema,
+  addExistingResidentSchema,
 } from '../validators/allocationValidator.js'
+import { addExistingResident } from '../services/existingResidentService.js'
 
 const router = express.Router()
 
@@ -43,6 +45,15 @@ router.post(
   validate(shiftAllocationSchema),
   shiftAllocation
 )
+
+router.post('/existing', protect, validate(addExistingResidentSchema), async (req, res, next) => {
+  try {
+    const data = await addExistingResident({ user: req.user, data: req.body })
+    res.status(201).json({ success: true, message: 'Resident added.', data })
+  } catch (error) {
+    next(error)
+  }
+})
 
 router.get(
   '/:allocationId',

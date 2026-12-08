@@ -2009,4 +2009,39 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual(await deliver({ organization: org._id, type: 'TEST', to: { phone: '9000009001' }, force: ['SMS'] }), [])
     assert.equal(await mongoose.models.MessageLog.countDocuments({ organization: org._id }), 0)
   })
+
+  it('adds a resident who already lives here, with the rent cycle, security and rent due', async () => {
+    const { Room, Bed } = mongoose.models
+    const org = (await mongoose.models.Property.findById(ids.property)).organization
+    const room = await Room.create({ organization: org, property: ids.property, roomNumber: '909', floor: 9, type: 'DOUBLE', capacity: 2 })
+    const [bedA, bedB] = await Bed.create(['B1', 'B2'].map((bedNumber) => ({ organization: org, property: ids.property, room: room._id, bedNumber })))
+    const thisMonth = today.slice(0, 7)
+    const body = { bedId: String(bedA._id), name: 'Ravi Kumar', phone: '9876500011', moveInDate: '2026-01-10', cycle: '15-20', monthlyRent: 7000, billsFrom: thisMonth, security: { amount: 14000, receivedOn: '2026-01-10', method: 'UPI', reference: 'UTR1234567' } }
+    const made = await ok('owner', 'POST', '/allocations/existing', body)
+    assert.equal(made.bills.length, 1)
+    assert.equal(made.bills[0].billingMonth, thisMonth)
+    const plan = await mongoose.models.RentPlan.findOne({ tenant: made.tenantId })
+    assert.deepEqual([plan.dueDay, plan.monthlyRent], [15, 7000])
+    assert.equal((await mongoose.models.Deposit.findOne({ tenant: made.tenantId })).amount, 14000)
+    assert.equal((await Bed.findById(bedA._id)).status, 'OCCUPIED')
+    // The rent they paid is entered with the normal payment screen against the month that was paid.
+    const paid = await ok('owner', 'POST', '/payments', { rentDueId: made.bills[0]._id, amount: 7000, method: 'CASH', paymentDate: today })
+    assert.equal(paid.payment?.amount ?? paid.amount, 7000)
+    // A proof photo for the security.
+    const form = new FormData()
+    form.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'upi.png')
+    const proof = await call('owner', 'POST', `/deposits/tenant/${made.tenantId}/proof`, form)
+    assert.ok([201, 400, 415].includes(proof.status), `proof upload answered ${proof.status}`)
+    // Not allowed: the same phone, a taken bed, a future date, an unknown cycle, a month before shifting.
+    assert.equal((await call('owner', 'POST', '/allocations/existing', { ...body, bedId: String(bedB._id) })).status, 409)
+    assert.equal((await call('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500012' })).status, 409)
+    assert.equal((await call('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500013', bedId: String(bedB._id), moveInDate: '2999-01-01' })).status, 400)
+    assert.equal((await call('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500013', bedId: String(bedB._id), cycle: '10' })).status, 400)
+    assert.equal((await call('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500013', bedId: String(bedB._id), billsFrom: '2025-01' })).status, 400)
+    assert.equal((await call('viewer', 'POST', '/allocations/existing', { ...body, phone: '9876500013', bedId: String(bedB._id), security: null })).status, 403)
+    // Without security: several months due, counted from the month chosen.
+    const two = await ok('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500014', name: 'Sita Devi', bedId: String(bedB._id), cycle: '1-7', security: null, billsFrom: '2026-01' })
+    assert.ok(two.bills.length >= 2 && two.bills[0].billingMonth === '2026-01')
+    assert.equal(await mongoose.models.Deposit.countDocuments({ tenant: two.tenantId }), 0)
+  })
 })

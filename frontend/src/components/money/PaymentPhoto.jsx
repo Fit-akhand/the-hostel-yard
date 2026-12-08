@@ -19,14 +19,14 @@ export async function attachPaymentPhoto(paymentId, file) {
 }
 
 // A photo of the rent money or the payment screen: click it now, or choose one already on the device.
-export function PhotoPicker({ file, onChange }) {
+export function PhotoPicker({ file, onChange, label = 'Rent photo (optional)' }) {
   const input = useRef(null)
   const preview = useMemo(() => (file?.type?.startsWith('image/') ? URL.createObjectURL(file) : null), [file])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   return (
     <div className="grid grid-cols-1 gap-2">
-      <p className="text-[13px] font-semibold text-ink-800">Rent photo (optional)</p>
+      <p className="text-[13px] font-semibold text-ink-800">{label}</p>
       <div className="flex flex-wrap items-center gap-2">
         <PhotoButton title="Rent photo" label="Click photo" onPhoto={onChange} />
         <input ref={input} type="file" accept="image/*,application/pdf" className="sr-only" aria-label="Choose a rent photo" onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) onChange(chosen) }} />

@@ -25,6 +25,18 @@ const depositSchema = new mongoose.Schema(
     method: { type: String, enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'], default: 'CASH' },
     notes: { type: String, trim: true, maxlength: 300, default: null },
 
+    // An optional photo of the security payment (such as the UPI screen). Private, like ID documents.
+    proof: {
+      type: new mongoose.Schema({
+        storage: { type: String, enum: ['cloudinary', 'database'], required: true },
+        publicId: String, resourceType: String, format: String, fileId: mongoose.Schema.Types.ObjectId,
+        mimeType: String, bytes: Number, uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, uploadedAt: Date,
+      }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+    hasProof: { type: Boolean, default: false },
+
     status: { type: String, enum: ['HELD', 'SETTLED'], default: 'HELD', index: true },
 
     // Filled in when the tenant leaves.

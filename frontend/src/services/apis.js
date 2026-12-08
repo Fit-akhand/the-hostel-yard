@@ -72,6 +72,8 @@ export const allocationApi = {
   create: (body) => mutate('post', '/allocations', body, 'allocation'),
   end: (id, body) => mutate('post', `/allocations/${id}/end`, body, 'allocation'),
   shift: (body) => mutate('post', '/allocations/shift', body, 'allocation'),
+  // Someone who already lives in the property: bed, rent cycle, rent, security and the rent that is due.
+  addExisting: (body) => mutate('post', '/allocations/existing', body),
 }
 
 export const bookingApi = {
@@ -376,6 +378,12 @@ export const depositApi = {
   list: (params) => getList('/deposits', params, 'deposits'),
   forTenant: (tenantId) => get(`/deposits/tenant/${tenantId}`, undefined, 'deposit'),
   save: (tenantId, body) => mutate('put', `/deposits/tenant/${tenantId}`, body, 'deposit'),
+  proofUrl: (tenantId) => `${apiClient.defaults.baseURL}/deposits/tenant/${tenantId}/proof`,
+  addProof: (tenantId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post(`/deposits/tenant/${tenantId}/proof`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
   preview: (tenantId, deductions) => get(`/deposits/tenant/${tenantId}/preview`, { deductions: JSON.stringify(deductions) }),
   settle: (tenantId, body) => mutate('post', `/deposits/tenant/${tenantId}/settle`, body, 'deposit'),
 }

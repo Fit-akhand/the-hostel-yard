@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowRightLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
 import { bedApi, roomApi } from '../../services/apis'
 import { AddBedModal, AddFloorModal, AddRoomModal, EditRoomModal, floorName, useRefreshRooms } from './RoomMapForms'
 import { toast } from '../../store/toastStore'
@@ -14,6 +14,7 @@ import { PERMISSIONS } from '../../config/permissions'
 import { cx, formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { mayShift, ShiftRoomModal } from '../../components/people/ShiftRoomModal'
+import { AddResidentModal, mayAddResident } from '../../components/people/AddResidentModal'
 import { ResidentAvatar } from '../../components/people/ResidentAvatar'
 
 // One colour per bed state. Occupied is quiet grey and vacant glows red, so free beds stand out.
@@ -116,7 +117,7 @@ function RoomTile({ room, onOpen, onTip }) {
 // Someone is on the bed, or waiting for it.
 const taken = (bed) => bed.booked || ['OCCUPIED', 'VACATING', 'BOOKED'].includes(bed.state)
 
-function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift }) {
+function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift, onAddResident }) {
   const user = useAuthStore((s) => s.user)
   const refresh = useRefreshRooms()
   const dropBed = useMutation({
@@ -152,6 +153,7 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift
             <div className="flex flex-wrap gap-2">
               {bed.resident ? <Link to={`/tenants/${bed.resident._id}`}><Button size="sm" variant="secondary">View resident</Button></Link> : null}
               {bed.resident && mayShift(user) ? <Button size="sm" variant="secondary" onClick={() => onShift({ tenant: bed.resident, propertyId: property._id })}><ArrowRightLeft size={14} /> Shift room</Button> : null}
+              {bed.state === 'VACANT' && !bed.booked && room.status === 'ACTIVE' && mayAddResident(user) ? <Button size="sm" variant="secondary" onClick={() => onAddResident({ bed, room, property })}><UserPlus size={14} /> Add resident</Button> : null}
               {bed.booking ? <Link to={`/bookings/${bed.booking._id}`}><Button size="sm" variant="secondary">Open booking</Button></Link> : null}
               {bed.bookable && can(user, PERMISSIONS.MANAGE_BOOKINGS) ? <Link to={bookLink(bed)}><Button size="sm">{bed.state === 'VACATING' ? 'Book from that date' : 'Book this bed'}</Button></Link> : null}
               {can(user, PERMISSIONS.EDIT_ROOMS) ? <Link to={`/beds/${bed._id}`}><Button size="sm" variant="ghost">Bed settings</Button></Link> : null}
@@ -183,6 +185,7 @@ export function RoomMap({ propertyId }) {
   const [tip, setTip] = useState(null)
   const [selection, setSelection] = useState(null)
   const [shifting, setShifting] = useState(null)
+  const [addingResident, setAddingResident] = useState(null)
   // The forms: { type: 'FLOOR' } | { type: 'ROOM', property, floor } | { type: 'BED' | 'EDIT', room }
   const [adding, setAdding] = useState(null)
   const refresh = useRefreshRooms()
@@ -276,7 +279,8 @@ export function RoomMap({ propertyId }) {
       })}
       {(filtering ? !properties.some((p) => p.floors.some((f) => f.rooms.some((r) => matches(r) && (!only || r.beds.some((b) => b.state === only))))) : !addable.length && !total) ? <EmptyState title="No rooms to show" description={filtering ? 'Change the filter or search.' : 'Rooms and beds will appear here.'} /> : null}
       <Tooltip tip={tip} />
-      <RoomModal selection={selection} onClose={() => setSelection(null)} onShift={(who) => { setSelection(null); setShifting(who) }} onEdit={(room) => { setSelection(null); setAdding({ type: 'EDIT', room }) }} onBedDeleted={(id) => setSelection((s) => s && { ...s, room: { ...s.room, beds: s.room.beds.filter((b) => b._id !== id) } })} onAddBed={(room) => { setSelection(null); setAdding({ type: 'BED', room }) }} />
+      <RoomModal selection={selection} onClose={() => setSelection(null)} onShift={(who) => { setSelection(null); setShifting(who) }} onAddResident={(who) => { setSelection(null); setAddingResident(who) }} onEdit={(room) => { setSelection(null); setAdding({ type: 'EDIT', room }) }} onBedDeleted={(id) => setSelection((s) => s && { ...s, room: { ...s.room, beds: s.room.beds.filter((b) => b._id !== id) } })} onAddBed={(room) => { setSelection(null); setAdding({ type: 'BED', room }) }} />
+      {addingResident ? <AddResidentModal bed={addingResident.bed} room={addingResident.room} property={addingResident.property} onClose={() => setAddingResident(null)} /> : null}
       {shifting ? <ShiftRoomModal tenant={shifting.tenant} propertyId={shifting.propertyId} onClose={() => setShifting(null)} /> : null}
       {adding?.type === 'FLOOR' ? <AddFloorModal properties={addable} onClose={() => setAdding(null)} /> : null}
       {adding?.type === 'ROOM' ? <AddRoomModal property={adding.property} floor={adding.floor} onClose={() => setAdding(null)} /> : null}
