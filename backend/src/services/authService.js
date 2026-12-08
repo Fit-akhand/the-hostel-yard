@@ -401,7 +401,7 @@ export const loginUser = async ({
 
   if (!user || !user.passwordHash) {
     const error = new Error(
-      'Invalid credentials.'
+      'Wrong email, ID or password. Please check and try again.'
     )
 
     error.statusCode = 401
@@ -426,7 +426,7 @@ export const loginUser = async ({
 
   if (!passwordMatches) {
     const error = new Error(
-      'Invalid credentials.'
+      'Wrong email, ID or password. Please check and try again.'
     )
 
     error.statusCode = 401

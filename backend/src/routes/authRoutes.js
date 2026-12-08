@@ -36,7 +36,6 @@ const router = express.Router()
 
 // Limits per network (IP address) and, where it helps, per account. Wrong passwords are also counted
 // per account in the login controller.
-const loginLimit = rateLimit({ name: 'login-ip', windowMs: 15 * MINUTE, max: 30 })
 const refreshLimit = rateLimit({ name: 'refresh-ip', windowMs: 15 * MINUTE, max: 300 })
 const demoLimit = rateLimit({ name: 'demo-ip', windowMs: 15 * MINUTE, max: 40 })
 const setupLimit = rateLimit({ name: 'setup-ip', windowMs: HOUR, max: 10 })
@@ -66,7 +65,6 @@ router.post(
 
 router.post(
   '/login',
-  loginLimit,
   validate(loginSchema),
   login
 )

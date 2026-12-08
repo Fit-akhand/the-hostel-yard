@@ -9,9 +9,7 @@ import {
   forgotPassword as forgotPasswordService,
   resetPassword as resetPasswordService,
 } from '../services/authService.js'
-import { loginBlockedUntil, recordLoginFailure, clearLoginFailures } from '../services/loginGuard.js'
 import { isAppSignIn } from '../utils/appClient.js'
-import { describeWait, secondsUntil, tooManyRequests } from '../middlewares/rateLimit.js'
 
 export const setupOwner = async (req, res, next) => {
   try {
@@ -63,28 +61,9 @@ const clearSessionCookies = (res) => {
 }
 
 export const login = async (req, res, next) => {
-  const guard = { identifier: req.body.identifier, ip: req.ip }
-
   try {
-    const blockedUntil = await loginBlockedUntil(guard)
-    if (blockedUntil) {
-      const wait = secondsUntil(blockedUntil)
-      return tooManyRequests(
-        res,
-        wait,
-        `Too many wrong passwords. Try again in ${describeWait(wait)}, or use "Forgot password" to set a new one.`
-      )
-    }
-
-    let result
-    try {
-      result = await loginUser({ ...req.body, app: isAppSignIn(req) })
-    } catch (error) {
-      if (error.statusCode === 401) await recordLoginFailure(guard)
-      throw error
-    }
-
-    await clearLoginFailures(guard)
+    // Wrong ID or password only says so. There is no waiting time, and people can try again at once.
+    const result = await loginUser({ ...req.body, app: isAppSignIn(req) })
 
     const app = isAppSignIn(req)
     if (!app) setSessionCookies(res, result)
