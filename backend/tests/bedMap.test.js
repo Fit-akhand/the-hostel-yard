@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { bedMapState } from '../src/utils/bedMapRules.js'
-import { addMonthsToDay, agreementEndDay, endingGroup, reminderDue } from '../src/utils/agreementDates.js'
+import { addMonthsToDay, agreementEndDay, endingGroup, rentCycleFor, reminderDue } from '../src/utils/agreementDates.js'
 
 const bed = (over) => bedMapState({ roomStatus: 'ACTIVE', bedStatus: 'AVAILABLE', ...over })
 
@@ -28,11 +28,21 @@ describe('room map colours', () => {
 })
 
 describe('agreement dates', () => {
-  it('ends the day before the same day months later', () => {
+  it('runs whole rent cycles: moved in 1st-14th ends at month end, 15th-31st ends on the 14th', () => {
     assert.equal(agreementEndDay('2026-12-01', 11), '2027-10-31')
-    assert.equal(agreementEndDay('2026-11-26', 11), '2027-10-25')
+    assert.equal(agreementEndDay('2026-12-05', 3), '2027-02-28')
+    assert.equal(agreementEndDay('2026-12-14', 3), '2027-02-28')
+    assert.equal(agreementEndDay('2026-12-15', 3), '2027-03-14')
+    assert.equal(agreementEndDay('2026-12-20', 3), '2027-03-14')
+    assert.equal(agreementEndDay('2026-12-31', 3), '2027-03-14')
+    assert.equal(agreementEndDay('2026-11-26', 11), '2027-10-14')
     assert.equal(addMonthsToDay('2027-01-31', 1), '2027-02-28')
-    assert.equal(agreementEndDay('2028-01-31', 1), '2028-02-28')
+    assert.equal(agreementEndDay('2028-01-31', 1), '2028-02-14')
+  })
+
+  it('sets the rent cycle from the move-in day', () => {
+    assert.deepEqual([1, 7, 14].map((d) => rentCycleFor(`2026-12-${String(d).padStart(2, '0')}`)), Array(3).fill({ cycle: '1-7', dueDay: 1 }))
+    assert.deepEqual([15, 20, 31].map((d) => rentCycleFor(`2026-12-${d}`)), Array(3).fill({ cycle: '15-20', dueDay: 15 }))
   })
 
   it('sorts end dates into ended, this month, next month and later', () => {

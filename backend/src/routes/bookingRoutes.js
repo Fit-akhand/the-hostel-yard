@@ -126,7 +126,8 @@ router.post('/:id/move-in', validateParams(idParam()), validate(z.object({
     relationship: z.string().trim().max(50).optional(),
   }).strict().optional(),
   monthlyRent: rupees.refine((n) => n > 0, 'Enter the monthly rent.'),
-  dueDay: z.coerce.number().int().min(1).max(28),
+  // Left out: the rent cycle follows the move-in date (1st to 14th: the 1st, 15th to 31st: the 15th).
+  dueDay: z.coerce.number().int().min(1).max(28).optional(),
   firstMonthRent: rupees,
   depositAmount: rupees,
   tokenAppliesTo: z.enum(['DEPOSIT', 'RENT']).default('RENT'),

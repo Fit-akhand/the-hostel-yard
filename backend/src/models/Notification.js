@@ -52,6 +52,9 @@ const notificationSchema = new mongoose.Schema(
         'DAILY_DIGEST',
 
         'MOVE_OUT_NOTICE',
+        'SECURITY_ADJUST_REQUEST',
+        'SECURITY_ADJUST_APPROVED',
+        'SECURITY_ADJUST_DECLINED',
         'ENQUIRY_NEW',
         'FOOD_MENU_UPDATED',
         'KYC_SUBMITTED',

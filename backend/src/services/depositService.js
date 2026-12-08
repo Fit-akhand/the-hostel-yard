@@ -57,7 +57,13 @@ export const saveDeposit = async ({ user, tenantId, data }) => {
 }
 
 // What would happen if the tenant were settled now. Dues are taken from the deposit, oldest first.
-export const buildSettlement = ({ depositAmount, dues, deductions = [] }) => {
+export const buildSettlement = ({ depositAmount, dues, deductions = [], forfeit = false }) => {
+  // The resident did not give a month's notice: the whole security is kept and every unpaid rupee stays owed.
+  if (forfeit) {
+    const deductionsTotal = deductions.reduce((t, d) => t + d.amount, 0)
+    const unpaidRent = dues.reduce((t, d) => t + (d.amount - d.paidAmount), 0)
+    return { deductionsTotal, unpaidRent, rentAdjusted: 0, adjustments: [], refundAmount: 0, forfeited: depositAmount, stillOwed: deductionsTotal + unpaidRent }
+  }
   const deductionsTotal = deductions.reduce((t, d) => t + d.amount, 0)
   const sorted = [...dues].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
   let available = depositAmount
@@ -75,22 +81,26 @@ export const buildSettlement = ({ depositAmount, dues, deductions = [] }) => {
   const unpaidRent = sorted.reduce((t, d) => t + (d.amount - d.paidAmount), 0)
   const rentAdjusted = adjustments.reduce((t, a) => t + a.amount, 0)
   const stillOwed = Math.max(0, deductionsTotal - depositAmount) + Math.max(0, unpaidRent - rentAdjusted)
-  return { deductionsTotal, unpaidRent, rentAdjusted, adjustments, refundAmount: Math.max(0, available), stillOwed }
+  return { deductionsTotal, unpaidRent, rentAdjusted, adjustments, refundAmount: Math.max(0, available), forfeited: 0, stillOwed }
 }
+
+// A resident who left without giving a month's notice does not get the security back, unless the management waives it.
+export const mustForfeit = (tenant, keepSecurity = false) => !keepSecurity && tenant.noticeGivenBy === 'TENANT' && (tenant.noticeShortDays || 0) > 0
 
 const openDues = (organization, tenantId) =>
   RentDue.find({ organization, tenant: tenantId, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).sort({ dueDate: 1 })
 
-export const previewSettlement = async ({ user, tenantId, deductions = [] }) => {
+export const previewSettlement = async ({ user, tenantId, deductions = [], keepSecurity = false }) => {
   const tenant = await loadTenant(user, tenantId)
   await assertAccess(user, tenant.property, false)
   const deposit = await Deposit.findOne({ tenant: tenantId })
   if (!deposit) throw fail('No security deposit is recorded for this tenant.', 404)
   const dues = await openDues(user.organization, tenantId)
-  return { tenant: { _id: tenant._id, name: tenant.name, status: tenant.status }, deposit, dues, ...buildSettlement({ depositAmount: deposit.amount, dues, deductions }) }
+  const forfeit = mustForfeit(tenant, keepSecurity)
+  return { tenant: { _id: tenant._id, name: tenant.name, status: tenant.status, noticeShortDays: tenant.noticeShortDays || 0, noticeGivenBy: tenant.noticeGivenBy }, deposit, dues, forfeit, ...buildSettlement({ depositAmount: deposit.amount, dues, deductions, forfeit }) }
 }
 
-export const settleDeposit = async ({ user, tenantId, deductions = [], refundMethod, settledOn }) => {
+export const settleDeposit = async ({ user, tenantId, deductions = [], refundMethod, settledOn, keepSecurity = false }) => {
   const tenant = await loadTenant(user, tenantId)
   await assertAccess(user, tenant.property, true)
   if (tenant.status === 'ACTIVE') throw fail('Start the notice period (or move the tenant out) before settling the deposit.', 409)
@@ -100,7 +110,7 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
   if (deposit.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
 
   const dues = await openDues(user.organization, tenantId)
-  const result = buildSettlement({ depositAmount: deposit.amount, dues, deductions })
+  const result = buildSettlement({ depositAmount: deposit.amount, dues, deductions, forfeit: mustForfeit(tenant, keepSecurity) })
 
   // Rent paid out of the deposit is recorded as a normal verified payment, so dues, receipts and reports stay right.
   for (const adj of result.adjustments) {
@@ -118,7 +128,7 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
   deposit.status = 'SETTLED'
   deposit.settlement = {
     settledOn: settledOn || todayText(), rentAdjusted: result.rentAdjusted, deductions, deductionsTotal: result.deductionsTotal,
-    refundAmount: result.refundAmount, refundMethod: result.refundAmount > 0 ? refundMethod || 'CASH' : null,
+    refundAmount: result.refundAmount, forfeited: result.forfeited, refundMethod: result.refundAmount > 0 ? refundMethod || 'CASH' : null,
     stillOwed: result.stillOwed, settledBy: user._id,
   }
   await deposit.save()

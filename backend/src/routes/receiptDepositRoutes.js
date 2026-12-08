@@ -5,6 +5,7 @@ import { validate } from '../middlewares/validateMiddleware.js'
 import { getReceipt } from '../services/receiptService.js'
 import * as deposits from '../services/depositService.js'
 import { addDepositProof, getDepositProof } from '../services/depositProofService.js'
+import { approveSecurityAdjust, declineSecurityAdjust, listSecurityAdjustRequests } from '../services/securityAdjustService.js'
 import { kycUpload } from '../middlewares/kycUpload.js'
 import { sendKycFile } from '../services/kycStorage.js'
 
@@ -28,6 +29,7 @@ const depositBody = z.object({
 const deductions = z.array(z.object({ reason: z.string().trim().min(2).max(200), amount: z.number().int().min(1).max(10_000_000) })).max(20)
 const settleBody = z.object({
   deductions: deductions.default([]),
+  keepSecurity: z.boolean().optional(),
   refundMethod: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).optional(),
   settledOn: dateText.optional(),
 }).strict()
@@ -36,6 +38,16 @@ export const depositRouter = express.Router()
 depositRouter.use(protect)
 depositRouter.get('/', wrap(async (req, res) => send(res, { deposits: await deposits.listDeposits({ user: req.user, propertyId: req.query.propertyId }) })))
 depositRouter.get('/tenant/:tenantId', wrap(async (req, res) => send(res, { deposit: await deposits.getTenantDeposit({ user: req.user, tenantId: req.params.tenantId }) })))
+// Residents who are leaving and ask for their security to be adjusted.
+depositRouter.get('/adjust-requests', wrap(async (req, res) => send(res, await listSecurityAdjustRequests({ user: req.user, propertyId: req.query.propertyId }))))
+depositRouter.post('/adjust-requests/:id/approve', validate(z.object({ deductions: deductions.default([]), refundMethod: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).optional(), keepSecurity: z.boolean().optional() }).strict()), wrap(async (req, res) => {
+  if (!id.safeParse(req.params.id).success) return res.status(400).json({ success: false, message: 'Invalid id.' })
+  send(res, await approveSecurityAdjust({ user: req.user, id: req.params.id, ...req.body }), 'Security adjusted.')
+}))
+depositRouter.post('/adjust-requests/:id/decline', validate(z.object({ reason: z.string().trim().min(3).max(300) }).strict()), wrap(async (req, res) => {
+  if (!id.safeParse(req.params.id).success) return res.status(400).json({ success: false, message: 'Invalid id.' })
+  send(res, await declineSecurityAdjust({ user: req.user, id: req.params.id, reason: req.body.reason }), 'Answer sent.')
+}))
 depositRouter.post('/tenant/:tenantId/proof', kycUpload, wrap(async (req, res) => {
   if (!id.safeParse(req.params.tenantId).success) return res.status(400).json({ success: false, message: 'Invalid id.' })
   send(res, await addDepositProof({ user: req.user, tenantId: req.params.tenantId, file: req.file }), 'Photo attached.', 201)
@@ -51,6 +63,6 @@ depositRouter.get('/tenant/:tenantId/preview', wrap(async (req, res) => {
   try { raw = req.query.deductions ? JSON.parse(String(req.query.deductions)) : [] } catch { /* handled by validation below */ }
   const parsed = deductions.safeParse(raw)
   if (!parsed.success) return res.status(400).json({ success: false, message: 'Invalid deductions.' })
-  send(res, await deposits.previewSettlement({ user: req.user, tenantId: req.params.tenantId, deductions: parsed.data }))
+  send(res, await deposits.previewSettlement({ user: req.user, tenantId: req.params.tenantId, deductions: parsed.data, keepSecurity: req.query.keepSecurity === 'true' }))
 }))
 depositRouter.post('/tenant/:tenantId/settle', validate(settleBody), wrap(async (req, res) => send(res, { deposit: await deposits.settleDeposit({ user: req.user, tenantId: req.params.tenantId, ...req.body }) }, 'Deposit settled.')))

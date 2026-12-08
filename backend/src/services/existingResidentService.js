@@ -13,7 +13,7 @@ import { localPhone } from './bookingService.js'
 import { recordChange } from './changeLogService.js'
 import { statusFor } from './paymentCorrectionService.js'
 import { missingPersonDetails } from '../utils/licenceRules.js'
-import { agreementEndDay } from '../utils/agreementDates.js'
+import { agreementEndDay, rentCycleFor } from '../utils/agreementDates.js'
 
 // The two rent cycles a property uses: rent falls due on the 1st (pay by the 7th) or on the 15th (pay by the 20th).
 export const CYCLE_DUE_DAY = { '1-7': 1, '15-20': 15 }
@@ -72,7 +72,9 @@ export const addExistingResident = async ({ user, data }) => {
     agreementFields = { address: a.permanentAddress, agreementMonths: a.agreementMonths, lockInMonths: a.lockInMonths, agreementEndDate: new Date(agreementEndDay(data.moveInDate, a.agreementMonths)) }
   }
 
-  const dueDay = CYCLE_DUE_DAY[data.cycle]
+  // The cycle follows the date of shifting unless it was chosen by hand.
+  const cycle = data.cycle || rentCycleFor(data.moveInDate).cycle
+  const dueDay = CYCLE_DUE_DAY[cycle]
   const owner = { organization: user.organization, property: propertyId }
   const moveIn = new Date(data.moveInDate)
   const undo = []
@@ -105,7 +107,7 @@ export const addExistingResident = async ({ user, data }) => {
 
     await recordChange({
       user, area: 'TENANT', property: propertyId,
-      action: `Added ${name} to room ${room.roomNumber}, bed ${bed.bedNumber} as an existing resident (shifted ${data.moveInDate}, ${data.agreement ? `agreement ${data.agreement.agreementMonths} months` : 'no agreement'}, cycle ${data.cycle.replace('-', ' to ')}, rent ₹${data.monthlyRent}${deposit ? `, security ₹${deposit.amount}` : ', no security'})`,
+      action: `Added ${name} to room ${room.roomNumber}, bed ${bed.bedNumber} as an existing resident (shifted ${data.moveInDate}, ${data.agreement ? `agreement ${data.agreement.agreementMonths} months` : 'no agreement'}, cycle ${cycle.replace('-', ' to ')}, rent ₹${data.monthlyRent}${deposit ? `, security ₹${deposit.amount}` : ', no security'})`,
     }).catch(() => {})
 
     return {

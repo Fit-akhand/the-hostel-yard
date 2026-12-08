@@ -9,6 +9,7 @@ import { toast } from '../../store/toastStore'
 import { compressImage } from '../../utils/imageCompress'
 import { monthLabel, todayIndia } from '../../utils/dates'
 import { formatINR } from '../../utils/format'
+import { rentCycleFor } from '../../utils/agreement'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 
@@ -47,10 +48,12 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const set = (patch) => setF((v) => ({ ...v, ...patch }))
   const input = (k) => ({ value: f[k], onChange: (e) => set({ [k]: e.target.value }) })
   const monthMin = f.moveInDate.slice(0, 7)
+  // The rent cycle follows the date of shifting (1st-14th: 1 to 7, 15th-31st: 15 to 20). It can still be changed by hand.
+  const cycle = f.cycle || rentCycleFor(f.moveInDate).cycle
   const rentNumber = Number(f.rent)
   const paidAmount = Number(f.paidAmount || f.rent)
   const agreementReady = f.agreement === 'NO' || (f.gender && [f.father, f.mother, f.address].every((v) => v.trim().length >= 2) && f.idLast4.trim() && Number(f.agMonths) >= 1 && Number(f.lockMonths) <= Number(f.agMonths))
-  const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && f.cycle && rentNumber >= 1 && f.moveInDate &&
+  const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && cycle && rentNumber >= 1 && f.moveInDate &&
     (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && paidAmount <= rentNumber && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
 
   const save = useMutation({
@@ -58,7 +61,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
       const billsFrom = f.paid === 'YES' ? f.paidMonth : f.pendingFrom < monthMin ? monthMin : f.pendingFrom
       const made = await allocationApi.addExisting({
         bedId: bed._id, name: f.name.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), ...(f.gender ? { gender: f.gender } : {}),
-        moveInDate: f.moveInDate, cycle: f.cycle, monthlyRent: rentNumber, billsFrom,
+        moveInDate: f.moveInDate, cycle, monthlyRent: rentNumber, billsFrom,
         agreement: f.agreement === 'YES' ? { fatherName: f.father.trim(), motherName: f.mother.trim(), permanentAddress: f.address.trim(), idType: f.idType, idLast4: f.idLast4.trim(), agreementMonths: Number(f.agMonths), lockInMonths: Number(f.lockMonths) } : null,
         security: f.security === 'YES' ? { amount: Number(f.secAmount), receivedOn: f.secDate, method: f.secMethod, ...(f.secRef.trim() ? { reference: f.secRef.trim() } : {}) } : null,
       })
@@ -115,7 +118,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
           ) : null}
         </fieldset>
 
-        <Field label="Current rent cycle" required><Choice value={f.cycle} onChange={(cycle) => set({ cycle })} options={CYCLES} /></Field>
+        <Field label="Current rent cycle" required hint="Set from the date of shifting: 1st to 14th is 1 to 7, 15th to 31st is 15 to 20."><Choice value={cycle} onChange={(picked) => set({ cycle: picked })} options={CYCLES} /></Field>
         <Field label="Monthly rent (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" {...input('rent')} /></Field>
 
         <fieldset className="grid gap-3 rounded-xl border border-line p-3">

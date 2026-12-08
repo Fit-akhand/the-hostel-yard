@@ -111,14 +111,15 @@ export function SettlementPage() {
   const [draft, setDraft] = useState({ reason: '', amount: '' })
   const [refundMethod, setRefundMethod] = useState('CASH')
   const [settledOn, setSettledOn] = useState(todayText())
+  const [keepSecurity, setKeepSecurity] = useState(false)
 
   const preview = useQuery({
-    queryKey: ['settlement-preview', tenantId, JSON.stringify(deductions)],
-    queryFn: () => depositApi.preview(tenantId, deductions),
+    queryKey: ['settlement-preview', tenantId, JSON.stringify(deductions), keepSecurity],
+    queryFn: () => depositApi.preview(tenantId, deductions, keepSecurity),
     placeholderData: (previous) => previous,
   })
   const settle = useMutation({
-    mutationFn: () => depositApi.settle(tenantId, { deductions, refundMethod, settledOn }),
+    mutationFn: () => depositApi.settle(tenantId, { deductions, refundMethod, settledOn, keepSecurity }),
     onSuccess: () => {
       toast.success('Deposit settled.')
       qc.invalidateQueries({ queryKey: ['deposit', tenantId] })
@@ -154,6 +155,7 @@ export function SettlementPage() {
               <span>− {formatINR(d.amount)} <button type="button" className="ml-2 text-xs text-danger hover:underline" onClick={() => setDeductions(deductions.filter((_, k) => k !== i))}>Remove</button></span>
             </div>
           ))}
+          {p.forfeit ? <Line label="Security not refundable (less than a month's notice)" value={`− ${formatINR(p.forfeited)}`} tone="text-danger" /> : null}
           <Line label="Refund to tenant" value={formatINR(p.refundAmount)} strong tone="text-success" />
           {p.stillOwed > 0 ? <Line label="Still owed by tenant after the deposit" value={formatINR(p.stillOwed)} tone="text-danger" /> : null}
         </div>
@@ -166,6 +168,13 @@ export function SettlementPage() {
             <Button variant="secondary" disabled={draft.reason.trim().length < 2 || !(Number(draft.amount) > 0)} onClick={addDeduction}>Add</Button>
           </div>
         </div>
+
+        {p.forfeit || keepSecurity ? (
+          <label className="flex items-start gap-2 text-sm text-ink-950">
+            <input type="checkbox" className="mt-1" checked={keepSecurity} onChange={(e) => setKeepSecurity(e.target.checked)} />
+            <span>Return the security anyway. The tenant gave less than a month's notice, so it is normally not refundable.</span>
+          </label>
+        ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Refund paid by"><Select value={refundMethod} onChange={(e) => setRefundMethod(e.target.value)}>{METHODS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
@@ -193,6 +202,7 @@ export function DepositListPage() {
   return (
     <div>
       <PageHeader title="Security deposits" description={`${formatINR(held)} currently held for tenants.`} />
+      <SecurityAdjustRequests propertyId={propertyId} />
       <DataTable
         loading={query.isLoading}
         error={query.error}
@@ -208,6 +218,42 @@ export function DepositListPage() {
           { key: 'status', header: 'Status', render: (d) => <Badge tone={d.status === 'HELD' ? 'warning' : 'success'}>{d.status === 'HELD' ? 'Held' : `Refunded ${formatINR(d.settlement?.refundAmount || 0)}`}</Badge> },
         ]}
       />
+    </div>
+  )
+}
+
+// Residents who are leaving and ask for their security to be adjusted.
+function SecurityAdjustRequests({ propertyId }) {
+  const qc = useQueryClient()
+  const query = useQuery({ queryKey: ['security-adjust-requests', propertyId], queryFn: () => depositApi.adjustRequests(propertyId ? { propertyId } : {}), retry: false })
+  const done = () => { qc.invalidateQueries({ queryKey: ['security-adjust-requests'] }); qc.invalidateQueries({ queryKey: ['deposits'] }) }
+  const approve = useMutation({ mutationFn: ({ id, keepSecurity }) => depositApi.approveAdjust(id, { keepSecurity }), onSuccess: () => { toast.success('Security adjusted.'); done() }, onError: (e) => toast.error(e.errors?.[0]?.message || e.message) })
+  const decline = useMutation({ mutationFn: ({ id, reason }) => depositApi.declineAdjust(id, reason), onSuccess: () => { toast.success('Answer sent.'); done() }, onError: (e) => toast.error(e.errors?.[0]?.message || e.message) })
+  const rows = asArray(query.data?.requests)
+  if (!rows.length) return null
+  return (
+    <div className="mb-5 grid gap-3">
+      {rows.map((r) => (
+        <Card key={r._id} className="grid gap-2 border-brand/40 p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-ink-950"><Link className="hover:text-brand" to={`/tenants/${r.tenant._id}`}>{r.tenant.name}</Link> asks to adjust the security</p>
+            <Badge tone="warning">Waiting</Badge>
+          </div>
+          <p className="text-ink-600">{r.property?.name} · leaving {formatDate(r.tenant.expectedMoveOutDate)}</p>
+          {r.message ? <p className="break-words rounded-lg bg-ink-50 p-2">{r.message}</p> : null}
+          {r.preview ? (
+            <p className="text-ink-600">
+              Security {formatINR(r.preview.security)} · unpaid rent {formatINR(r.preview.unpaidRent)} ·{' '}
+              {r.preview.forfeit ? <span className="text-danger">not refundable (short notice)</span> : <>refund {formatINR(r.preview.refund)}</>}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={approve.isPending} onClick={() => approve.mutate({ id: r._id, keepSecurity: false })}>Accept and adjust</Button>
+            {r.preview?.forfeit ? <Button size="sm" variant="secondary" loading={approve.isPending} onClick={() => approve.mutate({ id: r._id, keepSecurity: true })}>Accept and return security anyway</Button> : null}
+            <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Why not? The resident will see this.'); if (reason?.trim().length >= 3) decline.mutate({ id: r._id, reason: reason.trim() }) }}>Say no</Button>
+          </div>
+        </Card>
+      ))}
     </div>
   )
 }

@@ -16,6 +16,7 @@ import { residentDocsRouter } from './residentDocsRouter.js'
 import { cancelMine, decideMine, inviteGuest, listMyPasses } from '../services/guestPassService.js'
 import { decisionSchema, visitSchema } from './guestPassRoutes.js'
 import { askForExtension, getMyExtension, withdrawExtension } from '../services/extensionService.js'
+import { askSecurityAdjust, getMySecurityAdjust, withdrawSecurityAdjust } from '../services/securityAdjustService.js'
 import { idParam } from '../utils/http.js'
 
 // Self-service for signed-in residents. Everything here works on the resident's own record only.
@@ -30,7 +31,7 @@ router.post(
   '/notice',
   validate(z.object({
     expectedMoveOutDate: z.coerce.date({ message: 'Choose your move-out date.' }),
-    reason: z.string().trim().max(300).optional(),
+    reason: z.string().trim().min(5, 'Tell us why you are leaving.').max(300),
   }).strict()),
   handle((req) => giveMyNotice(req.user, req.body), { message: 'Your notice has been sent to the management.' })
 )
@@ -56,6 +57,9 @@ router.get('/extension', handle((req) => getMyExtension(req.user)))
 router.post('/extension', validate(z.object({ months: z.coerce.number().int().min(1).max(60), message: z.string().trim().max(500).optional() }).strict()), handle(
   (req) => askForExtension(req.user, req.body), { status: 201, message: 'Request sent.' }
 ))
+router.get('/security-adjust', handle((req) => getMySecurityAdjust(req.user)))
+router.post('/security-adjust', validate(z.object({ message: z.string().trim().max(500).optional() }).strict()), handle((req) => askSecurityAdjust(req.user, req.body), { status: 201, message: 'Request sent.' }))
+router.post('/security-adjust/:id/withdraw', validateParams(idParam()), handle((req) => withdrawSecurityAdjust(req.user, req.params.id), { message: 'Request taken back.' }))
 router.post('/extension/:id/withdraw', validateParams(idParam()), handle((req) => withdrawExtension(req.user, req.params.id), { message: 'Request taken back.' }))
 
 // Guests: approve or decline requests, and invite your own guests.

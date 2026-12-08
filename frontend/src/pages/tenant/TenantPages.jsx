@@ -14,7 +14,7 @@ import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea }
 import { DataTable } from '../../components/tables/DataTable'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
-import { MoveOutCard } from './MoveOutCard'
+import { MoveOutCard, SecurityAdjustCard } from './MoveOutCard'
 import { asArray } from '../../utils/collections'
 import { useEffect, useState } from 'react'
 
@@ -37,6 +37,7 @@ export function TenantStayPage() {
       <div className="mt-4 grid gap-4">
         <MyExtension />
         <MoveOutCard />
+        <SecurityAdjustCard />
       </div>
     </div>
   )

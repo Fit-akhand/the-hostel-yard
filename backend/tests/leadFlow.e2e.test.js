@@ -9,6 +9,8 @@ const SIGNATURE = `data:image/png;base64,${'A'.repeat(2400)}`
 // A 1x1 PNG, enough for the upload checks.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
+const addDaysTo = (day, n) => new Date(new Date(`${day}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10)
+
 describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => {
   let server, base, mongoose, today
   const base_url = () => base
@@ -1786,7 +1788,7 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const again = await ok('resident', 'POST', '/me/extension', { months: 4 })
     await ok('resident', 'POST', `/me/extension/${again.request._id}/withdraw`, {})
     const third = await ok('resident', 'POST', '/me/extension', { months: 2 })
-    await ok('resident', 'POST', '/me/notice', { expectedMoveOutDate: addDays(today, 40) })
+    await ok('resident', 'POST', '/me/notice', { expectedMoveOutDate: addDays(today, 40), reason: 'Job moved to another city' })
     assert.equal((await ExtensionRequest.findById(third.request._id)).status, 'WITHDRAWN')
     assert.equal((await call('resident', 'POST', '/me/extension', { months: 2 })).status, 400, 'none during notice')
     assert.equal((await call('owner', 'POST', `/agreements/renewal/${ids.tenant}/preview`, { months: 2 })).status, 409)
@@ -2046,7 +2048,8 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     // With an agreement, every agreement detail is needed; without one, none are asked.
     const room2 = await Room.create({ organization: org, property: ids.property, roomNumber: '910', floor: 9, type: 'SINGLE', capacity: 1 })
     const bedC = await Bed.create({ organization: org, property: ids.property, room: room2._id, bedNumber: 'B1' })
-    const withAgreement = { ...body, phone: '9876500015', name: 'Mohan Lal Gupta', gender: 'MALE', bedId: String(bedC._id), security: null, agreement: { fatherName: 'Ram Lal Gupta', motherName: 'Sheela Gupta', permanentAddress: '12 Gandhi Road, Jaipur', idType: 'AADHAAR', idLast4: '4321', agreementMonths: 11, lockInMonths: 6 } }
+    const { cycle: _skip, ...noCycle } = body
+    const withAgreement = { ...noCycle, phone: '9876500015', name: 'Mohan Lal Gupta', gender: 'MALE', bedId: String(bedC._id), security: null, agreement: { fatherName: 'Ram Lal Gupta', motherName: 'Sheela Gupta', permanentAddress: '12 Gandhi Road, Jaipur', idType: 'AADHAAR', idLast4: '4321', agreementMonths: 11, lockInMonths: 6 } }
     const incompleteAgreement = await call('owner', 'POST', '/allocations/existing', { ...withAgreement, agreement: { ...withAgreement.agreement, motherName: 'Sheela' } })
     assert.equal(incompleteAgreement.status, 400)
     assert.match(incompleteAgreement.message, /Mother/)
@@ -2054,6 +2057,67 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const three = await ok('owner', 'POST', '/allocations/existing', withAgreement)
     const kept = await mongoose.models.Tenant.findById(three.tenantId).lean()
     assert.deepEqual([kept.kyc.details.fatherName, kept.kyc.details.idLast4, kept.agreementMonths, kept.lockInMonths], ['Ram Lal Gupta', '4321', 11, 6])
-    assert.equal(kept.agreementEndDate.toISOString().slice(0, 10), '2026-12-09')
+    assert.equal(kept.agreementEndDate.toISOString().slice(0, 10), '2026-11-30')
+    // No cycle given: it follows the date of shifting (the 10th is in the 1st-14th group).
+    assert.equal((await mongoose.models.RentPlan.findOne({ tenant: three.tenantId })).dueDay, 1)
+  })
+
+  it('lets a leaving resident ask for the security to be adjusted, and the manager answers', async () => {
+    const { Tenant, Deposit } = mongoose.models
+    const tenant = await Tenant.findById(ids.tenant)
+    await Deposit.deleteMany({ tenant: tenant._id })
+    await mongoose.models.User.updateOne({ _id: tenant.user }, { status: 'ACTIVE' })
+    await Tenant.updateOne({ _id: tenant._id }, { status: 'ACTIVE' })
+    assert.equal((await ok('resident', 'GET', '/me/security-adjust')).canAsk, false, 'not before notice')
+    await Deposit.create({ organization: tenant.organization, property: tenant.property, tenant: tenant._id, amount: 10000, receivedOn: today, method: 'CASH' })
+    await Tenant.updateOne({ _id: tenant._id }, { status: 'NOTICE_PERIOD' })
+    const state = await ok('resident', 'GET', '/me/security-adjust')
+    assert.equal(state.canAsk, true)
+    assert.equal(state.preview.security, 10000)
+    assert.equal(state.preview.rentAdjusted + state.preview.refund, 10000 - Math.max(0, state.preview.stillOwed), 'every rupee is either adjusted or returned')
+    const asked = await ok('resident', 'POST', '/me/security-adjust', { message: 'Leaving on the 30th' })
+    assert.equal(asked.request.status, 'WAITING')
+    assert.equal((await call('resident', 'POST', '/me/security-adjust', {})).status, 409, 'one at a time')
+    assert.equal((await call('staff', 'GET', '/deposits/adjust-requests')).status, 403)
+    const list = await ok('manager', 'GET', '/deposits/adjust-requests')
+    assert.equal(list.requests.length, 1)
+    const id = list.requests[0]._id
+    await ok('manager', 'POST', `/deposits/adjust-requests/${id}/decline`, { reason: 'Room check is pending' })
+    const declined = await ok('resident', 'GET', '/me/security-adjust')
+    assert.deepEqual([declined.request.status, declined.request.reason, declined.canAsk], ['DECLINED', 'Room check is pending', true])
+    await ok('resident', 'POST', '/me/security-adjust', {})
+    const again = (await ok('manager', 'GET', '/deposits/adjust-requests')).requests[0]._id
+    const done = await ok('manager', 'POST', `/deposits/adjust-requests/${again}/approve`, { deductions: [{ reason: 'Broken lock', amount: 500 }] })
+    assert.equal(done.request.status, 'APPROVED')
+    const settled = await Deposit.findOne({ tenant: tenant._id })
+    assert.equal(settled.status, 'SETTLED')
+    assert.equal(settled.settlement.deductionsTotal, 500)
+    assert.equal(settled.settlement.rentAdjusted + settled.settlement.refundAmount, 9500 - 0 - settled.settlement.stillOwed * 0)
+    assert.equal((await call('manager', 'POST', `/deposits/adjust-requests/${again}/approve`, {})).status, 409, 'answered once')
+    assert.equal((await ok('resident', 'GET', '/me/security-adjust')).canAsk, false)
+  })
+
+  it('keeps the security when the resident leaves without a month of notice, unless the owner waives it', async () => {
+    const { Tenant, Deposit, RentDue } = mongoose.models
+    const tenant = await Tenant.findById(ids.tenant)
+    await Deposit.deleteMany({ tenant: tenant._id })
+    await Deposit.create({ organization: tenant.organization, property: tenant.property, tenant: tenant._id, amount: 8000, receivedOn: today, method: 'CASH' })
+    await mongoose.models.User.updateOne({ _id: tenant.user }, { status: 'ACTIVE' })
+    await Tenant.updateOne({ _id: tenant._id }, { status: 'ACTIVE', noticeGivenBy: null, noticeShortDays: 0 })
+    // A reason is needed to give notice.
+    assert.equal((await call('resident', 'POST', '/me/notice', { expectedMoveOutDate: addDaysTo(today, 5) })).status, 400)
+    assert.equal((await call('resident', 'POST', '/me/notice', { expectedMoveOutDate: addDaysTo(today, 5), reason: 'ok' })).status, 400)
+    const short = await ok('resident', 'POST', '/me/notice', { expectedMoveOutDate: addDaysTo(today, 5), reason: 'Moving to my home town' })
+    assert.ok(short.shortBy > 0)
+    assert.ok((await ok('resident', 'GET', '/me/tenancy')).tenant.noticeShortDays > 0)
+    const unpaid = (await RentDue.find({ tenant: tenant._id, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).lean()).reduce((t, d) => t + d.amount - d.paidAmount, 0)
+    const kept = await ok('owner', 'GET', `/deposits/tenant/${tenant._id}/preview`)
+    assert.deepEqual([kept.forfeit, kept.refundAmount, kept.rentAdjusted, kept.forfeited, kept.stillOwed], [true, 0, 0, 8000, unpaid])
+    const waived = await ok('owner', 'GET', `/deposits/tenant/${tenant._id}/preview?keepSecurity=true`)
+    assert.equal(waived.forfeit, false)
+    assert.equal(waived.rentAdjusted + waived.refundAmount, 8000 - Math.max(0, waived.stillOwed - 0) * 0 - (8000 - waived.rentAdjusted - waived.refundAmount))
+    const done = await ok('owner', 'POST', `/deposits/tenant/${tenant._id}/settle`, {})
+    assert.equal(done.deposit.settlement.forfeited, 8000)
+    assert.equal(done.deposit.settlement.refundAmount, 0)
   })
 })

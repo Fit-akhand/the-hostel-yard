@@ -61,7 +61,7 @@ export const addExistingResidentSchema = z.object({
   phone: z.string().trim().min(10, 'Enter a 10-digit mobile number.').max(15),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
   moveInDate: ymd,
-  cycle: z.enum(['1-7', '15-20'], { message: 'Choose the rent cycle.' }),
+  cycle: z.enum(['1-7', '15-20'], { message: 'Choose the rent cycle.' }).optional(),
   monthlyRent: z.coerce.number().min(1, 'Enter the monthly rent.').max(1000000),
   billsFrom: ym.optional(),
   // Only when the resident has an agreement: everything the agreement needs.

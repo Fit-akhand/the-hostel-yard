@@ -12,8 +12,17 @@ export const addMonthsToDay = (day, months) => {
   return first.toISOString().slice(0, 10)
 }
 
-// An agreement of N months starting on a day ends the day before that day N months later.
-export const agreementEndDay = (startDay, months = DEFAULT_AGREEMENT_MONTHS) => addDays(addMonthsToDay(startDay, months), -1)
+// The rent cycle follows the day someone moves in, in every property:
+//   moved in on the 1st to 14th  -> rent cycle starts on the 1st (rent due 1st, pay by the 7th)
+//   moved in on the 15th to 31st -> rent cycle starts on the 15th (rent due 15th, pay by the 20th)
+export const cycleDayFor = (day) => (Number(String(day).slice(8, 10)) <= 14 ? 1 : 15)
+export const rentCycleFor = (day) => (cycleDayFor(day) === 1 ? { cycle: '1-7', dueDay: 1 } : { cycle: '15-20', dueDay: 15 })
+export const cycleStartOf = (day) => `${String(day).slice(0, 7)}-${cycleDayFor(day) === 1 ? '01' : '15'}`
+
+// An agreement of N months runs whole rent cycles: from the cycle start of the move-in month to the day before that
+// cycle starts again N months later. Moved in on the 1st to 14th of December for 3 months: ends 28 February.
+// Moved in on the 15th to 31st of December for 3 months: ends 14 March.
+export const agreementEndDay = (startDay, months = DEFAULT_AGREEMENT_MONTHS) => addDays(addMonthsToDay(cycleStartOf(startDay), months), -1)
 
 const nextMonthOf = (day) => addMonthsToDay(`${day.slice(0, 7)}-01`, 1).slice(0, 7)
 

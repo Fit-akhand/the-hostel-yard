@@ -12,7 +12,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { paymentMethodFor, splitMoveInMoney, splitReceipts, tokenPaid } from '../utils/bookingRules.js'
 import { addDays, todayInIndia } from '../utils/passRules.js'
 import { missingPersonDetails } from '../utils/licenceRules.js'
-import { agreementEndDay } from '../utils/agreementDates.js'
+import { agreementEndDay, rentCycleFor } from '../utils/agreementDates.js'
 import { checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, loadBooking, localPhone } from './bookingService.js'
@@ -156,7 +156,7 @@ export const moveIn = async ({ user, bookingId, data }) => {
     const owner = { organization: user.organization, property: booking.property, tenant: tenant._id }
 
     if (await RentPlan.exists({ tenant: tenant._id, status: 'ACTIVE' })) throw createError('This resident already has a rent plan.', 409)
-    const plan = await RentPlan.create({ ...owner, allocation: allocation._id, monthlyRent: data.monthlyRent, dueDay: data.dueDay, startDate: moveInDate })
+    const plan = await RentPlan.create({ ...owner, allocation: allocation._id, monthlyRent: data.monthlyRent, dueDay: data.dueDay || rentCycleFor(moveInDay).dueDay, startDate: moveInDate })
     undo.push(() => RentPlan.deleteOne({ _id: plan._id }))
 
     const due = await RentDue.create({

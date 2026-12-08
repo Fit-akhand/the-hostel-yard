@@ -208,6 +208,13 @@ const tenantSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Days short of the notice period when the resident gave notice. More than 0 means the security is not refundable.
+    noticeShortDays: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     moveOutReason: {
       type: String,
       trim: true,

@@ -384,7 +384,10 @@ export const depositApi = {
     form.append('file', file)
     return apiClient.post(`/deposits/tenant/${tenantId}/proof`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
   },
-  preview: (tenantId, deductions) => get(`/deposits/tenant/${tenantId}/preview`, { deductions: JSON.stringify(deductions) }),
+  preview: (tenantId, deductions, keepSecurity) => get(`/deposits/tenant/${tenantId}/preview`, { deductions: JSON.stringify(deductions), ...(keepSecurity ? { keepSecurity: 'true' } : {}) }),
+  adjustRequests: (params) => get('/deposits/adjust-requests', params),
+  approveAdjust: (id, body) => mutate('post', `/deposits/adjust-requests/${id}/approve`, body),
+  declineAdjust: (id, reason) => mutate('post', `/deposits/adjust-requests/${id}/decline`, { reason }),
   settle: (tenantId, body) => mutate('post', `/deposits/tenant/${tenantId}/settle`, body, 'deposit'),
 }
 
@@ -466,6 +469,9 @@ export const residentApi = {
   tenancy: () => get('/me/tenancy'),
   giveNotice: (body) => mutate('post', '/me/notice', body),
   withdrawNotice: () => mutate('post', '/me/notice/withdraw', {}),
+  securityAdjust: () => get('/me/security-adjust'),
+  askSecurityAdjust: (body) => mutate('post', '/me/security-adjust', body),
+  withdrawSecurityAdjust: (id) => mutate('post', `/me/security-adjust/${id}/withdraw`, {}),
   foodMenu: () => get('/me/food-menu'),
 }
 

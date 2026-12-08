@@ -1,3 +1,4 @@
+import { rentCycleFor } from '../../utils/agreement'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -37,7 +38,6 @@ function MoveInForm({ booking }) {
     emergencyRelation: '',
     monthlyRent: booking.monthlyRent || '',
     firstMonthRent: '',
-    dueDay: 5,
     depositAmount: booking.depositAmount || '',
   })
   const [depositNow, setDepositNow] = useState(noMoney)
@@ -79,7 +79,6 @@ function MoveInForm({ booking }) {
         ...(emergency.name || emergency.phone ? { emergencyContact: emergency } : {}),
         monthlyRent: rent,
         firstMonthRent: firstRent,
-        dueDay: Number(form.dueDay),
         depositAmount: deposit,
         ...termsBody(terms),
         tokenAppliesTo: 'RENT',
@@ -151,7 +150,7 @@ function MoveInForm({ booking }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Monthly rent (₹)" required><Input type="number" min="1" value={form.monthlyRent} onChange={set('monthlyRent')} required /></Field>
           <Field label="Rent for this first month (₹)"><Input type="number" min="0" value={form.firstMonthRent} placeholder={String(rent || '')} onChange={set('firstMonthRent')} /></Field>
-          <Field label="Rent due day each month (1–28)" required><Input type="number" min="1" max="28" value={form.dueDay} onChange={set('dueDay')} required /></Field>
+          <Field label="Rent cycle" hint="Set from the move-in date: 1st to 14th is 1 to 7, 15th to 31st is 15 to 20."><Input value={`${rentCycleFor(form.moveInDate).label} of every month`} readOnly /></Field>
           <Field label="Security deposit agreed (₹)"><Input type="number" min="0" value={form.depositAmount} onChange={set('depositAmount')} /></Field>
         </div>
         <p className="text-xs text-ink-500">Change the first month’s rent if the person joins in the middle of a month.</p>

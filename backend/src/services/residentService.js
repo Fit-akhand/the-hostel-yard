@@ -4,6 +4,8 @@ import { withdrawNotice } from './tenantService.js'
 import { createError, daysBetween, notifyStaff, startOfDay, tenantForUser } from './access.js'
 import { showDate } from '../utils/showDate.js'
 import { extensionEndedByNotice } from './extensionService.js'
+import Organization from '../models/Organization.js'
+import User from '../models/User.js'
 
 const noticePeriodFor = async (organization) =>
   (await FinanceSettings.findOne({ organization }).select('noticePeriodDays').lean())?.noticePeriodDays ?? 30
@@ -22,6 +24,9 @@ export const getMyTenancy = async (user) => {
     noticePeriodFor(tenant.organization),
   ])
 
+  // Where the written notice goes: the business e-mail, or the owner's.
+  const org = await Organization.findById(tenant.organization).select('name email owner').lean()
+  const owner = org?.owner ? await User.findById(org.owner).select('email').lean() : null
   const earliestMoveOut = new Date(startOfDay())
   earliestMoveOut.setDate(earliestMoveOut.getDate() + noticePeriodDays)
 
@@ -36,8 +41,11 @@ export const getMyTenancy = async (user) => {
       actualMoveOutDate: tenant.actualMoveOutDate,
       noticeGivenBy: tenant.noticeGivenBy,
       moveOutReason: tenant.moveOutReason,
+      noticeShortDays: tenant.noticeShortDays || 0,
+      agreementEndDate: tenant.agreementEndDate,
       property: tenant.property,
     },
+    contactEmail: org?.email || owner?.email || null,
     allocation,
     noticePeriodDays,
     earliestMoveOut,
@@ -57,6 +65,7 @@ export const giveMyNotice = async (user, { expectedMoveOutDate, reason }) => {
   if (moveOut < startOfDay()) throw createError('The move-out date cannot be in the past.', 400)
   if (moveOut <= startOfDay(tenant.moveInDate)) throw createError('The move-out date must be after your move-in date.', 400)
 
+  if (String(reason || '').trim().length < 5) throw createError('Tell us why you are leaving, so the management can note it.', 400)
   const noticePeriodDays = await noticePeriodFor(tenant.organization)
   const shortBy = Math.max(0, noticePeriodDays - daysBetween(new Date(), moveOut))
 
@@ -64,7 +73,8 @@ export const giveMyNotice = async (user, { expectedMoveOutDate, reason }) => {
   tenant.noticeDate = new Date()
   tenant.expectedMoveOutDate = moveOut
   tenant.noticeGivenBy = 'TENANT'
-  tenant.moveOutReason = reason?.trim() || null
+  tenant.moveOutReason = reason.trim()
+  tenant.noticeShortDays = shortBy
   await tenant.save()
   // Leaving and staying longer cannot both be waiting.
   await extensionEndedByNotice(tenant._id)

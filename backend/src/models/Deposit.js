@@ -46,6 +46,8 @@ const depositSchema = new mongoose.Schema(
       deductions: [{ reason: { type: String, trim: true, maxlength: 200 }, amount: { type: Number, min: 1 } }],
       deductionsTotal: { type: Number, default: 0 },
       refundAmount: { type: Number, default: 0 },
+      // Security kept because the resident did not give a month's notice.
+      forfeited: { type: Number, default: 0 },
       refundMethod: { type: String, enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'], default: null },
       stillOwed: { type: Number, default: 0 },
       settledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
