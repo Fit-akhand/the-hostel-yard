@@ -6,12 +6,12 @@ export function ToastViewport() {
   const { toasts, dismiss } = useToastStore()
 
   return (
-    <div className="pointer-events-none fixed right-4 top-4 z-[60] flex w-[min(100%-2rem,400px)] flex-col gap-2.5 sm:right-5 sm:top-5">
+    <div className="pointer-events-none fixed right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] flex w-[min(100%-1.5rem,400px)] flex-col gap-2.5 sm:right-5 sm:top-5">
       {asArray(toasts).map((t) => (
         <div
           key={t.id}
           className={cx(
-            'pointer-events-auto overflow-hidden rounded-[13px] border bg-card px-4 py-3.5',
+            'pointer-events-auto overflow-hidden rounded-2xl border bg-card/95 glass-strong px-4 py-3.5',
             'shadow-[0_8px_30px_rgba(18,26,47,0.11)]',
             'transition-all duration-200',
             t.type === 'success' && 'border-success/20',

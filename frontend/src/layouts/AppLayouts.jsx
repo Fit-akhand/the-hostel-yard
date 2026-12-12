@@ -77,7 +77,7 @@ function FullLogo({ className }) {
   const theme = useThemeStore((s) => s.theme)
   return (
     <img
-      src={theme === 'dark' ? '/logo-full-light.png' : '/logo-full.png'}
+      src={theme === 'dark' ? '/logo-full-light.webp' : '/logo-full.webp'}
       alt="The Hostel Yard"
       className={className}
     />
@@ -105,7 +105,7 @@ function Brand({ compact = false, dark = false }) {
         ].join(' ')}
       >
         <img
-          src="/logo-mark.png"
+          src="/logo-mark.webp"
           alt="The Hostel Yard"
           className="h-full w-full object-contain p-1.5"
         />
@@ -149,7 +149,7 @@ function navClass(active) {
     'text-[13px] font-semibold',
     'transition-all duration-150 ease-out active:scale-[0.98]',
     active
-      ? 'bg-brand-soft text-brand'
+      ? 'bg-gradient-to-r from-brand-soft via-brand-soft/65 to-transparent text-brand'
       : [
           'text-ink-600',
           'hover:bg-ink-50',
@@ -478,7 +478,7 @@ function BottomBar({ items, onMore, onQuick }) {
     <nav aria-label="Quick menu" className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 border-t border-line bg-card/85 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] glass-strong lg:hidden">
       {items.slice(0, split).map(renderTab)}
       {onQuick ? (
-        <button type="button" onClick={onQuick} aria-label="Quick actions" className="mx-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_4px_14px_rgba(220,38,38,0.35)] transition-transform active:scale-90">
+        <button type="button" onClick={onQuick} aria-label="Quick actions" className="mx-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#ef4444] via-[#dc2626] to-[#be123c] text-white shadow-[0_6px_18px_rgba(220,38,38,0.4)] transition-transform active:scale-90">
           <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
         </button>
       ) : null}

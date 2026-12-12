@@ -64,11 +64,11 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
           </button>
         </div>
 
-        <div className="px-6 py-6">
+        <div className="px-5 py-5 sm:px-6 sm:py-6">
           {children}
 
           {footer ? (
-            <div className="mt-7 flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
+            <div className="sticky bottom-0 -mx-5 mt-6 flex flex-col-reverse gap-2 border-t border-line bg-paper/95 px-5 py-4 backdrop-blur [&>button]:w-full sm:static sm:mx-0 sm:mt-7 sm:flex-row sm:justify-end sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-5 sm:backdrop-blur-none sm:[&>button]:w-auto">
               {footer}
             </div>
           ) : null}

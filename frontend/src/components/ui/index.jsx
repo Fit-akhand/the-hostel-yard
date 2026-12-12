@@ -1,3 +1,4 @@
+import { ChevronDown, Search, X } from 'lucide-react'
 import { cx } from '../../utils/format'
 import { DateInput, DateTimeInput } from './DateInput'
 
@@ -19,11 +20,11 @@ export function Button({
 }) {
   const variants = {
     primary: [
-      'bg-brand text-white',
-      'shadow-[0_1px_2px_rgba(18,26,47,.08),0_5px_14px_rgba(225,29,46,.12)]',
-      'hover:bg-brand-dark',
-      'hover:shadow-[0_4px_12px_rgba(18,26,47,.10),0_8px_22px_rgba(225,29,46,.16)]',
-      'active:translate-y-px active:scale-[0.98]',
+      'bg-gradient-to-r from-[#dc2626] via-[#e11d48] to-[#b91c1c] text-white',
+      'shadow-[0_2px_6px_rgba(220,38,38,.22),0_6px_18px_rgba(225,29,72,.18)]',
+      'hover:brightness-105',
+      'hover:shadow-[0_4px_14px_rgba(220,38,38,.28),0_10px_24px_rgba(225,29,72,.22)]',
+      'active:translate-y-px active:scale-[0.97]',
     ].join(' '),
 
     secondary: [
@@ -58,9 +59,9 @@ export function Button({
   }
 
   const sizes = {
-    sm: 'h-9 rounded-[9px] px-3 text-[13px]',
-    md: 'h-10 rounded-[10px] px-4 text-sm',
-    lg: 'h-11 rounded-[11px] px-5 text-[15px]',
+    sm: 'h-10 sm:h-9 rounded-xl sm:rounded-[9px] px-3.5 sm:px-3 text-[13px]',
+    md: 'h-11 sm:h-10 rounded-xl sm:rounded-[10px] px-4 text-sm',
+    lg: 'h-12 sm:h-11 rounded-xl px-5 text-[15px]',
   }
 
   return (
@@ -103,7 +104,7 @@ const controlBase = [
 
 export function Input({ className, ...props }) {
   const look = cx(
-    'h-11 w-full rounded-[10px] px-3.5 text-[15px]',
+    'h-12 sm:h-11 w-full rounded-xl px-3.5 text-[15px]',
     'placeholder:text-ink-400',
     controlBase
   )
@@ -112,14 +113,38 @@ export function Input({ className, ...props }) {
   if (props.type === 'date') return <DateInput {...props} className={className} inputClassName={look} />
   if (props.type === 'datetime-local') return <DateTimeInput {...props} className={className} inputClassName={look} />
 
-  return <input className={cx(look, className)} {...props} />
+  if (props.type === 'search') {
+    const hasValue = Boolean(props.value)
+    return (
+      <div className={cx('relative w-full', className)}>
+        <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+        <input
+          {...props}
+          className={cx(look, 'pl-10', hasValue && props.onChange ? 'pr-10' : '')}
+        />
+        {hasValue && props.onChange ? (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => props.onChange({ target: { value: '', name: props.name } })}
+            className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-400 transition hover:bg-ink-100 hover:text-ink-950"
+          >
+            <X size={15} />
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+
+  const extra = props.type === 'number' && !props.inputMode ? { inputMode: 'decimal' } : {}
+  return <input {...extra} className={cx(look, className)} {...props} />
 }
 
 export function Textarea({ className, ...props }) {
   return (
     <textarea
       className={cx(
-        'min-h-28 w-full resize-y rounded-[10px] px-3.5 py-3',
+        'min-h-28 w-full resize-y rounded-xl px-3.5 py-3',
         'text-[15px] leading-6 placeholder:text-ink-400',
         controlBase,
         className
@@ -131,16 +156,22 @@ export function Textarea({ className, ...props }) {
 
 export function Select({ className, children, ...props }) {
   return (
-    <select
-      className={cx(
-        'h-11 w-full appearance-none rounded-[10px] px-3.5 text-[15px]',
-        controlBase,
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </select>
+    <div className={cx('relative w-full', className)}>
+      <select
+        className={cx(
+          'h-12 sm:h-11 w-full appearance-none rounded-xl pl-3.5 pr-10 text-[15px]',
+          controlBase
+        )}
+        {...props}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-400"
+      />
+    </div>
   )
 }
 
@@ -203,23 +234,23 @@ export function Card({ children, className }) {
 export function Badge({ tone = 'neutral', children, title }) {
   const tones = {
     neutral: [
-      'border-ink-200 bg-ink-50 text-ink-700',
+      'border-line bg-ink-50 text-ink-700',
     ].join(' '),
 
     success: [
-      'border-green-200 bg-success-bg text-success',
+      'border-success/25 bg-success-bg text-success',
     ].join(' '),
 
     warning: [
-      'border-amber-200 bg-warning-bg text-warning',
+      'border-warning/25 bg-warning-bg text-warning',
     ].join(' '),
 
     danger: [
-      'border-red-200 bg-danger-bg text-danger',
+      'border-danger/25 bg-danger-bg text-danger',
     ].join(' '),
 
     info: [
-      'border-blue-200 bg-info-bg text-info',
+      'border-info/25 bg-info-bg text-info',
     ].join(' '),
 
     navy: [
@@ -316,20 +347,20 @@ export function PageHeader({
   breadcrumb,
 }) {
   return (
-    <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-5 flex flex-col gap-3.5 sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
       <div className="min-w-0">
         {breadcrumb ? (
-          <div className="mb-2.5 text-xs font-medium text-ink-400">
+          <div className="mb-2 text-xs font-medium text-ink-400">
             {breadcrumb}
           </div>
         ) : null}
 
-        <h1 className="font-display text-3xl font-semibold tracking-[-0.035em] text-ink-950 sm:text-[34px]">
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-ink-950 sm:text-[32px]">
           {title}
         </h1>
 
         {description ? (
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink-600">
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-600">
             {description}
           </p>
         ) : null}
@@ -348,13 +379,17 @@ export function StatCard({ label, value, hint }) {
   return (
     <Card
       className={cx(
-        'group p-5',
+        'group p-4 sm:p-5',
         transition,
-        'hover:-translate-y-px',
-        'hover:shadow-[0_8px_24px_rgba(18,26,47,.075)]'
+        'hover:-translate-y-0.5 hover:border-brand/30',
+        'hover:shadow-[0_12px_28px_rgba(18,26,47,.09)]'
       )}
     >
-      <div className="flex items-start justify-between gap-4">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-brand/70 via-rose-400/50 to-transparent opacity-70 transition-opacity group-hover:opacity-100"
+      />
+      <div className="flex items-start justify-between gap-3">
         <p className="text-[11px] font-semibold uppercase tracking-[0.13em] text-ink-400">
           {label}
         </p>
@@ -365,12 +400,12 @@ export function StatCard({ label, value, hint }) {
         />
       </div>
 
-      <p className="mt-3 font-display text-[30px] font-semibold leading-none tracking-[-0.035em] text-ink-950 tabular">
+      <p className="mt-2.5 font-display text-2xl font-semibold leading-none tracking-[-0.035em] text-ink-950 tabular sm:mt-3 sm:text-[30px]">
         {value}
       </p>
 
       {hint ? (
-        <p className="mt-2 text-[13px] leading-5 text-ink-600">
+        <p className="mt-1.5 text-xs leading-5 text-ink-600 sm:mt-2 sm:text-[13px]">
           {hint}
         </p>
       ) : null}
@@ -384,7 +419,7 @@ export function EmptyState({
   action,
 }) {
   return (
-    <Card className="flex flex-col items-center px-6 py-16 text-center">
+    <Card className="flex flex-col items-center px-5 py-10 text-center sm:px-6 sm:py-16">
       <div className="relative mb-5 grid h-12 w-12 place-items-center rounded-2xl border border-line bg-ink-50 text-ink-400 shadow-[0_1px_2px_rgba(18,26,47,.03)]">
         <span
           aria-hidden="true"
@@ -422,8 +457,8 @@ export function ErrorState({
   onRetry,
 }) {
   return (
-    <Card className="flex flex-col items-center px-6 py-16 text-center">
-      <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl border border-red-200 bg-danger-bg text-danger shadow-[0_1px_2px_rgba(180,35,24,.05)]">
+    <Card className="flex flex-col items-center px-5 py-10 text-center sm:px-6 sm:py-16">
+      <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl border border-danger/25 bg-danger-bg text-danger shadow-[0_1px_2px_rgba(180,35,24,.05)]">
         <span className="text-lg font-bold leading-none">
           !
         </span>
@@ -457,9 +492,7 @@ export function Skeleton({ className }) {
     <div
       aria-hidden="true"
       className={cx(
-        'animate-pulse rounded-[9px]',
-        'bg-gradient-to-r from-ink-100 via-white to-ink-100',
-        'bg-[length:200%_100%]',
+        'animate-pulse rounded-[9px] bg-ink-100',
         className
       )}
     />
@@ -501,8 +534,7 @@ export function Tabs({
 }) {
   return (
     <div
-      // On a phone the tabs wrap onto more lines, so none is hidden off the side.
-      className="flex flex-wrap gap-1 border-b border-line sm:flex-nowrap sm:overflow-x-auto"
+      className="flex flex-nowrap gap-1 overflow-x-auto rounded-xl bg-ink-50 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:rounded-none sm:border-b sm:border-line sm:bg-transparent sm:p-0"
       role="tablist"
       aria-label="Sections"
     >
@@ -516,11 +548,11 @@ export function Tabs({
             role="tab"
             aria-selected={active}
             className={cx(
-              'relative whitespace-nowrap px-3 py-2.5 text-sm font-medium sm:px-4 sm:py-3',
+              'relative shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold sm:rounded-none sm:px-4 sm:py-3 sm:font-medium',
               transition,
               focusRing,
               active
-                ? 'text-ink-950'
+                ? 'bg-card text-ink-950 shadow-sm sm:bg-transparent sm:shadow-none'
                 : 'text-ink-600 hover:text-ink-950'
             )}
             onClick={() => onChange(tab.id)}
@@ -528,7 +560,7 @@ export function Tabs({
             {tab.label}
 
             {active ? (
-              <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" />
+              <span className="hidden sm:block sm:absolute sm:inset-x-2 sm:-bottom-px sm:h-0.5 sm:rounded-full sm:bg-gradient-to-r sm:from-brand sm:to-rose-400" />
             ) : null}
           </button>
         )

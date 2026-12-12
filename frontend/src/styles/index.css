@@ -59,8 +59,8 @@ html[data-theme="dark"] {
   --color-ink-100: rgba(255, 255, 255, 0.08);
   --color-ink-50: rgba(255, 255, 255, 0.05);
 
-  --color-paper: #070a12;
-  --color-card: rgba(15, 23, 42, 0.72);
+  --color-paper: #060913;
+  --color-card: rgba(15, 23, 42, 0.76);
   --color-line: rgba(255, 255, 255, 0.11);
 
   --color-brand: #f56565;
@@ -77,12 +77,13 @@ html[data-theme="dark"] {
   --color-info: #60a5fa;
   --color-info-bg: rgba(59, 130, 246, 0.16);
 
-  --thy-orb-1: rgba(239, 68, 68, 0.16);
-  --thy-orb-2: rgba(99, 102, 241, 0.15);
-  --thy-orb-3: rgba(20, 184, 166, 0.10);
-  --thy-sheen: rgba(255, 255, 255, 0.09);
-  --thy-glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-  --thy-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  --thy-orb-1: rgba(244, 63, 94, 0.22);
+  --thy-orb-2: rgba(99, 102, 241, 0.22);
+  --thy-orb-3: rgba(20, 184, 166, 0.15);
+  --thy-sheen: rgba(255, 255, 255, 0.10);
+  --thy-card-grad: linear-gradient(145deg, rgba(30, 41, 59, 0.65), rgba(15, 23, 42, 0.85));
+  --thy-glass-shadow: 0 10px 34px rgba(0, 0, 0, 0.42);
+  --thy-shadow: 0 8px 26px rgba(0, 0, 0, 0.30);
   --thy-scroll: rgba(255, 255, 255, 0.18);
   --thy-scroll-hover: rgba(255, 255, 255, 0.3);
 }
@@ -94,15 +95,16 @@ html[data-theme="dark"] .bg-danger { background-color: #dc2626; }
 :root {
   color-scheme: light;
 
-  --thy-bg: var(--color-paper);
+  --thy-bg: linear-gradient(180deg, #fafbfe 0%, #f3f5fa 100%);
   --thy-text: var(--color-ink-950);
-  --thy-orb-1: rgba(220, 38, 38, 0.045);
-  --thy-orb-2: rgba(37, 99, 235, 0.045);
-  --thy-orb-3: rgba(15, 23, 42, 0.03);
-  --thy-sheen: rgba(255, 255, 255, 0.6);
-  --thy-glass-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.05);
+  --thy-orb-1: rgba(244, 63, 94, 0.085);
+  --thy-orb-2: rgba(99, 102, 241, 0.085);
+  --thy-orb-3: rgba(245, 158, 11, 0.065);
+  --thy-sheen: rgba(255, 255, 255, 0.85);
+  --thy-card-grad: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.86));
+  --thy-glass-shadow: 0 2px 6px rgba(15, 23, 42, 0.045), 0 12px 28px rgba(15, 23, 42, 0.055);
   --thy-radius: 16px;
-  --thy-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.045);
+  --thy-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.05);
   --thy-scroll: #cbd5e1;
   --thy-scroll-hover: #94a3b8;
   --thy-focus-ring: rgba(220, 38, 38, 0.2);
@@ -160,10 +162,35 @@ input::placeholder, textarea::placeholder { color: var(--color-ink-400); opacity
    Every component that uses the card token becomes frosted glass. */
 .bg-card,
 .glass {
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
-  background-image: linear-gradient(135deg, var(--thy-sheen), transparent 55%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  backdrop-filter: blur(22px) saturate(175%);
+  background-image: var(--thy-card-grad, linear-gradient(135deg, var(--thy-sheen), transparent 55%));
 }
+
+.thy-hero-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #3b0f26 100%);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.thy-hero-card::before {
+  content: "";
+  position: absolute;
+  inset: -40% -20% auto auto;
+  width: 220px;
+  height: 220px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.34), transparent 68%);
+  pointer-events: none;
+}
+html[data-theme="dark"] .thy-hero-card {
+  background: linear-gradient(135deg, #111827 0%, #1e1b4b 48%, #4c112a 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+@keyframes thy-fade-up { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: translateY(0) } }
+.reveal { animation: thy-fade-up .26s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .reveal { animation: none } }
 
 .glass {
   background-color: var(--color-card);
