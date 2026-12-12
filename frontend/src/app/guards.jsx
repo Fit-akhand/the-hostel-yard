@@ -135,7 +135,7 @@ function Boot() {
         {/* Brand mark */}
         <div className="mx-auto flex h-[76px] w-[76px] items-center justify-center rounded-[22px] border border-line bg-card shadow-[0_12px_35px_rgba(17,24,39,0.07)]">
           <img
-            src="/logo-mark.png"
+            src="/logo-mark.webp"
             alt="The Hostel Yard"
             className="h-12 w-12 object-contain"
           />

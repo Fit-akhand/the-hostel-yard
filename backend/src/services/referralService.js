@@ -63,7 +63,7 @@ export const listReferrals = async ({ user, propertyId }) => {
   const allowed = (await accessiblePropertyIds(user, [PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS])).map(String)
   if (propertyId && !allowed.includes(String(propertyId))) throw createError('You are not assigned to this property.', 403)
 
-  const leads = await Enquiry.find({ organization: user.organization, property: propertyId || { $in: allowed }, 'referral.name': { $ne: null } })
+  const leads = await Enquiry.find({ organization: user.organization, property: propertyId || { $in: allowed }, 'referral.name': { $ne: null }, deletedAt: null })
     .select('name phone status property referral createdAt')
     .populate('property', 'name')
     .populate('referral.tenant', 'name phone property status')
@@ -100,7 +100,7 @@ export const listReferrals = async ({ user, propertyId }) => {
 }
 
 const loadEarned = async (user, enquiryId) => {
-  const lead = await Enquiry.findOne({ _id: enquiryId, organization: user.organization })
+  const lead = await Enquiry.findOne({ _id: enquiryId, organization: user.organization, deletedAt: null })
   if (!lead?.referral?.name) throw createError('Referral not found.', 404)
   await checkPropertyAccess({ user, propertyId: lead.property, permission: [PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS] })
   const state = referralState(lead)

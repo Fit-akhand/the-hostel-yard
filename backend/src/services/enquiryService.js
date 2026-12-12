@@ -9,11 +9,12 @@ import { buildReferral } from './referralService.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { normalizePhone } from '../messaging/phone.js'
 import { accessiblePropertyIds, checkPropertyAccess, createError } from './access.js'
+import { recordChange } from './changeLogService.js'
 
 const VIEW = [PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS]
 
 const loadEnquiry = async (user, id, permission = VIEW) => {
-  const enquiry = await Enquiry.findOne({ _id: id, organization: user.organization })
+  const enquiry = await Enquiry.findOne({ _id: id, organization: user.organization, deletedAt: null })
   if (!enquiry) throw createError('Enquiry not found.', 404)
   await checkPropertyAccess({ user, propertyId: enquiry.property, permission })
   return enquiry
@@ -27,6 +28,7 @@ export const listEnquiries = async ({ user, status, propertyId, search }) => {
   const toId = (id) => new mongoose.Types.ObjectId(String(id))
   const base = {
     organization: toId(user.organization),
+    deletedAt: null,
     property: propertyId ? toId(propertyId) : { $in: allowed.map(toId) },
   }
   const filter = { ...base }
@@ -57,6 +59,18 @@ const detail = (enquiry) =>
     { path: 'booking', select: 'status expectedMoveInDate' },
     { path: 'referral.tenant', select: 'name phone' },
   ])
+
+// Takes an enquiry off every list. Someone who has a booking or has moved in is not removed from here.
+export const deleteEnquiry = async ({ user, id }) => {
+  const enquiry = await loadEnquiry(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  if (enquiry.tenant || ['BOOKED', 'CONVERTED'].includes(enquiry.status)) {
+    throw createError('This person has a booking or has moved in, so the enquiry cannot be removed.', 409)
+  }
+  enquiry.deletedAt = new Date()
+  await enquiry.save()
+  await recordChange({ user, area: 'TENANT', property: enquiry.property, action: `Removed the enquiry of ${enquiry.name}.` }).catch(() => {})
+  return { removed: true }
+}
 
 export const getEnquiry = async ({ user, id }) => detail(await loadEnquiry(user, id))
 

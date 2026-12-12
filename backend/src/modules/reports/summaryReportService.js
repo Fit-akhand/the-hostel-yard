@@ -152,7 +152,7 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   const { start, end } = monthRange(month)
   const [complaintRows, leads] = await Promise.all([
     complaintIds.length ? Complaint.find(scoped(complaintIds)).select('status category').lean() : [],
-    bookingIds.length ? Enquiry.find({ ...scoped(bookingIds), createdAt: { $gte: start, $lt: end } }).select('status visits').lean() : [],
+    bookingIds.length ? Enquiry.find({ ...scoped(bookingIds), deletedAt: null, createdAt: { $gte: start, $lt: end } }).select('status visits').lean() : [],
   ])
   const complaints = complaintIds.length
     ? { total: complaintRows.length, byStatus: count(complaintRows, 'status'), byCategory: count(complaintRows.filter((c) => !['RESOLVED', 'CLOSED', 'CANCELLED'].includes(c.status)), 'category') }

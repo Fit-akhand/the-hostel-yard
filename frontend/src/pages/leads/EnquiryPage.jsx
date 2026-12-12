@@ -152,6 +152,12 @@ function DetailModal({ id, onClose, onDone, editable }) {
   const query = useQuery({ queryKey: ['enquiry', id], queryFn: () => enquiryApi.get(id), enabled: Boolean(id) })
   const [note, setNote] = useState('')
   const [closing, setClosing] = useState(false)
+  const [sure, setSure] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => enquiryApi.remove(id),
+    onSuccess: () => { toast.success('Enquiry removed.'); onDone(); onClose() },
+    onError: (err) => { setSure(false); toast.error(err.message) },
+  })
   const update = useMutation({
     mutationFn: (body) => enquiryApi.update(id, body),
     onSuccess: (data) => { qc.setQueryData(['enquiry', id], data); setNote(''); setClosing(false); onDone(); toast.success('Saved.') },
@@ -163,7 +169,7 @@ function DetailModal({ id, onClose, onDone, editable }) {
   const saved = (data) => { qc.setQueryData(['enquiry', id], data); onDone() }
 
   return (
-    <Modal open={Boolean(id)} wide title={e?.name || 'Enquiry'} onClose={onClose} footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+    <Modal open={Boolean(id)} wide title={e?.name || 'Enquiry'} onClose={onClose} footer={<>{editable && query.data && !query.data.tenant && !['BOOKED', 'CONVERTED'].includes(query.data.status) ? (sure ? <><span className="mr-auto self-center text-sm text-danger">Remove this enquiry?</span><Button variant="secondary" onClick={() => setSure(false)}>No</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>Yes, remove</Button></> : <Button variant="secondary" className="mr-auto" onClick={() => setSure(true)}>Remove</Button>) : null}<Button variant="secondary" onClick={onClose}>Close</Button></>}>
       {query.isError ? <p className="text-sm text-danger">{query.error.message}</p> : null}
       {e ? (
         <div className="grid gap-5">

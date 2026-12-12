@@ -243,7 +243,7 @@ export const createBooking = async ({ user, data }) => {
 
   let enquiry = null
   if (data.enquiryId) {
-    enquiry = await Enquiry.findOne({ _id: data.enquiryId, organization: user.organization })
+    enquiry = await Enquiry.findOne({ _id: data.enquiryId, organization: user.organization, deletedAt: null })
     if (!enquiry) throw createError('Enquiry not found.', 404)
     await checkPropertyAccess({ user, propertyId: enquiry.property, permission: PERMISSIONS.MANAGE_BOOKINGS })
     if (enquiry.status === 'CONVERTED') throw createError('This person has already moved in.', 409)
@@ -266,7 +266,7 @@ export const createBooking = async ({ user, data }) => {
   if (!enquiry) {
     const contact = normalizePhone(data.phone)
     enquiry =
-      (await Enquiry.findOne({ organization: user.organization, property: propertyId, phone: contact, status: { $in: OPEN_ENQUIRY_STATUSES } }).sort({ createdAt: -1 })) ||
+      (await Enquiry.findOne({ organization: user.organization, property: propertyId, phone: contact, deletedAt: null, status: { $in: OPEN_ENQUIRY_STATUSES } }).sort({ createdAt: -1 })) ||
       new Enquiry({
         organization: user.organization,
         property: propertyId,

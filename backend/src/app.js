@@ -42,6 +42,7 @@ import pricingRoutes from './routes/pricingRoutes.js'
 import advanceRoutes from './routes/advanceRoutes.js'
 import reservationRoutes from './routes/reservationRoutes.js'
 import maintenanceRoutes from './routes/maintenanceRoutes.js'
+import changeLogRoutes from './routes/changeLogRoutes.js'
 import { APP_ORIGINS, ignoreAppCookies } from './utils/appClient.js'
 
 import {
@@ -266,6 +267,7 @@ app.use('/api/pricing', pricingRoutes)
 app.use('/api/advances', advanceRoutes)
 app.use('/api/reservations', reservationRoutes)
 app.use('/api/maintenance', maintenanceRoutes)
+app.use('/api/change-log', changeLogRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)
 app.use('/api/tenants', kycRoutes)

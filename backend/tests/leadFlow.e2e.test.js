@@ -358,6 +358,17 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual(funnel, { total: 5, visited: 1, booked: 2, movedIn: 2 })
   })
 
+  it('removes an enquiry, but not one that has a booking', async () => {
+    const lead = await ok('staff', 'POST', '/enquiries', { propertyId: ids.property, name: 'Remove Me', phone: '9812345688' })
+    await ok('staff', 'DELETE', `/enquiries/${lead._id}`)
+    assert.equal((await call('staff', 'GET', `/enquiries/${lead._id}`)).status, 404)
+    assert.ok(!(await ok('staff', 'GET', '/enquiries')).enquiries.some((e) => e._id === lead._id))
+    assert.equal((await call('staff', 'DELETE', `/enquiries/${lead._id}`)).status, 404)
+    const kept = await ok('staff', 'POST', '/enquiries', { propertyId: ids.property, name: 'Has Booking', phone: '9812345689' })
+    await ok('staff', 'POST', '/bookings', { propertyId: ids.property, name: 'Has Booking', phone: '9812345689', expectedMoveInDate: today })
+    assert.equal((await call('staff', 'DELETE', `/enquiries/${kept._id}`)).status, 409)
+  })
+
   it('offers a bed that empties later only from that date, and lists maintenance beds', async () => {
     const property = await mongoose.models.Property.findById(ids.property)
     const spare = await mongoose.models.Bed.create({ organization: property.organization, property: property._id, room: ids.room, bedNumber: 'D', status: 'MAINTENANCE' })
@@ -2068,6 +2079,9 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual(filled.added, ['B', 'C'])
     assert.equal((await call('owner', 'POST', `/beds/room/${roomF._id}/fill`, {})).status, 409)
     assert.equal((await call('staff', 'POST', `/beds/room/${roomF._id}/fill`, {})).status, 403)
+    // The change log is for the owner only.
+    assert.ok(Array.isArray((await ok('owner', 'GET', '/change-log')).changes))
+    assert.equal((await call('staff', 'GET', '/change-log')).status, 403)
     // Transaction numbers already recorded are listed (numbers only), so bank matching can leave them out.
     const recorded = await ok('owner', 'GET', '/payments/recorded-references')
     assert.ok(recorded.references.includes('UTR1234567'))

@@ -6,6 +6,7 @@ import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { nextReceiptNumber } from './receiptNumber.js'
+import { recordChange } from './changeLogService.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
 // Marks rent paid out of a deposit, so it is not edited as if it were money received.
@@ -132,5 +133,6 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
     stillOwed: result.stillOwed, settledBy: user._id,
   }
   await deposit.save()
+  await recordChange({ user, area: 'TENANT', property: tenant.property, action: `Settled the security: ₹${result.refundAmount} to refund, ₹${result.forfeited} forfeited, ₹${result.rentAdjusted} adjusted against rent.` }).catch(() => {})
   return deposit
 }

@@ -49,6 +49,8 @@ const enquirySchema = new mongoose.Schema(
     source: { type: String, enum: ENQUIRY_SOURCES, default: 'WEBSITE' },
     referral: { type: referralSchema, default: null },
     status: { type: String, enum: ENQUIRY_STATUSES, default: 'NEW', index: true },
+    // Set when someone removes the enquiry. It is kept for the record but never shown or counted.
+    deletedAt: { type: Date, default: null },
     followUpOn: { type: Date, default: null },
     visitOn: { type: Date, default: null },
     lostReason: { type: String, trim: true, maxlength: 200, default: null },

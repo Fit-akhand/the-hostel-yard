@@ -61,8 +61,8 @@ export function MenuPoster({ meals, grid, timings, note, today, propertyName, ed
   return (
     <article className="print-area overflow-hidden rounded-2xl border border-[#e8d9cc] bg-[#fbf7f1] text-[#1f1b18] shadow-sm [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
       <header className="relative px-4 pb-4 pt-5 sm:px-6">
-        <img src="/menu-thali.jpg" alt="" className="absolute right-0 top-0 h-24 w-24 rounded-bl-full object-cover sm:h-36 sm:w-36" />
-        <img src="/logo-full.png" alt="The Hostel Yard" className="h-10 w-auto mix-blend-multiply sm:h-16" />
+        <img src="/menu-thali.webp" alt="" className="absolute right-0 top-0 h-24 w-24 rounded-bl-full object-cover sm:h-36 sm:w-36" />
+        <img src="/logo-full.webp" alt="The Hostel Yard" className="h-10 w-auto mix-blend-multiply sm:h-16" />
         <div className="mt-4 text-center sm:mt-2">
           <h2 className="text-2xl font-extrabold text-[#1f1b18] sm:text-4xl">Weekly Food Menu</h2>
           <div className="mx-auto mt-2 flex w-56 max-w-full items-center" aria-hidden="true"><span className="h-px flex-1 bg-[#7a3e1d]" /><span className="h-2.5 w-2.5 rounded-full bg-[#7a3e1d]" /><span className="h-px flex-1 bg-[#7a3e1d]" /></div>

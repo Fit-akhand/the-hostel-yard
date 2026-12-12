@@ -155,7 +155,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     bookingIds.length ? Booking.countDocuments({ ...scoped(bookingIds), status: { $in: OPEN_BOOKING_STATUSES } }) : 0,
     staffIds.length ? Employee.countDocuments({ ...scoped(staffIds), status: 'ACTIVE' }) : 0,
     staffIds.length ? StaffAssignment.find({ ...scoped(staffIds), status: 'ACTIVE' }).distinct('staff') : [],
-    bookingIds.length ? Enquiry.countDocuments({ ...scoped(bookingIds), status: 'NEW' }) : 0,
+    bookingIds.length ? Enquiry.countDocuments({ ...scoped(bookingIds), deletedAt: null, status: 'NEW' }) : 0,
   ])
 
   const roomById = new Map(rooms.map((r) => [id(r), r]))

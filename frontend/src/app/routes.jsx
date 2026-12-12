@@ -47,6 +47,7 @@ const RentPage = page(() => import('../pages/finance/FinancePages'), 'RentPage')
 const RentPlanCreatePage = page(() => import('../pages/finance/FinancePages'), 'RentPlanCreatePage')
 const PaymentSettingsPage = page(() => import('../pages/finance/PaymentSettingsPage'), 'PaymentSettingsPage')
 const PricesPage = page(() => import('../pages/pricing/PricesPage'), 'PricesPage')
+const ChangeLogPage = page(() => import('../pages/settings/ChangeLogPage'), 'ChangeLogPage')
 const MaintenancePage = page(() => import('../pages/settings/MaintenancePage'), 'MaintenancePage')
 const ReservePage = page(() => import('../pages/public/ReservePages'), 'ReservePage')
 const ReservationStatusPage = page(() => import('../pages/public/ReservePages'), 'ReservationStatusPage')
@@ -280,6 +281,7 @@ export function AppRoutes() {
               <Route path="/payment-settings" element={<PaymentSettingsPage />} />
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD]} />}>
                 <Route path="/prices" element={<PricesPage />} />
+                <Route path="/change-log" element={<ChangeLogPage />} />
                 <Route path="/maintenance-access" element={<MaintenancePage />} />
               </Route>
 

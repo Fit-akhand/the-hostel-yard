@@ -280,7 +280,7 @@ export const createPublicEnquiry = async ({ orgSlug, propertySlug, data }) => {
 
   // The same number asking again within a day updates the open enquiry instead of adding a duplicate.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
-  const duplicate = await Enquiry.findOne({ property: property._id, phone, createdAt: { $gte: since } })
+  const duplicate = await Enquiry.findOne({ property: property._id, phone, deletedAt: null, createdAt: { $gte: since } })
   if (duplicate) {
     if (data.message) duplicate.notes.push({ text: `Asked again: ${String(data.message).slice(0, 900)}`, byName: duplicate.name })
     await duplicate.save()

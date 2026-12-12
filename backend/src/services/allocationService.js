@@ -12,6 +12,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { openBookingForBed } from './bookingHolds.js'
 import RentPlan from '../models/RentPlan.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { recordChange } from './changeLogService.js'
 
 const getError = (
   message,
@@ -625,7 +626,9 @@ export const shiftAllocation = async ({
       )
     })
 
-    return getAllocationById({ user, allocationId: created._id })
+    const shifted = await getAllocationById({ user, allocationId: created._id })
+    await recordChange({ user, area: 'TENANT', property: created.property, action: `Moved a resident to another bed on ${date}.` }).catch(() => {})
+    return shifted
   } finally {
     await session.endSession()
   }
