@@ -122,7 +122,7 @@ export function BookingListPage() {
             </div>
           </Card>
         ))}
-        {query.data && !rows.length ? <EmptyState title="No bookings here" description="Open a lead in Enquiries and press “Book a room”, or add a booking for a walk-in." /> : null}
+        {query.data && !rows.length ? <EmptyState title="No bookings here" description="Open a lead in Enquiries and press “Book a room”, or add a booking for a walk-in." action={<Link to="/bookings/new"><Button>New booking</Button></Link>} /> : null}
       </div>
       {pages > 1 ? (
         <div className="mt-4 flex justify-end gap-2">

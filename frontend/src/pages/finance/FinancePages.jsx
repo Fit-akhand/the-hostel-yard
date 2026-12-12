@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -538,40 +538,75 @@ export function ExpenseFormPage() {
     onSuccess: (e) => { toast.success('Expense recorded successfully.'); navigate(`/expenses/${e._id}`) },
     onError: (e) => setError(e.message),
   })
+  const [step, setStep] = useState(1)
+  const formRef = useRef(null)
+  const onLast = step === 3
+  const propertyName = asArray(properties.data).find((p) => p._id === form.propertyId)?.name
+  const row = (label, value) => (
+    <div className="flex justify-between gap-6 border-b border-line py-2.5 text-sm"><span className="text-ink-600">{label}</span><span className="text-right font-medium text-ink-950">{value || '—'}</span></div>
+  )
   return (
     <div className="mx-auto max-w-xl">
       <PageHeader title="Record expense" />
-      <Card className="p-6">
-        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); mutation.mutate() }}>
-          <Field label="Property" required>
-            <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Category">
-            <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, otherType: e.target.value === 'OTHER' ? form.otherType : '' })}>
-              {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
-            </Select>
-          </Field>
-          {form.category === 'OTHER' ? (
-            <Field label="What type" required>
-              <Input value={form.otherType} onChange={(e) => setForm({ ...form, otherType: e.target.value })} maxLength={120} required placeholder="e.g. Bonus, Stationery, Repair" />
+      <form ref={formRef} className="grid gap-5" onSubmit={(e) => {
+        e.preventDefault()
+        if (!onLast) { if (formRef.current.reportValidity()) setStep(step + 1); return }
+        mutation.mutate()
+      }}>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-ink-950">{step === 1 ? 'Step 1 of 2: What was it' : step === 2 ? 'Step 2 of 2: How and when' : 'Last check'}</p>
+          <div className="flex gap-1.5" aria-hidden="true">{[1, 2, 3].map((n) => <span key={n} className={`h-1.5 w-6 rounded-full ${n <= step ? 'bg-brand' : 'bg-ink-200'}`} />)}</div>
+        </div>
+        {step === 1 ? (
+          <div className="grid gap-4">
+            <Field label="Property" required>
+              <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value })} required>
+                <option value="">Select</option>
+                {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+              </Select>
             </Field>
-          ) : null}
-          <Field label="Amount"><Input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
-          <Field label="Payment method">
-            <Select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>
-              {EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}
-            </Select>
-          </Field>
-          <Field label="Date"><Input type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
-          <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
-          <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" loading={mutation.isPending}>Save</Button>
-        </form>
-      </Card>
+            <Field label="Category">
+              <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, otherType: e.target.value === 'OTHER' ? form.otherType : '' })}>
+                {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
+              </Select>
+            </Field>
+            {form.category === 'OTHER' ? (
+              <Field label="What type" required>
+                <Input value={form.otherType} onChange={(e) => setForm({ ...form, otherType: e.target.value })} maxLength={120} required placeholder="e.g. Bonus, Stationery, Repair" />
+              </Field>
+            ) : null}
+            <Field label="Amount (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></Field>
+          </div>
+        ) : null}
+        {step === 2 ? (
+          <div className="grid gap-4">
+            <Field label="Payment method">
+              <Select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>
+                {EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}
+              </Select>
+            </Field>
+            <Field label="Date"><Input type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
+            <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
+            <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+          </div>
+        ) : null}
+        {onLast ? (
+          <div>
+            {row('Property', propertyName)}
+            {row('Category', form.category === 'OTHER' && form.otherType ? form.otherType : words(form.category))}
+            {row('Amount', formatINR(Number(form.amount || 0)))}
+            {row('Payment method', words(form.paymentMethod))}
+            {row('Date', formatDate(form.expenseDate))}
+            {row('Paid to', form.paidTo)}
+            {row('Description', form.description)}
+          </div>
+        ) : null}
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        <div className="sticky bottom-0 -mx-1 flex gap-3 bg-surface/95 px-1 py-3 backdrop-blur">
+          <Button type="button" variant="secondary" size="lg" onClick={() => (step === 1 ? navigate('/expenses') : setStep(step - 1))}>{step === 1 ? 'Cancel' : 'Back'}</Button>
+          <Button type="submit" size="lg" className="flex-1" loading={mutation.isPending}>{onLast ? 'Save expense' : 'Next'}</Button>
+        </div>
+      </form>
     </div>
   )
 }

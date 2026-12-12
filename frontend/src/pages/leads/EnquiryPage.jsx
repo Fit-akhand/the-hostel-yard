@@ -275,7 +275,7 @@ export function EnquiryPage() {
             </button>
           )
         })}
-        {query.data && !rows.length ? <EmptyState title="No enquiries here" description="Publish your public page so people can send enquiries." /> : null}
+        {query.data && !rows.length ? <EmptyState title="No enquiries here" description="Add a person who called or walked in, or publish your public page so people can send enquiries." action={editable ? <Button onClick={() => setAddOpen(true)}>Add enquiry</Button> : null} /> : null}
       </div>
       </div>
       <AddModal open={addOpen} onClose={() => setAddOpen(false)} properties={asArray(properties.data)} defaultProperty={currentPropertyId} onDone={refresh} />

@@ -191,7 +191,7 @@ export function Card({ children, className }) {
       className={cx(
         'rounded-[var(--thy-radius)] border border-line bg-card',
         'shadow-[var(--thy-shadow)]',
-        'relative overflow-hidden',
+        'reveal relative overflow-hidden',
         className
       )}
     >

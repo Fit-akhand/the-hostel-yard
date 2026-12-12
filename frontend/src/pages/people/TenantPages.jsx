@@ -22,6 +22,32 @@ import { ResidentAvatar } from '../../components/people/ResidentAvatar'
 import { mayShift, ShiftRoomModal } from '../../components/people/ShiftRoomModal'
 import { mayChangeRent, RentPlanModal } from '../../components/people/RentPlanModal'
 
+// One Add button: it asks who is being added, so a first-time user does not have to guess between two buttons.
+function AddResidentButton({ user }) {
+  const [open, setOpen] = useState(false)
+  const options = [
+    ...(can(user, PERMISSIONS.MANAGE_BOOKINGS) ? [{ to: '/bookings/new', title: 'Someone new', hint: 'They have decided to take a bed. Make a booking, then move them in.' }] : []),
+    ...(user?.role === ROLES.BUSINESS_OWNER ? [{ to: '/rooms', title: 'Someone who already lives here', hint: 'Open Rooms, tap a vacant bed and press “Add resident”.' }] : []),
+  ]
+  if (!options.length) return null
+  if (options.length === 1) return <Link to={options[0].to}><Button>Add resident</Button></Link>
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Add resident</Button>
+      <Modal open={open} title="Who are you adding?" onClose={() => setOpen(false)}>
+        <div className="grid gap-3">
+          {options.map((o) => (
+            <Link key={o.to} to={o.to} className="rounded-2xl border border-line bg-card p-4 transition active:scale-[0.98] active:bg-ink-50">
+              <span className="block font-display text-lg text-ink-950">{o.title}</span>
+              <span className="mt-0.5 block text-sm text-ink-600">{o.hint}</span>
+            </Link>
+          ))}
+        </div>
+      </Modal>
+    </>
+  )
+}
+
 export function TenantListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
@@ -42,20 +68,7 @@ export function TenantListPage() {
       <PageHeader
         title="Tenants"
         description="New residents are added from Bookings, when they move in."
-        actions={
-          <>
-            {user?.role === ROLES.BUSINESS_OWNER ? (
-              <Link to="/tenants/new">
-                <Button variant="secondary">Add existing resident</Button>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
-              <Link to="/bookings/new">
-                <Button>New booking</Button>
-              </Link>
-            ) : null}
-          </>
-        }
+        actions={<AddResidentButton user={user} />}
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Input placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />

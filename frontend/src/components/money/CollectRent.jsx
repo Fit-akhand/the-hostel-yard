@@ -58,12 +58,13 @@ export function CollectRent({ open, onClose }) {
   return (
     <Modal open wide title="Collect rent" onClose={close}>
       <div className="grid grid-cols-1 gap-3">
-        <UtrCheck />
         <Input type="search" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search who is paying" />
         {query.isLoading ? <p className="text-sm text-ink-600">Loading…</p> : null}
         {query.isError ? <p className="text-sm text-danger" role="alert">{query.error.message}</p> : null}
         {query.data && !dues.length ? <Empty>{q ? 'Nobody with pending rent matches.' : 'No rent is pending.'}</Empty> : null}
+        {dues.length ? <p className="text-xs text-ink-500">Tap a name to take the payment.</p> : null}
         <DueList dues={dues} resetKey={q} />
+        <UtrCheck />
       </div>
     </Modal>
   )

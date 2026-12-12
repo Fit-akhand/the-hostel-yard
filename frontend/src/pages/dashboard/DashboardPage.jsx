@@ -175,18 +175,18 @@ export function DashboardPage() {
 
       {daily.length ? (
         <Panel title="Daily accounts">
-          {/* One row that slides sideways, so every quick action is one swipe away on any screen. */}
-          <ul className="-mx-1 flex snap-x snap-mandatory gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:gap-2.5 sm:pb-2 sm:[scrollbar-width:thin] [&::-webkit-scrollbar]:hidden sm:[&::-webkit-scrollbar]:block" aria-label="Daily accounts">
+          {/* Two columns of big buttons on a phone; a row that slides sideways on wider screens. */}
+          <ul className="grid grid-cols-2 gap-2.5 sm:-mx-1 sm:flex sm:snap-x sm:snap-mandatory sm:gap-2.5 sm:overflow-x-auto sm:px-1 sm:pb-2 sm:[scrollbar-width:thin]" aria-label="Daily accounts">
             {daily.map(({ label, icon, tone, to, onClick, hint }) => {
               const body = (
                 <>
-                  <IconCircle icon={icon} tone={tone} className="!h-12 !w-12 !rounded-2xl sm:!h-10 sm:!w-10 sm:!rounded-full" />
-                  <span className="min-w-0 sm:text-left"><span className="block text-[12px] font-semibold leading-tight text-ink-950 sm:text-sm sm:font-bold">{label}</span><span className="hidden text-xs leading-snug text-ink-600 sm:block">{hint}</span></span>
+                  <IconCircle icon={icon} tone={tone} className="!h-11 !w-11 shrink-0 !rounded-2xl sm:!h-10 sm:!w-10 sm:!rounded-full" />
+                  <span className="min-w-0 sm:text-left"><span className="block text-[13px] font-semibold leading-tight text-ink-950 sm:text-sm sm:font-bold">{label}</span><span className="hidden text-xs leading-snug text-ink-600 sm:block">{hint}</span></span>
                 </>
               )
-              // On a phone each action is an app-style icon with its name under it; wider screens get the card.
-              const shape = 'flex h-full w-full flex-col items-center gap-1.5 rounded-2xl p-1.5 text-center transition active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 sm:flex-row sm:gap-2.5 sm:rounded-xl sm:border sm:border-line sm:p-3 sm:hover:border-brand sm:hover:shadow-md'
-              return <li key={label} className="flex w-[84px] shrink-0 snap-start sm:w-56">{to ? <Link to={to} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
+              // On a phone the actions are big buttons in two columns; wider screens slide sideways.
+              const shape = 'flex h-full min-h-[64px] w-full items-center gap-3 rounded-2xl border border-line bg-card p-3 text-left transition active:scale-95 active:bg-ink-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 sm:gap-2.5 sm:rounded-xl sm:hover:border-brand sm:hover:shadow-md'
+              return <li key={label} className="flex min-w-0 sm:w-56 sm:shrink-0 sm:snap-start">{to ? <Link to={to} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
             })}
           </ul>
         </Panel>

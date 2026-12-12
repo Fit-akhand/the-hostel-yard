@@ -223,6 +223,11 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
 .animate-drawer-in { animation: drawer-in .22s cubic-bezier(.2,.8,.2,1) backwards; }
 .animate-fade-in { animation: fade-in .2s ease-out backwards; }
 .animate-page-in { animation: page-in .18s ease-out backwards; }
+/* Cards ease in as they scroll into view (browsers without scroll-driven animation just show them). */
+@keyframes reveal-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@supports (animation-timeline: view()) {
+  .reveal { animation: reveal-up linear backwards; animation-timeline: view(); animation-range: entry 0% entry 35%; }
+}
 /* Anything tappable gives a little press back. */
 a[href]:active, summary:active, [role="tab"]:active { opacity: .75; transition: opacity .05s; }
 
