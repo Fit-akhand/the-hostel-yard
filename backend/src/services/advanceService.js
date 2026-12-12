@@ -76,7 +76,7 @@ const summary = (advances) => ({
 })
 
 // The owner, or a manager who may verify payments for the property. Staff never handle advances.
-const mayHandle = async (user, propertyId) => {
+export const mayHandle = async (user, propertyId) => {
   if (isOwner(user)) return
   if (user.role !== 'PROPERTY_MANAGER') throw createError('Only the owner or a manager who verifies payments can handle advance rent.', 403)
   await checkPropertyAccess({ user, propertyId, permission: PERMISSIONS.VERIFY_PAYMENTS })

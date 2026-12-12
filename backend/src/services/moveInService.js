@@ -17,6 +17,7 @@ import { checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, loadBooking, localPhone } from './bookingService.js'
 import { verifyPayment } from './paymentService.js'
+import { mayHandle as mayHandleAdvance, recordAdvance } from './advanceService.js'
 import { showDate } from '../utils/showDate.js'
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
@@ -43,8 +44,17 @@ export const moveIn = async ({ user, bookingId, data }) => {
 
   const token = tokenPaid(booking)
   const depositNow = data.depositNow?.amount || 0
-  const rentNow = data.rentNow?.amount || 0
-  await assertCanMoveIn(user, booking.property, depositNow + rentNow > 0)
+  const rentReceived = data.rentNow?.amount || 0
+  // The first month's rent is paid first. Anything more is kept as advance rent for the coming months, under the same transfer number.
+  const tokenToRent = data.tokenAppliesTo === 'DEPOSIT' ? 0 : Math.min(token, data.firstMonthRent)
+  const rentNow = Math.min(rentReceived, Math.max(0, data.firstMonthRent - tokenToRent))
+  const advanceNow = rentReceived - rentNow
+  if (advanceNow > 0) {
+    if (advanceNow > data.monthlyRent * 12) throw createError('That is more than a year of rent ahead. Check the amount.', 400)
+    if (data.rentNow.method !== 'CASH' && !String(data.rentNow.reference || '').trim()) throw createError('Enter the transaction number: part of this rent is kept as advance rent, which needs it.', 400)
+  }
+  await assertCanMoveIn(user, booking.property, depositNow + rentReceived > 0)
+  if (advanceNow > 0) await mayHandleAdvance(user, booking.property)
 
   const moveInDay = dayOf(data.moveInDate)
   const today = todayInIndia()
@@ -268,5 +278,17 @@ export const moveIn = async ({ user, bookingId, data }) => {
     external: false,
   })
 
-  return { tenantId: result.tenant._id, paymentsAwaitingVerification: awaiting, depositPending: money.depositPending, rentPending: money.rentPending }
+  // The part beyond the first month. The move-in is already saved, so a failure here is reported and not undone.
+  let advanceSaved = 0
+  let advanceNote = null
+  if (advanceNow > 0) {
+    try {
+      await recordAdvance({ user, tenantId: result.tenant._id, data: { amount: advanceNow, method: data.rentNow.method, receivedOn: today, reference: data.rentNow.reference || undefined, note: 'Paid with the first rent at move-in' } })
+      advanceSaved = advanceNow
+    } catch (error) {
+      advanceNote = `${rupees(advanceNow)} of advance rent was not saved (${error.message}). Add it from the resident's page.`
+    }
+  }
+
+  return { tenantId: result.tenant._id, paymentsAwaitingVerification: awaiting, depositPending: money.depositPending, rentPending: money.rentPending, advanceSaved, advanceNote }
 }

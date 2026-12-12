@@ -168,6 +168,13 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await call('viewer', 'POST', `/bookings/${ids.booking}/move-in`, moveIn())).status, 403)
     const tooMuch = await call('staff', 'POST', `/bookings/${ids.booking}/move-in`, moveIn({ depositNow: { amount: 9000, method: 'CASH' } }))
     assert.equal(tooMuch.status, 400)
+    // Rent above the first month is kept as advance rent: it needs a transaction number, and no more than a year ahead.
+    const staffAdvance = await call('staff', 'POST', `/bookings/${ids.booking}/move-in`, moveIn({ rentNow: { amount: 24000, method: 'UPI', reference: 'UTR2' } }))
+    assert.equal(staffAdvance.status, 403, 'staff cannot take advance rent')
+    const noUtr = await call('owner', 'POST', `/bookings/${ids.booking}/move-in`, moveIn({ rentNow: { amount: 16000, method: 'UPI' } }))
+    assert.equal(noUtr.status, 400, noUtr.message)
+    const tooFar = await call('owner', 'POST', `/bookings/${ids.booking}/move-in`, moveIn({ rentNow: { amount: 8000 * 14, method: 'UPI', reference: 'UTRFAR' } }))
+    assert.equal(tooFar.status, 400, tooFar.message)
     assert.equal(await mongoose.models.Tenant.countDocuments({ phone: '9812345670' }), 0)
     assert.equal((await mongoose.models.Bed.findById(ids.beds[0])).status, 'AVAILABLE')
   })
@@ -179,6 +186,7 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     ids.tenant = done.tenantId
     assert.equal(done.depositPending, 2000)
     assert.equal(done.paymentsAwaitingVerification, 1)
+    assert.equal(done.advanceSaved, 0)
 
     assert.equal(await mongoose.models.Tenant.countDocuments({ phone: '9812345670' }), 1)
     assert.equal(await mongoose.models.Allocation.countDocuments({ tenant: ids.tenant, status: 'ACTIVE' }), 1)
