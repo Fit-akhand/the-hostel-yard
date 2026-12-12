@@ -1182,7 +1182,9 @@ export function AuthLayout() {
             </p>
           </div>
 
-          <Outlet />
+          <main>
+            <Outlet />
+          </main>
         </div>
       </section>
     </div>
