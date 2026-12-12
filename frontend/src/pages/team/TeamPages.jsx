@@ -238,6 +238,7 @@ export function ManagerDetailPage() {
   const [add, setAdd] = useState({ propertyId: '', permissions: [] })
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteLink, setInviteLink] = useState('')
+  const [actionsOpen, setActionsOpen] = useState(false)
 
   useEffect(() => {
     if (!m) return
@@ -285,18 +286,47 @@ export function ManagerDetailPage() {
         title={m.name}
         description={`Manager · last signed in ${m.lastLoginAt ? formatDate(m.lastLoginAt) : 'never'}`}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link to="/managers"><Button variant="secondary">All managers</Button></Link>
-            <a href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to The Hostel Yard here: ${publicOrigin()}/login`)}`} target="_blank" rel="noreferrer">
-              <Button variant="secondary">Message on WhatsApp</Button>
-            </a>
-            <Button variant="secondary" onClick={() => { setInviteLink(''); setInviteOpen(true) }}>Re-invite</Button>
-            <Button variant={m.status === 'ACTIVE' ? 'danger' : 'primary'} loading={setStatus.isPending} onClick={() => setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}>
-              {m.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
-            </Button>
+          <div className="flex items-center gap-2">
+            <Link to="/managers"><Button variant="secondary" size="sm">All managers</Button></Link>
+            <Button variant="secondary" size="sm" onClick={() => setActionsOpen(true)}>Actions</Button>
           </div>
         }
       />
+      {actionsOpen ? (
+        <Modal open title={`Actions · ${m.name}`} onClose={() => setActionsOpen(false)}>
+          <div className="grid gap-2">
+            <a
+              href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to The Hostel Yard here: ${publicOrigin()}/login`)}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setActionsOpen(false)}
+              className="flex items-center justify-between rounded-xl border border-line bg-card p-3.5 text-sm font-semibold text-ink-950 transition hover:border-brand/40"
+            >
+              <span>Message on WhatsApp</span>
+              <span className="text-xs font-normal text-ink-500">{m.phone}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => { setActionsOpen(false); setInviteLink(''); setInviteOpen(true) }}
+              className="flex w-full items-center justify-between rounded-xl border border-line bg-card p-3.5 text-left text-sm font-semibold text-ink-950 transition hover:border-brand/40"
+            >
+              <span>Re-invite / Reset password</span>
+              <span className="text-xs font-normal text-ink-500">New link</span>
+            </button>
+            <button
+              type="button"
+              disabled={setStatus.isPending}
+              onClick={() => { setActionsOpen(false); setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE') }}
+              className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-sm font-semibold transition ${
+                m.status === 'ACTIVE' ? 'border-danger/25 bg-danger-bg/60 text-danger' : 'border-success/25 bg-success-bg/60 text-success'
+              }`}
+            >
+              <span>{m.status === 'ACTIVE' ? 'Suspend manager' : 'Reactivate manager'}</span>
+              <span className="text-xs font-normal opacity-80">{m.status === 'ACTIVE' ? 'Block sign-in' : 'Allow sign-in'}</span>
+            </button>
+          </div>
+        </Modal>
+      ) : null}
       {m.status !== 'ACTIVE' ? <p className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">This manager is suspended and cannot sign in.</p> : null}
 
       <ManagerWork id={id} />

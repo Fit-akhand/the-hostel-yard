@@ -5,7 +5,7 @@ import { bedApi, propertyApi, roomApi, tenantApi, allocationApi } from '../../se
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { RoomMap } from './RoomMap'
-import { ConfirmDialog } from '../../components/modals/Modal'
+import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
 import { formatDate, nameOf } from '../../utils/format'
@@ -248,6 +248,7 @@ export function RoomDetailPage() {
   const occupied = asArray(beds.data).filter((b) => b.status === 'OCCUPIED').length
   const available = asArray(beds.data).filter((b) => b.status === 'AVAILABLE').length
   const roomAllocations = asArray(allocations.data).filter((a) => (a.room?._id || a.room) === roomId)
+  const [actionsOpen, setActionsOpen] = useState(false)
 
   return (
     <div>
@@ -255,28 +256,39 @@ export function RoomDetailPage() {
         title={r ? `Room ${r.roomNumber}` : 'Room'}
         description={r ? `${nameOf(r.property)} · Floor ${r.floor} · ${r.type}` : ''}
         actions={
-          <>
-            {can(user, PERMISSIONS.EDIT_ROOMS) ? (
-              <Link to={`/rooms/${roomId}/edit`}>
-                <Button variant="secondary">Edit</Button>
-              </Link>
-            ) : null}
+          <div className="flex items-center gap-2">
             {can(user, PERMISSIONS.ADD_ROOMS) ? (
               <Link to={`/beds/new?roomId=${roomId}`}>
-                <Button>Add bed</Button>
+                <Button size="sm">Add bed</Button>
+              </Link>
+            ) : null}
+            {can(user, PERMISSIONS.EDIT_ROOMS) || can(user, PERMISSIONS.REMOVE_ROOMS) ? (
+              <Button variant="secondary" size="sm" onClick={() => setActionsOpen(true)}>Actions</Button>
+            ) : null}
+          </div>
+        }
+      />
+      {actionsOpen ? (
+        <Modal open title={`Actions · Room ${r?.roomNumber || ''}`} onClose={() => setActionsOpen(false)}>
+          <div className="grid gap-2.5">
+            {can(user, PERMISSIONS.EDIT_ROOMS) ? (
+              <Link to={`/rooms/${roomId}/edit`} onClick={() => setActionsOpen(false)} className="flex items-center justify-between rounded-xl border border-line bg-card p-3.5 text-sm font-semibold text-ink-950 transition hover:border-brand/40">
+                <span>Edit room details</span>
               </Link>
             ) : null}
             {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
               <>
-                <Button variant="secondary" onClick={() => setConfirm(true)}>
-                  Deactivate
-                </Button>
-                <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
+                <button type="button" onClick={() => { setActionsOpen(false); setConfirm(true) }} className="flex w-full items-center justify-between rounded-xl border border-line bg-card p-3.5 text-left text-sm font-semibold text-ink-950 transition hover:border-brand/40">
+                  <span>Deactivate room</span>
+                </button>
+                <div className="pt-1">
+                  <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
+                </div>
               </>
             ) : null}
-          </>
-        }
-      />
+          </div>
+        </Modal>
+      ) : null}
       {r ? <StatusBadge status={r.status} /> : null}
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <Card className="p-4"><p className="text-xs text-ink-400">Capacity</p><p className="text-2xl">{r?.capacity}</p></Card>
