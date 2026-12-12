@@ -100,14 +100,15 @@ export const addExistingResident = async ({ user, data }) => {
 
     let deposit = null
     if (data.security) {
+      if (data.security.agreed && data.security.agreed < data.security.amount) throw createError('The full security cannot be less than what was received.', 400)
       const receipt = { amount: data.security.amount, method: data.security.method, reference: data.security.reference || null, receivedOn: data.security.receivedOn, recordedBy: user._id, recordedByName: user.name, note: 'Security received before this app' }
-      deposit = await Deposit.create({ ...owner, tenant: tenant._id, amount: data.security.amount, agreedAmount: data.security.amount, receivedOn: data.security.receivedOn, method: data.security.method, receipts: [receipt], recordedBy: user._id })
+      deposit = await Deposit.create({ ...owner, tenant: tenant._id, amount: data.security.amount, agreedAmount: data.security.agreed || data.security.amount, receivedOn: data.security.receivedOn, method: data.security.method, receipts: [receipt], recordedBy: user._id })
       undo.push(() => Deposit.deleteOne({ _id: deposit._id }))
     }
 
     await recordChange({
       user, area: 'TENANT', property: propertyId,
-      action: `Added ${name} to room ${room.roomNumber}, bed ${bed.bedNumber} as an existing resident (shifted ${data.moveInDate}, ${data.agreement ? `agreement ${data.agreement.agreementMonths} months` : 'no agreement'}, cycle ${cycle.replace('-', ' to ')}, rent ₹${data.monthlyRent}${deposit ? `, security ₹${deposit.amount}` : ', no security'})`,
+      action: `Added ${name} to room ${room.roomNumber}, bed ${bed.bedNumber} as an existing resident (shifted ${data.moveInDate}, ${data.agreement ? `agreement ${data.agreement.agreementMonths} months` : 'no agreement'}, cycle ${cycle.replace('-', ' to ')}, rent ₹${data.monthlyRent}${deposit ? `, security ₹${deposit.amount}${deposit.agreedAmount > deposit.amount ? ` of ₹${deposit.agreedAmount}` : ''}` : ', no security'})`,
     }).catch(() => {})
 
     return {

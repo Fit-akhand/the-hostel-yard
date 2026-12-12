@@ -42,7 +42,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const [f, setF] = useState({
     name: '', phone: '', gender: '', moveInDate: today, cycle: '', rent: '',
     agreement: 'NO', father: '', mother: '', address: '', idType: 'AADHAAR', idLast4: '', agMonths: '11', lockMonths: '11',
-    security: 'NO', secAmount: '', secDate: today, secMethod: 'CASH', secRef: '', secPhoto: null,
+    security: 'NO', secAmount: '', secAgreed: '', secDate: today, secMethod: 'CASH', secRef: '', secPhoto: null,
     paid: 'NO', paidMonth: thisMonth, paidAmount: '', paidDate: today, paidMethod: 'CASH', paidRef: '', paidPhoto: null, pendingFrom: thisMonth,
   })
   const set = (patch) => setF((v) => ({ ...v, ...patch }))
@@ -60,7 +60,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const advanceOk = extra === 0 || (paidAmount <= capNow + rentNumber * 12 && (f.paidMethod === 'CASH' || f.paidRef.trim().length >= 4))
   const agreementReady = f.agreement === 'NO' || (f.gender && [f.father, f.mother, f.address].every((v) => v.trim().length >= 2) && f.idLast4.trim() && Number(f.agMonths) >= 1 && Number(f.lockMonths) <= Number(f.agMonths))
   const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && cycle && rentNumber >= 1 && f.moveInDate &&
-    (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && advanceOk && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
+    (f.security === 'NO' || (Number(f.secAmount) >= 1 && (f.secAgreed === '' || Number(f.secAgreed) >= Number(f.secAmount)))) && (f.paid === 'NO' || (paidAmount >= 1 && advanceOk && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
 
   const save = useMutation({
     mutationFn: async () => {
@@ -69,7 +69,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
         bedId: bed._id, name: f.name.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), ...(f.gender ? { gender: f.gender } : {}),
         moveInDate: f.moveInDate, cycle, monthlyRent: rentNumber, billsFrom,
         agreement: f.agreement === 'YES' ? { fatherName: f.father.trim(), motherName: f.mother.trim(), permanentAddress: f.address.trim(), idType: f.idType, idLast4: f.idLast4.trim(), agreementMonths: Number(f.agMonths), lockInMonths: Number(f.lockMonths) } : null,
-        security: f.security === 'YES' ? { amount: Number(f.secAmount), receivedOn: f.secDate, method: f.secMethod, ...(f.secRef.trim() ? { reference: f.secRef.trim() } : {}) } : null,
+        security: f.security === 'YES' ? { amount: Number(f.secAmount), receivedOn: f.secDate, method: f.secMethod, ...(f.secAgreed !== '' && Number(f.secAgreed) > Number(f.secAmount) ? { agreed: Number(f.secAgreed) } : {}), ...(f.secRef.trim() ? { reference: f.secRef.trim() } : {}) } : null,
       })
       const notes = []
       if (f.security === 'YES' && f.secPhoto) {
@@ -145,6 +145,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Security amount (₹)" required><Input type="number" inputMode="numeric" min="1" {...input('secAmount')} /></Field>
+                <Field label="Full security agreed (₹)" hint={Number(f.secAgreed) > Number(f.secAmount) ? `Still to receive: ${formatINR(Number(f.secAgreed) - Number(f.secAmount))}` : 'Only if part of it is paid now. Leave empty when all is paid.'}><Input type="number" inputMode="numeric" min="1" {...input('secAgreed')} /></Field>
                 <Field label="Received on" required><Input type="date" max={today} {...input('secDate')} /></Field>
                 <Field label="How"><Select {...input('secMethod')}><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option></Select></Field>
                 {f.secMethod !== 'CASH' ? <Field label="Reference / UTR (optional)" hint="Paid security and rent in one transfer? Use the same UTR for both."><Input {...input('secRef')} autoComplete="off" /></Field> : null}

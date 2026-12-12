@@ -2053,6 +2053,15 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const two = await ok('owner', 'POST', '/allocations/existing', { ...body, phone: '9876500014', name: 'Sita Devi', bedId: String(bedB._id), cycle: '1-7', security: null, billsFrom: '2026-01' })
     assert.ok(two.bills.length >= 2 && two.bills[0].billingMonth === '2026-01')
     assert.equal(await mongoose.models.Deposit.countDocuments({ tenant: two.tenantId }), 0)
+    // Half the security now: the full amount agreed is kept, so the rest shows as pending.
+    const roomH = await Room.create({ organization: org, property: ids.property, roomNumber: '911', floor: 9, type: 'SINGLE', capacity: 1 })
+    const bedH = await Bed.create({ organization: org, property: ids.property, room: roomH._id, bedNumber: 'H1' })
+    const half = { ...body, phone: '9876500016', name: 'Half Security', bedId: String(bedH._id), security: { amount: 4500, agreed: 9000, receivedOn: '2026-01-10', method: 'CASH' } }
+    const halfMade = await ok('owner', 'POST', '/allocations/existing', half)
+    const halfDep = await mongoose.models.Deposit.findOne({ tenant: halfMade.tenantId })
+    assert.deepEqual([halfDep.amount, halfDep.agreedAmount], [4500, 9000])
+    const bedH2 = await Bed.create({ organization: org, property: ids.property, room: roomH._id, bedNumber: 'H2' })
+    assert.equal((await call('owner', 'POST', '/allocations/existing', { ...half, phone: '9876500017', bedId: String(bedH2._id), security: { ...half.security, agreed: 1000 } })).status, 400)
     // With an agreement, every agreement detail is needed; without one, none are asked.
     const room2 = await Room.create({ organization: org, property: ids.property, roomNumber: '910', floor: 9, type: 'SINGLE', capacity: 1 })
     const bedC = await Bed.create({ organization: org, property: ids.property, room: room2._id, bedNumber: 'B1' })

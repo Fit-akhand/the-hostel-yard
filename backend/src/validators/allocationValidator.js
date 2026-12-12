@@ -76,6 +76,8 @@ export const addExistingResidentSchema = z.object({
   }).strict().nullable().optional(),
   security: z.object({
     amount: z.coerce.number().min(1, 'Enter the security amount.').max(10000000),
+    // The full security agreed, when only part of it has been paid so far.
+    agreed: z.coerce.number().min(1).max(10000000).optional(),
     receivedOn: ymd,
     method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']),
     reference: z.string().trim().max(100).optional(),
