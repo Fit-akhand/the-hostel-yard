@@ -216,6 +216,16 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
   transition: background-color .35s ease, border-color .35s ease, color .25s ease !important;
 }
 
+/* Menus slide in, the page behind fades, and a new page eases in, so taps feel answered. */
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.animate-drawer-in { animation: drawer-in .22s cubic-bezier(.2,.8,.2,1) backwards; }
+.animate-fade-in { animation: fade-in .2s ease-out backwards; }
+.animate-page-in { animation: page-in .18s ease-out backwards; }
+/* Anything tappable gives a little press back. */
+a[href]:active, summary:active, [role="tab"]:active { opacity: .75; transition: opacity .05s; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

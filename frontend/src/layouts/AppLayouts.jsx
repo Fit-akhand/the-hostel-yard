@@ -3,6 +3,7 @@ import { DemoBanner } from '../components/ui/DemoBanner'
 import { MaintenanceBanner } from '../components/ui/MaintenanceBanner'
 import { GlobalSearch } from '../components/ui/GlobalSearch'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { useThemeStore } from '../store/themeStore'
 import {
   Link,
@@ -545,7 +546,7 @@ function Sidebar({
 
       {/* Navigation */}
       <nav
-        className="flex-1 overflow-y-auto px-3 py-4"
+        className="flex-1 overflow-y-auto overscroll-contain px-3 py-4"
         aria-label={tenant ? 'Resident navigation' : 'Main navigation'}
       >
         {!tenant ? (
@@ -660,6 +661,7 @@ export function DashboardLayout() {
 
   const [open, setOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
+  useScrollLock(open || quickOpen)
 
   const currentPropertyId = usePropertyStore(
     (s) => s.currentPropertyId
@@ -796,12 +798,12 @@ export function DashboardLayout() {
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-gray-950/45 backdrop-blur-[3px]"
+            className="absolute inset-0 animate-fade-in touch-none bg-gray-950/45 backdrop-blur-[3px]"
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
 
-          <div className="safe-top relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
+          <div className="safe-top animate-drawer-in relative h-full w-[285px] overscroll-contain border-r border-line bg-card shadow-2xl">
             <Sidebar
               counts={counts}
               user={user}
@@ -925,7 +927,9 @@ export function DashboardLayout() {
 
           <ErrorBoundary>
             <Suspense fallback={<PageLoading />}>
-              <Outlet />
+              <div key={location.pathname.split('/')[1] || 'home'} className="animate-page-in">
+                <Outlet />
+              </div>
             </Suspense>
           </ErrorBoundary>
         </main>
@@ -979,9 +983,11 @@ export function TenantLayout() {
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
 
+  const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
+  useScrollLock(open || quickOpen)
 
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'unread'],
@@ -1013,12 +1019,12 @@ export function TenantLayout() {
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-gray-950/45 backdrop-blur-[3px]"
+            className="absolute inset-0 animate-fade-in touch-none bg-gray-950/45 backdrop-blur-[3px]"
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
 
-          <div className="safe-top relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
+          <div className="safe-top animate-drawer-in relative h-full w-[285px] overscroll-contain border-r border-line bg-card shadow-2xl">
             <Sidebar
               user={user}
               groups={[]}
@@ -1087,7 +1093,9 @@ export function TenantLayout() {
         <main className="px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
           <ErrorBoundary>
             <Suspense fallback={<PageLoading />}>
-              <Outlet />
+              <div key={location.pathname.split('/')[1] || 'home'} className="animate-page-in">
+                <Outlet />
+              </div>
             </Suspense>
           </ErrorBoundary>
         </main>

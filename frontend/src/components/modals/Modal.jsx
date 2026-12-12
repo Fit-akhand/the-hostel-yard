@@ -2,8 +2,10 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../../utils/format'
 import { Button } from '../ui'
+import { useScrollLock } from '../../hooks/useScrollLock'
 
 export function Modal({ open, title, children, onClose, footer, wide }) {
+  useScrollLock(open)
   useEffect(() => {
     if (!open) return undefined
 
@@ -12,11 +14,9 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
     }
 
     window.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
 
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
     }
   }, [open, onClose])
 
