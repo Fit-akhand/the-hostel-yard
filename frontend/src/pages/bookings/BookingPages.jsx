@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BedDouble, Phone, Plus } from 'lucide-react'
@@ -135,7 +135,7 @@ export function BookingListPage() {
   )
 }
 
-function BookingForm({ lead, properties, access, defaultProperty, preset = {} }) {
+function BookingForm({ lead, properties, access, defaultProperty, preset = {}, picker = null }) {
   const navigate = useNavigate()
   const refresh = useRefreshBookings()
   const leadProperty = lead?.property?._id
@@ -159,8 +159,11 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
   const [papers, setPapers] = useState(() => papersForm())
   const [terms, setTerms] = useState({ agreementMonths: 11, lockInMonths: null, moveOutDate: '' })
   const [photos, setPhotos] = useState({})
-  // Quick add: only name, phone and room. The ID, photos and agreement are done later from the booking.
-  const [quick, setQuick] = useState(false)
+  // First choose Quick add (name, mobile, bed) or Full details (three steps and a last check).
+  const [mode, setMode] = useState('')
+  const [step, setStep] = useState(1)
+  const formRef = useRef(null)
+  const quick = mode === 'quick'
   const needsReferral = !quick && !lead && form.source === 'REFERRAL'
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const propertyId = form.propertyId || properties[0]?._id || ''
@@ -202,80 +205,144 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
     onError: fail,
   })
 
+  const person = (
+    <Section title="Person">
+      <div className="grid gap-3">
+        <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
+        <Field label="Mobile number" required><Input type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} required maxLength={16} /></Field>
+        {!quick ? <Field label="Gender" required><Select value={form.gender} onChange={set('gender')} required><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field> : null}
+        {!quick ? <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field> : null}
+        {!lead && !quick ? <Field label="How did they reach you?"><Select value={form.source} onChange={set('source')}>{Object.entries(SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field> : null}
+      </div>
+      {needsReferral ? <ReferralFields value={referral} onChange={setReferral} /> : null}
+      {lead?.referral ? <p className="text-sm text-ink-700">Referred by <strong>{lead.referral.name}</strong> · {lead.referral.phone}{lead.referral.reward ? ` · reward ${formatINR(lead.referral.reward)}` : ''}</p> : null}
+    </Section>
+  )
+
+  const papersPart = (
+    <Section title="Photos and ID details" hint="Everything marked * is needed for the licence agreement. Photos can be added later, before signing.">
+      <PhotoPicker files={photos} onChange={setPhotos} />
+      <IdCheck propertyId={propertyId} onFill={({ name, gender, papers: found }) => {
+        setForm((f) => ({ ...f, ...(name ? { name } : {}), ...(gender ? { gender } : {}) }))
+        setPapers((p) => ({ ...p, ...found }))
+      }} />
+      <PapersFields value={papers} onChange={setPapers} required />
+    </Section>
+  )
+
+  const roomPart = (
+    <Section title="Room and date">
+      <div className="grid gap-3">
+        <Field label="Property" required>
+          <Select value={propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, roomId: '', bedId: '' })} required>
+            {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Move-in date" required><Input type="date" min={todayIndia()} value={form.expectedMoveInDate} onChange={(e) => setForm({ ...form, expectedMoveInDate: e.target.value, bedId: '' })} required /></Field>
+      </div>
+      <BedPicker propertyId={propertyId} moveInDate={form.expectedMoveInDate} roomId={form.roomId} bedId={form.bedId} onChange={(v) => setForm({ ...form, ...v })} onPickDate={(date, roomId, bedId) => setForm({ ...form, expectedMoveInDate: date, roomId, bedId })} />
+      <p className="text-xs text-ink-500">A chosen bed is held for this person and cannot be given to anyone else.</p>
+    </Section>
+  )
+
+  const termsPart = (
+    <Section title="Agreement period">
+      <AgreementTerms moveInDate={form.expectedMoveInDate} value={terms} onChange={setTerms} />
+    </Section>
+  )
+
+  const amountsPart = (
+    <Section title="Agreed amounts">
+      <div className="grid items-start gap-3">
+        <Field label="Monthly rent (₹)" required><Input type="number" inputMode="numeric" min="1" value={form.monthlyRent} onChange={set('monthlyRent')} required /></Field>
+        <Field label="Security deposit (₹)" required hint="Enter 0 if there is none"><Input type="number" inputMode="numeric" min="0" value={form.depositAmount} onChange={set('depositAmount')} required /></Field>
+      </div>
+      <PriceNote price={price} roomId={form.roomId} />
+      <p className="-mt-2 text-xs text-ink-500">The security deposit is refundable: it is returned at move-out, after any unpaid rent or damage is taken from it.</p>
+      {collects ? <MoneyFields label="Token amount (₹)" value={token} onChange={setToken} /> : <p className="text-sm text-ink-600">You are not allowed to record money. Ask a manager to add the token.</p>}
+      <p className="-mt-2 text-xs text-ink-500">The token amount is taken off the first month’s rent.</p>
+      <Field label="Notes"><Textarea rows={2} value={form.notes} onChange={set('notes')} maxLength={2000} /></Field>
+    </Section>
+  )
+
+  const row = (label, value) => (
+    <div className="flex justify-between gap-6 border-b border-line py-2.5 text-sm"><span className="text-ink-600">{label}</span><span className="text-right font-medium text-ink-950">{value || '—'}</span></div>
+  )
+  const propertyName = properties.find((p) => p._id === propertyId)?.name
+  const review = (
+    <Section title="Check and save">
+      <div>
+        {row('Name', form.name)}
+        {row('Mobile', form.phone)}
+        {row('Gender', form.gender ? form.gender[0] + form.gender.slice(1).toLowerCase() : '')}
+        {row('Property', propertyName)}
+        {row('Move-in date', form.expectedMoveInDate)}
+        {row('Bed', form.bedId ? 'Chosen and held' : 'Not chosen yet')}
+        {row('Agreement', terms.agreementMonths ? `${terms.agreementMonths} months` : '')}
+        {row('Monthly rent', formatINR(Number(form.monthlyRent || 0)))}
+        {row('Security deposit', formatINR(Number(form.depositAmount || 0)))}
+        {row('Token received', formatINR(Number(token.amount || 0)))}
+      </div>
+      <PaymentSummary propertyId={propertyId} rent={Number(form.monthlyRent || 0)} deposit={Number(form.depositAmount || 0)} token={Number(token.amount || 0)} note={`Booking ${form.name}`.trim()} />
+    </Section>
+  )
+
+  // Choosing how: a quick add (name, mobile, bed) or the full details in three steps and a last check.
+  if (!mode) {
+    return (
+      <div className="grid gap-3">
+        {picker}
+        <button type="button" className="rounded-2xl border border-line bg-card p-5 text-left active:bg-ink-50" onClick={() => setMode('quick')}>
+          <span className="block font-display text-xl text-ink-950">Quick add</span>
+          <span className="mt-1 block text-sm text-ink-600">Only name, mobile number and bed. The ID, photos, agreement and money are done later.</span>
+        </button>
+        <button type="button" className="rounded-2xl border border-line bg-card p-5 text-left active:bg-ink-50" onClick={() => { setMode('full'); setStep(1) }}>
+          <span className="block font-display text-xl text-ink-950">Full details</span>
+          <span className="mt-1 block text-sm text-ink-600">Three steps: person and ID, room and agreement, amounts. Then a last check before saving.</span>
+        </button>
+      </div>
+    )
+  }
+
+  const lastStep = quick ? 1 : FULL_STEPS.length + 1
+  const onLast = step === lastStep
+  const title = quick ? 'Quick add' : onLast ? 'Last check' : `Step ${step} of ${FULL_STEPS.length}: ${FULL_STEPS[step - 1]}`
+  const back = () => { if (quick || step === 1) setMode(''); else setStep(step - 1) }
+
   return (
-    <form className="grid gap-5" onSubmit={(e) => {
+    <form ref={formRef} className="grid gap-5" onSubmit={(e) => {
       e.preventDefault()
+      if (!onLast) { if (formRef.current.reportValidity()) setStep(step + 1); return }
       if (needsReferral && !referralBody(referral)) { toast.error('Say who referred them.'); return }
       const missing = quick ? [] : missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
-      if (missing.length) { toast.error(`Needed for the licence: ${missing.join(', ')}.`); return }
+      if (missing.length) { toast.error(`Needed for the licence: ${missing.join(', ')}.`); setStep(1); return }
       create.mutate()
     }}>
-      <label className="flex items-start gap-3 rounded-2xl border border-line bg-card p-4 text-sm text-ink-800">
-        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
-        <span><strong className="text-ink-950">Quick add</strong><span className="block text-ink-600">Only name, mobile number and room. The ID, photos, agreement and money are done later.</span></span>
-      </label>
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">Person</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
-          <Field label="Mobile number" required><Input type="tel" value={form.phone} onChange={set('phone')} required maxLength={16} /></Field>
-          {!quick ? <Field label="Gender" required><Select value={form.gender} onChange={set('gender')} required><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field> : null}
-          {!quick ? <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field> : null}
-          {!lead && !quick ? <Field label="How did they reach you?"><Select value={form.source} onChange={set('source')}>{Object.entries(SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field> : null}
-        </div>
-        {needsReferral ? <ReferralFields value={referral} onChange={setReferral} /> : null}
-        {lead?.referral ? <p className="text-sm text-ink-700">Referred by <strong>{lead.referral.name}</strong> · {lead.referral.phone}{lead.referral.reward ? ` · reward ${formatINR(lead.referral.reward)}` : ''}</p> : null}
-      </Card>
-      {!quick ? (
-      <Card className="grid gap-4 p-5">
-        <div>
-          <h2 className="font-display text-xl text-ink-950">Photos and agreement details</h2>
-          <p className="text-sm text-ink-600">All the details marked * are needed for the licence agreement. Photos can be added later, before signing.</p>
-        </div>
-        <PhotoPicker files={photos} onChange={setPhotos} />
-        <IdCheck propertyId={propertyId} onFill={({ name, gender, papers: found }) => {
-          setForm((f) => ({ ...f, ...(name ? { name } : {}), ...(gender ? { gender } : {}) }))
-          setPapers((p) => ({ ...p, ...found }))
-        }} />
-        <PapersFields value={papers} onChange={setPapers} required />
-      </Card>
-      ) : null}
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">Room and date</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Property" required>
-            <Select value={propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, roomId: '', bedId: '' })} required>
-              {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Move-in date" required><Input type="date" min={todayIndia()} value={form.expectedMoveInDate} onChange={(e) => setForm({ ...form, expectedMoveInDate: e.target.value, bedId: '' })} required /></Field>
-        </div>
-        <BedPicker propertyId={propertyId} moveInDate={form.expectedMoveInDate} roomId={form.roomId} bedId={form.bedId} onChange={(v) => setForm({ ...form, ...v })} onPickDate={(date, roomId, bedId) => setForm({ ...form, expectedMoveInDate: date, roomId, bedId })} />
-        <p className="text-xs text-ink-500">A chosen bed is held for this person and cannot be given to anyone else.</p>
-      </Card>
-      {!quick ? (
-        <>
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">Agreement period</h2>
-        <AgreementTerms moveInDate={form.expectedMoveInDate} value={terms} onChange={setTerms} />
-      </Card>
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">Agreed amounts</h2>
-        <div className="grid items-start gap-3 sm:grid-cols-2">
-          <Field label="Monthly rent (₹)" required><Input type="number" min="1" value={form.monthlyRent} onChange={set('monthlyRent')} required /></Field>
-          <Field label="Security deposit (₹)" required hint="Enter 0 if there is none"><Input type="number" min="0" value={form.depositAmount} onChange={set('depositAmount')} required /></Field>
-        </div>
-        <PriceNote price={price} roomId={form.roomId} />
-        <p className="-mt-2 text-xs text-ink-500">The security deposit is refundable: it is returned at move-out, after any unpaid rent or damage is taken from it.</p>
-        {collects ? <MoneyFields label="Token amount (₹)" value={token} onChange={setToken} /> : <p className="text-sm text-ink-600">You are not allowed to record money. Ask a manager to add the token.</p>}
-        <p className="-mt-2 text-xs text-ink-500">The token amount is taken off the first month’s rent.</p>
-        <Field label="Notes"><Textarea rows={2} value={form.notes} onChange={set('notes')} maxLength={2000} /></Field>
-      </Card>
-      <PaymentSummary propertyId={propertyId} rent={Number(form.monthlyRent || 0)} deposit={Number(form.depositAmount || 0)} token={Number(token.amount || 0)} note={`Booking ${form.name}`.trim()} />
-        </>
-      ) : null}
-      <Button type="submit" size="lg" loading={create.isPending}>{quick ? 'Save quick booking' : 'Save booking'}</Button>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-semibold text-ink-950">{title}</p>
+        {!quick ? <div className="flex gap-1.5" aria-hidden="true">{Array.from({ length: lastStep }, (_, i) => <span key={i} className={`h-1.5 w-7 rounded-full ${i + 1 <= step ? 'bg-brand' : 'bg-ink-200'}`} />)}</div> : null}
+      </div>
+      {quick ? <>{person}{roomPart}</> : step === 1 ? <>{person}{papersPart}</> : step === 2 ? <>{roomPart}{termsPart}</> : step === 3 ? amountsPart : review}
+      <div className="sticky bottom-0 -mx-1 flex gap-3 bg-surface/95 px-1 py-3 backdrop-blur">
+        <Button type="button" variant="secondary" size="lg" onClick={back}>Back</Button>
+        <Button type="submit" size="lg" className="flex-1" loading={create.isPending}>{quick ? 'Save quick booking' : onLast ? 'Save booking' : 'Next'}</Button>
+      </div>
     </form>
+  )
+}
+
+const FULL_STEPS = ['Person and ID', 'Room and agreement', 'Amounts']
+
+// A plain block on the page (no card box), so the screen stays light on a phone.
+function Section({ title, hint, children }) {
+  return (
+    <section className="grid gap-3">
+      <div>
+        <h2 className="font-display text-xl text-ink-950">{title}</h2>
+        {hint ? <p className="text-sm text-ink-600">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -293,10 +360,10 @@ function LeadSearch({ onPick }) {
   const leads = asArray(query.data?.enquiries).filter((e) => LEAD_STATE[e.status]).slice(0, 8)
 
   return (
-    <Card className="mb-5 grid gap-3 p-5">
+    <section className="mb-2 grid gap-3 border-b border-line pb-5">
       <div>
         <h2 className="font-display text-xl text-ink-950">Already a lead?</h2>
-        <p className="text-sm text-ink-600">Search and choose them. For a new walk-in, skip this and fill in the form below.</p>
+        <p className="text-sm text-ink-600">Search and choose them. For a new walk-in, skip this and choose below.</p>
       </div>
       <Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name or mobile number" aria-label="Find a lead" maxLength={50} />
       {query.isError ? <p className="text-sm text-danger">{query.error.message}</p> : null}
@@ -313,8 +380,8 @@ function LeadSearch({ onPick }) {
           ))}
         </ul>
       ) : null}
-      {ready && query.data && !leads.length ? <p className="text-sm text-ink-500">No lead found. Fill in the form below and one will be created.</p> : null}
-    </Card>
+      {ready && query.data && !leads.length ? <p className="text-sm text-ink-500">No lead found. Choose Quick add or Full details below and one will be created.</p> : null}
+    </section>
   )
 }
 
@@ -336,12 +403,11 @@ export function BookingFormPage() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="New booking" description={lead.data ? `From the lead ${lead.data.name}. Their details are filled in.` : 'For someone who has decided to take a bed.'} />
-      {!loading && mine.length ? (
+      {loading ? <TableSkeleton rows={4} /> : mine.length ? <BookingForm key={lead.data?._id || 'walk-in'} lead={lead.data} properties={mine} access={access.data} defaultProperty={currentPropertyId} preset={preset} picker={
         lead.data
-          ? <button type="button" className="mb-4 text-sm text-brand hover:underline" onClick={() => setSearch(preset, { replace: true })}>Not {lead.data.name}? Choose someone else</button>
+          ? <button type="button" className="text-left text-sm text-brand hover:underline" onClick={() => setSearch(preset, { replace: true })}>Not {lead.data.name}? Choose someone else</button>
           : <LeadSearch onPick={(id) => setSearch({ ...preset, enquiryId: id }, { replace: true })} />
-      ) : null}
-      {loading ? <TableSkeleton rows={4} /> : mine.length ? <BookingForm key={lead.data?._id || 'walk-in'} lead={lead.data} properties={mine} access={access.data} defaultProperty={currentPropertyId} preset={preset} /> : <EmptyState title="You cannot add bookings" description="Ask the owner to give you the “Manage bookings” permission for your property." />}
+      } /> : <EmptyState title="You cannot add bookings" description="Ask the owner to give you the “Manage bookings” permission for your property." />}
     </div>
   )
 }
