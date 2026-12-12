@@ -29,8 +29,12 @@ import {
 import { z } from 'zod'
 import { handle, objectId } from '../utils/http.js'
 import { deleteBed } from '../services/inventoryDeleteService.js'
+import { addMissingBeds } from '../services/bedFillService.js'
 
 const router = express.Router()
+
+// Adds the beds a room is missing, up to its capacity.
+router.post('/room/:roomId/fill', protect, validateParams(roomIdParamSchema), handle((req) => addMissingBeds({ user: req.user, roomId: req.params.roomId }), { status: 201, message: 'Missing beds added.' }))
 
 router.get(
   '/',

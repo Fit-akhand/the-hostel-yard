@@ -2061,6 +2061,17 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const halfDep = await mongoose.models.Deposit.findOne({ tenant: halfMade.tenantId })
     assert.deepEqual([halfDep.amount, halfDep.agreedAmount], [4500, 9000])
     const bedH2 = await Bed.create({ organization: org, property: ids.property, room: roomH._id, bedNumber: 'H2' })
+    // A room with fewer beds than its capacity: the missing beds can be added, once.
+    const roomF = await Room.create({ organization: org, property: ids.property, roomNumber: '912', floor: 9, type: 'TRIPLE', capacity: 3 })
+    await Bed.create({ organization: org, property: ids.property, room: roomF._id, bedNumber: 'A' })
+    const filled = await ok('owner', 'POST', `/beds/room/${roomF._id}/fill`, {})
+    assert.deepEqual(filled.added, ['B', 'C'])
+    assert.equal((await call('owner', 'POST', `/beds/room/${roomF._id}/fill`, {})).status, 409)
+    assert.equal((await call('staff', 'POST', `/beds/room/${roomF._id}/fill`, {})).status, 403)
+    // Transaction numbers already recorded are listed (numbers only), so bank matching can leave them out.
+    const recorded = await ok('owner', 'GET', '/payments/recorded-references')
+    assert.ok(recorded.references.includes('UTR1234567'))
+    assert.equal((await call('staff', 'GET', '/payments/recorded-references')).status, 403)
     assert.equal((await call('owner', 'POST', '/allocations/existing', { ...half, phone: '9876500017', bedId: String(bedH2._id), security: { ...half.security, agreed: 1000 } })).status, 400)
     // With an agreement, every agreement detail is needed; without one, none are asked.
     const room2 = await Room.create({ organization: org, property: ids.property, roomNumber: '910', floor: 9, type: 'SINGLE', capacity: 1 })

@@ -90,7 +90,7 @@ export const getRoomMap = async ({ user, propertyId }) => {
       const list = (bedsByRoom.get(String(room._id)) || []).sort(byNumber('bedNumber')).map((bed) => bedView(bed, room))
       for (const bed of list) counts[bed.state] += 1
       if (!floors.has(room.floor)) floors.set(room.floor, [])
-      floors.get(room.floor).push({ _id: room._id, roomNumber: room.roomNumber, floor: room.floor, type: room.type, capacity: room.capacity, status: room.status, beds: list })
+      floors.get(room.floor).push({ _id: room._id, roomNumber: room.roomNumber, floor: room.floor, type: room.type, capacity: room.capacity, status: room.status, missingBeds: room.status === 'ACTIVE' ? Math.max(0, room.capacity - list.length) : 0, beds: list })
     }
     return {
       _id: property._id,

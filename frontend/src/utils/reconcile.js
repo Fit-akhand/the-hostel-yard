@@ -26,3 +26,20 @@ export const matchPayments = ({ credits, payments }) => {
 
   return { results, unclaimed: credits.filter((_, i) => !used.has(i)) }
 }
+
+// The numbers written on a statement line, each taken whole. Banks pad them with leading zeros.
+const numbersIn = (text) => (String(text).match(/\d+/g) || []).map((n) => n.replace(/^0+/, ''))
+
+// Sets aside the statement lines whose transaction number the app has already recorded; what is left is money in
+// that nobody has claimed yet. A recorded number must equal a whole number on the line, so that a short reference
+// typed by hand can never hide unrelated money.
+export const splitRecorded = (credits, references) => {
+  const known = new Set(references.map((r) => digits(r).replace(/^0+/, '')).filter((r) => r.length >= 6))
+  const recorded = []
+  const unclaimed = []
+  for (const credit of credits) {
+    const found = numbersIn(`${credit.narration} ${credit.ref}`).some((n) => known.has(n))
+    ;(found ? recorded : unclaimed).push(credit)
+  }
+  return { recorded, unclaimed }
+}

@@ -50,6 +50,7 @@ export const bedApi = {
   create: (roomId, body) => mutate('post', `/beds/room/${roomId}`, body, 'bed'),
   update: (id, body) => mutate('put', `/beds/${id}`, body, 'bed'),
   deactivate: (id) => apiClient.delete(`/beds/${id}`).then(unwrap),
+  fillRoom: (roomId) => mutate('post', `/beds/room/${roomId}/fill`, {}),
   remove: (id) => apiClient.delete(`/beds/${id}/permanent`).then((r) => pickData(unwrap(r))),
 }
 
@@ -128,6 +129,7 @@ export const rentApi = {
 }
 
 export const paymentApi = {
+  recordedReferences: () => get('/payments/recorded-references'),
   collectable: (params) => get('/payments/collectable', params),
   list: (params) => getList('/payments', params, 'payments'),
   get: (id) => get(`/payments/${id}`, undefined, 'payment'),

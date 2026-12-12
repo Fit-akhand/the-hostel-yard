@@ -17,9 +17,14 @@ import { checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, loadBooking, localPhone } from './bookingService.js'
 import { verifyPayment } from './paymentService.js'
-import { mayHandle as mayHandleAdvance, recordAdvance } from './advanceService.js'
+import { applyAdvancesFor, mayHandle as mayHandleAdvance, recordAdvance } from './advanceService.js'
 import { showDate } from '../utils/showDate.js'
 
+// The month after a YYYY-MM month.
+const monthAfter = (month) => {
+  const [y, m] = month.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
 // Moving someone in needs every right it uses: bookings, tenants, beds, rent and (when taken) money.
@@ -283,12 +288,15 @@ export const moveIn = async ({ user, bookingId, data }) => {
   let advanceNote = null
   if (advanceNow > 0) {
     try {
-      await recordAdvance({ user, tenantId: result.tenant._id, data: { amount: advanceNow, method: data.rentNow.method, receivedOn: today, reference: data.rentNow.reference || undefined, note: 'Paid with the first rent at move-in' } })
+      await recordAdvance({ user, tenantId: result.tenant._id, data: { amount: advanceNow, method: data.rentNow.method, receivedOn: today, reference: data.rentNow.reference || undefined, forMonth: monthAfter(moveInDay.slice(0, 7)), note: 'Paid with the first rent at move-in' } })
       advanceSaved = advanceNow
     } catch (error) {
       advanceNote = `${rupees(advanceNow)} of advance rent was not saved (${error.message}). Add it from the resident's page.`
     }
   }
+
+  // A returning resident may already have advance money with us: it pays the new first month.
+  await applyAdvancesFor([result.tenant._id]).catch((e) => console.error('[move-in] could not use an advance:', e.message))
 
   return { tenantId: result.tenant._id, paymentsAwaitingVerification: awaiting, depositPending: money.depositPending, rentPending: money.rentPending, advanceSaved, advanceNote }
 }

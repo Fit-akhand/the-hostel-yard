@@ -125,6 +125,11 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift
     onSuccess: (_data, bed) => { toast.success(`Bed ${bed.bedNumber} deleted.`); onBedDeleted(bed._id); refresh() },
     onError: (e) => toast.error(e.message),
   })
+  const fill = useMutation({
+    mutationFn: (room) => bedApi.fillRoom(room._id),
+    onSuccess: (data) => { toast.success(`Added ${data.added.length} bed${data.added.length === 1 ? '' : 's'}: ${data.added.join(', ')}.`); onClose(); refresh() },
+    onError: (e) => toast.error(e.message),
+  })
   const dropRoom = useMutation({
     mutationFn: (room) => roomApi.remove(room._id),
     onSuccess: (_data, room) => { toast.success(`Room ${room.roomNumber} deleted.`); onClose(); refresh() },
@@ -137,6 +142,12 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift
   return (
     <Modal open wide title={`Room ${room.roomNumber}`} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{property.canEditRooms ? <Button variant="secondary" onClick={() => onEdit(room)}><Pencil size={15} /> Edit room</Button> : null}<Link to={`/rooms/${room._id}`}><Button>Open room</Button></Link></>}>
       <p className="mb-4 text-sm text-ink-600">{property.name} · {floorName(room.floor)} · {TYPE[room.type] || room.type} · capacity {room.capacity}{room.status !== 'ACTIVE' ? ` · room ${room.status.toLowerCase()}` : ''}</p>
+      {room.missingBeds ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/50 p-3 text-sm text-warning" role="alert">
+          <p>Capacity {room.capacity}, only {room.beds.length} bed{room.beds.length === 1 ? '' : 's'}. A free bed that is not added can never be booked.</p>
+          {property.canAddRooms ? <Button size="sm" loading={fill.isPending} onClick={() => fill.mutate(room)}>Add missing {room.missingBeds === 1 ? 'bed' : 'beds'}</Button> : null}
+        </div>
+      ) : null}
       <ul className="grid gap-3">
         {room.beds.map((bed) => (
           <li key={bed._id} className="grid gap-2 rounded-xl border border-line p-4">

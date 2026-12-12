@@ -7,7 +7,7 @@ import { useInProperty } from '../../store/propertyStore'
 import { formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { extractCredits, parseCsv } from '../../utils/bankStatement'
-import { matchPayments } from '../../utils/reconcile'
+import { matchPayments, splitRecorded } from '../../utils/reconcile'
 
 const TONE = { MATCH: 'success', MISMATCH: 'warning', NOT_FOUND: 'danger' }
 const LABEL = { MATCH: 'Matches', MISMATCH: 'Amount differs', NOT_FOUND: 'Not on statement' }
@@ -31,8 +31,11 @@ export function ReconcilePage() {
   const [fileName, setFileName] = useState('')
   const [picked, setPicked] = useState(new Set())
   const [progress, setProgress] = useState(null)
+  const recorded = useQuery({ queryKey: ['payments', 'recorded-references'], queryFn: paymentApi.recordedReferences })
 
   const outcome = useMemo(() => (credits ? matchPayments({ credits, payments }) : null), [credits, payments])
+  // Money the app has already recorded (rent, security, advance, booking token) is not "unclaimed".
+  const others = useMemo(() => (outcome && recorded.data ? splitRecorded(outcome.unclaimed, recorded.data.references) : null), [outcome, recorded.data])
   useEffect(() => {
     if (credits) setPicked(new Set(matchPayments({ credits, payments }).results.filter((r) => r.status === 'MATCH').map((r) => r.payment._id)))
   }, [propertyId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -134,12 +137,16 @@ export function ReconcilePage() {
 
           {results.some((r) => r.status === 'MISMATCH') ? <p className="mb-6 text-sm text-ink-600">“Amount differs” means the UTR is on your statement but for another amount. Open that payment before verifying it.</p> : null}
 
-          {outcome.unclaimed.length ? (
+          {recorded.isError ? <p className="text-sm text-danger">Could not check which money is already recorded, so the unclaimed money list is not shown. {recorded.error.message}</p> : null}
+          {recorded.isLoading ? <p className="text-sm text-ink-600">Checking which money is already recorded…</p> : null}
+          {others?.recorded.length ? <p className="mb-4 text-sm text-ink-600">{others.recorded.length} line{others.recorded.length === 1 ? ' is' : 's are'} already recorded in the app, so {others.recorded.length === 1 ? 'it is' : 'they are'} not listed below.</p> : null}
+
+          {others?.unclaimed.length ? (
             <div>
               <h2 className="mb-1 font-display text-xl">Money in that nobody has claimed</h2>
               <p className="mb-3 text-sm text-ink-600">These credits are on your statement but no tenant has submitted a matching payment. A tenant may have paid and forgotten to press “I have paid”.</p>
               <Card className="divide-y divide-line">
-                {outcome.unclaimed.slice(0, 30).map((c, i) => (
+                {others.unclaimed.slice(0, 30).map((c, i) => (
                   <div key={i} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                     <span className="min-w-0 flex-1 truncate text-ink-600">{c.narration}</span>
                     <span className="text-xs text-ink-400">{c.date}</span>
