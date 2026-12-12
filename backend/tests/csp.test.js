@@ -34,6 +34,15 @@ test('the page has no inline script, so the script policy does not break it', ()
   assert.ok(!/\son\w+=/.test(html), 'no inline event handlers')
 })
 
+test('nothing is loaded from another website by the page itself, so there is no outside file to protect with SRI', () => {
+  const html = fs.readFileSync(new URL('frontend/index.html', root), 'utf8')
+  const init = fs.readFileSync(new URL('frontend/public/theme-init.js', root), 'utf8')
+  assert.ok(!/(src|href)="https?:\/\//.test(html.replace(/<meta[^>]*>/g, '')), 'no outside script or stylesheet in the page')
+  assert.ok(!/https?:\/\//.test(init), 'the theme script loads nothing from outside')
+  const policy = directives(header('Content-Security-Policy-Report-Only'))
+  for (const key of ['style-src', 'font-src']) assert.ok(!policy[key].some((v) => /google/.test(v)), `${key} no longer needs Google`)
+})
+
 test('the policy does not apply to the API, whose own headers stay', () => {
   assert.ok(headerSet.source.includes('?!api/'))
 })
