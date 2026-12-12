@@ -111,7 +111,7 @@ export function LoginPage() {
       <InstallTip />
 
       <div className="mt-7 border-t border-line pt-6">
-        <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">
+        <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-ink-600">
           Just looking? Explore the live demo
         </p>
         <p className="mt-1 text-center text-xs text-ink-600">No sign-in needed. Made-up data. Try it: add a property, raise a complaint, pay a due.</p>

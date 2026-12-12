@@ -1177,7 +1177,7 @@ export function AuthLayout() {
           <div className="mb-8 text-center lg:hidden">
             <FullLogo className="mx-auto h-12 w-auto sm:h-16" />
             <div className="mx-auto mt-4 h-1 w-10 rounded-full bg-brand" />
-            <p className="mt-3 text-xs font-medium uppercase tracking-[0.16em] text-ink-400">
+            <p className="mt-3 text-xs font-medium uppercase tracking-[0.16em] text-ink-600">
               Property operations
             </p>
           </div>
