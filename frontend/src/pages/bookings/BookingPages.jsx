@@ -276,7 +276,7 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {}, p
         {row('Mobile', form.phone)}
         {row('Gender', form.gender ? form.gender[0] + form.gender.slice(1).toLowerCase() : '')}
         {row('Property', propertyName)}
-        {row('Move-in date', form.expectedMoveInDate)}
+        {row('Move-in date', formatDate(form.expectedMoveInDate))}
         {row('Bed', form.bedId ? 'Chosen and held' : 'Not chosen yet')}
         {row('Agreement', terms.agreementMonths ? `${terms.agreementMonths} months` : '')}
         {row('Monthly rent', formatINR(Number(form.monthlyRent || 0)))}

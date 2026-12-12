@@ -8,7 +8,7 @@ import { PhotoPicker } from '../money/PaymentPhoto'
 import { toast } from '../../store/toastStore'
 import { compressImage } from '../../utils/imageCompress'
 import { monthLabel, todayIndia } from '../../utils/dates'
-import { formatINR } from '../../utils/format'
+import { formatDate, formatINR } from '../../utils/format'
 import { rentCycleFor } from '../../utils/agreement'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
@@ -28,6 +28,10 @@ const Choice = ({ value, onChange, options }) => (
       </button>
     ))}
   </div>
+)
+
+const row = (label, value) => (
+  <div className="flex justify-between gap-6 border-b border-line py-2.5 text-sm"><span className="text-ink-600">{label}</span><span className="text-right font-medium text-ink-950">{value || '—'}</span></div>
 )
 
 const fail = (e) => e.errors?.[0]?.message || e.message
@@ -59,8 +63,15 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const extra = f.paid === 'YES' && paidAmount > capNow ? paidAmount - capNow : 0
   const advanceOk = extra === 0 || (paidAmount <= capNow + rentNumber * 12 && (f.paidMethod === 'CASH' || f.paidRef.trim().length >= 4))
   const agreementReady = f.agreement === 'NO' || (f.gender && [f.father, f.mother, f.address].every((v) => v.trim().length >= 2) && f.idLast4.trim() && Number(f.agMonths) >= 1 && Number(f.lockMonths) <= Number(f.agMonths))
-  const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && cycle && rentNumber >= 1 && f.moveInDate &&
-    (f.security === 'NO' || (Number(f.secAmount) >= 1 && (f.secAgreed === '' || Number(f.secAgreed) >= Number(f.secAmount)))) && (f.paid === 'NO' || (paidAmount >= 1 && advanceOk && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
+  const personReady = f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && Boolean(cycle) && rentNumber >= 1 && Boolean(f.moveInDate)
+  const moneyReady = agreementReady && (f.security === 'NO' || (Number(f.secAmount) >= 1 && (f.secAgreed === '' || Number(f.secAgreed) >= Number(f.secAmount))))
+  const rentReady = f.paid === 'NO' || (paidAmount >= 1 && advanceOk && f.paidMonth >= monthMin && f.paidMonth <= thisMonth)
+  const ready = personReady && moneyReady && rentReady
+  // Four short pages: person and rent, agreement and security, rent paid, then a last check.
+  const STEPS = ['Person and rent', 'Agreement and security', 'Rent paid']
+  const [step, setStep] = useState(1)
+  const onLast = step === STEPS.length + 1
+  const stepOk = step === 1 ? personReady : step === 2 ? moneyReady : step === 3 ? rentReady : ready
 
   const save = useMutation({
     mutationFn: async () => {
@@ -108,9 +119,14 @@ export function AddResidentModal({ bed, room, property, onClose }) {
 
   return (
     <Modal open wide title={`Add resident · Room ${room.roomNumber}, bed ${bed.bedNumber}`} onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate()}>Add resident</Button></>}>
+      footer={<><Button variant="secondary" onClick={() => (step === 1 ? onClose() : setStep(step - 1))}>{step === 1 ? 'Cancel' : 'Back'}</Button>{onLast ? <Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate()}>Add resident</Button> : <Button disabled={!stepOk} onClick={() => setStep(step + 1)}>Next</Button>}</>}>
       <div className="grid gap-5">
-        <p className="text-sm text-ink-600">{property.name}. For a person who already lives here. After saving, you go on to their photo, ID card and agreement signing (or the checklist if there is no agreement).</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-ink-950">{onLast ? 'Last check' : `Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`}</p>
+          <div className="flex gap-1.5" aria-hidden="true">{Array.from({ length: STEPS.length + 1 }, (_, i) => <span key={i} className={`h-1.5 w-6 rounded-full ${i + 1 <= step ? 'bg-brand' : 'bg-ink-200'}`} />)}</div>
+        </div>
+        {step === 1 ? <p className="text-sm text-ink-600">{property.name}. For a person who already lives here. After saving, you go on to their photo, ID card and agreement signing (or the checklist if there is no agreement).</p> : null}
+        {step === 1 ? <>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" required><Input {...input('name')} autoFocus autoComplete="off" /></Field>
           <Field label="Mobile number" required><Input {...input('phone')} inputMode="tel" autoComplete="off" /></Field>
@@ -118,7 +134,12 @@ export function AddResidentModal({ bed, room, property, onClose }) {
           <Field label="Date of shifting" required><Input type="date" max={today} {...input('moveInDate')} /></Field>
         </div>
 
-        <fieldset className="grid gap-3 rounded-xl border border-line p-3">
+
+        <Field label="Current rent cycle" required hint="Set from the date of shifting: 1st to 14th is 1 to 7, 15th to 31st is 15 to 20."><Choice value={cycle} onChange={(picked) => set({ cycle: picked })} options={CYCLES} /></Field>
+        <Field label="Monthly rent (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" {...input('rent')} /></Field>
+        </> : null}
+        {step === 2 ? <>
+        <fieldset className="grid gap-3">
           <legend className="px-1 text-sm font-semibold text-ink-950">Agreement</legend>
           <Choice value={f.agreement} onChange={(agreement) => set({ agreement })} options={[{ id: 'YES', label: 'Make agreement', hint: 'Fill every detail the agreement needs' }, { id: 'NO', label: 'No agreement', hint: 'Nothing more is asked' }]} />
           {f.agreement === 'YES' ? (
@@ -135,10 +156,7 @@ export function AddResidentModal({ bed, room, property, onClose }) {
           ) : null}
         </fieldset>
 
-        <Field label="Current rent cycle" required hint="Set from the date of shifting: 1st to 14th is 1 to 7, 15th to 31st is 15 to 20."><Choice value={cycle} onChange={(picked) => set({ cycle: picked })} options={CYCLES} /></Field>
-        <Field label="Monthly rent (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" {...input('rent')} /></Field>
-
-        <fieldset className="grid gap-3 rounded-xl border border-line p-3">
+        <fieldset className="grid gap-3">
           <legend className="px-1 text-sm font-semibold text-ink-950">Security</legend>
           <Choice value={f.security} onChange={(security) => set({ security })} options={[{ id: 'YES', label: 'Security taken' }, { id: 'NO', label: 'No security' }]} />
           {f.security === 'YES' ? (
@@ -154,8 +172,10 @@ export function AddResidentModal({ bed, room, property, onClose }) {
             </>
           ) : null}
         </fieldset>
+        </> : null}
 
-        <fieldset className="grid gap-3 rounded-xl border border-line p-3">
+        {step === 3 ? (
+        <fieldset className="grid gap-3">
           <legend className="px-1 text-sm font-semibold text-ink-950">Rent</legend>
           <Choice value={f.paid} onChange={(paid) => set({ paid })} options={[{ id: 'YES', label: 'Rent paid' }, { id: 'NO', label: 'Rent not paid yet' }]} />
           {f.paid === 'YES' ? (
@@ -175,6 +195,22 @@ export function AddResidentModal({ bed, room, property, onClose }) {
           {extra > 0 ? <p className="text-sm text-ink-800">{formatINR(capNow)} pays {monthsPaying === 1 ? monthLabel(f.paidMonth) : `${monthLabel(f.paidMonth)} to ${monthLabel(thisMonth)}`}. The other {formatINR(extra)} is saved as advance rent for the next months.{paidAmount > capNow + rentNumber * 12 ? ' That is more than a year ahead. Please check the amount.' : ''}</p> : null}
           <p className="text-xs text-ink-600">{f.paid === 'YES' && f.paidMonth ? `${monthLabel(f.paidMonth)} will be marked paid.` : f.pendingFrom ? `Rent counts as due from ${monthLabel(f.pendingFrom < monthMin ? monthMin : f.pendingFrom)}.` : ''}</p>
         </fieldset>
+        ) : null}
+
+        {onLast ? (
+          <div>
+            {row('Name', f.name.trim())}
+            {row('Mobile', f.phone.replace(/\D/g, '').slice(-10))}
+            {row('Gender', f.gender ? f.gender[0] + f.gender.slice(1).toLowerCase() : '')}
+            {row('Date of shifting', formatDate(f.moveInDate))}
+            {row('Rent cycle', cycle.replace('-', ' to '))}
+            {row('Monthly rent', formatINR(rentNumber))}
+            {row('Agreement', f.agreement === 'YES' ? `${f.agMonths} months, lock-in ${f.lockMonths}` : 'No agreement')}
+            {row('Security', f.security === 'YES' ? `${formatINR(Number(f.secAmount))} received${Number(f.secAgreed) > Number(f.secAmount) ? ` of ${formatINR(Number(f.secAgreed))}` : ''}` : 'None')}
+            {row('Rent', f.paid === 'YES' ? `${formatINR(paidAmount)} paid (${f.paidMethod === 'UPI' ? 'UPI' : 'cash'})` : `Not paid, due from ${monthLabel(f.pendingFrom < monthMin ? monthMin : f.pendingFrom)}`)}
+            {extra > 0 ? row('Advance rent', formatINR(extra)) : null}
+          </div>
+        ) : null}
       </div>
     </Modal>
   )
