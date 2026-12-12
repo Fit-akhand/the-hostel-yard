@@ -2165,6 +2165,12 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await RentDue.findById(m4._id)).paidAmount, 9000)
     assert.equal((await Deposit.findOne({ tenant: tenant._id })).adjusted, 4000)
     assert.equal((await call('owner', 'POST', `/payments/dues/${m4._id}/from-security`, { amount: 7000, note: 'More than is left' })).status, 400)
+    // The part beyond the months so far is kept as advance rent under the same transfer number.
+    const adv = await ok('owner', 'POST', `/advances/tenant/${tenant._id}`, { amount: 22000, method: 'UPI', reference: 'UTR123456789', receivedOn: today, note: 'Paid with the rent when added' })
+    assert.ok(JSON.stringify(adv).includes('UTR123456789'))
+    assert.equal((await ok('owner', 'GET', '/payments/utr?reference=UTR123456789')).parts.some((p) => p.kind === 'Advance rent'), true)
+    // ... and it is still refused for someone else.
+    assert.equal((await call('owner', 'POST', `/advances/tenant/${other._id}`, { amount: 1000, method: 'UPI', reference: 'UTR123456789', receivedOn: today })).status, 409)
     await AdvanceRent.deleteMany({ tenant: tenant._id })
   })
 })

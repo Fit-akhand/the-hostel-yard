@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { allocationApi, depositApi, paymentApi } from '../../services/apis'
+import { advanceApi, allocationApi, depositApi, paymentApi } from '../../services/apis'
 import { Button, Field, Input, Select } from '../ui'
 import { Modal } from '../modals/Modal'
 import { PhotoPicker } from '../money/PaymentPhoto'
@@ -54,9 +54,13 @@ export function AddResidentModal({ bed, room, property, onClose }) {
   const paidAmount = Number(f.paidAmount || f.rent)
   // Rent paid in one go can cover every month from the month chosen up to this one.
   const monthsPaying = f.paidMonth && f.paidMonth <= thisMonth ? (Number(thisMonth.slice(0, 4)) - Number(f.paidMonth.slice(0, 4))) * 12 + Number(thisMonth.slice(5)) - Number(f.paidMonth.slice(5)) + 1 : 1
+  // Paid more than every month up to this one? The rest is kept as advance rent for the coming months (up to a year).
+  const capNow = rentNumber * monthsPaying
+  const extra = f.paid === 'YES' && paidAmount > capNow ? paidAmount - capNow : 0
+  const advanceOk = extra === 0 || (paidAmount <= capNow + rentNumber * 12 && (f.paidMethod === 'CASH' || f.paidRef.trim().length >= 4))
   const agreementReady = f.agreement === 'NO' || (f.gender && [f.father, f.mother, f.address].every((v) => v.trim().length >= 2) && f.idLast4.trim() && Number(f.agMonths) >= 1 && Number(f.lockMonths) <= Number(f.agMonths))
   const ready = agreementReady && f.name.trim().length >= 2 && f.phone.replace(/\D/g, '').length >= 10 && cycle && rentNumber >= 1 && f.moveInDate &&
-    (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && paidAmount <= rentNumber * monthsPaying && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
+    (f.security === 'NO' || Number(f.secAmount) >= 1) && (f.paid === 'NO' || (paidAmount >= 1 && advanceOk && f.paidMonth >= monthMin && f.paidMonth <= thisMonth))
 
   const save = useMutation({
     mutationFn: async () => {
@@ -76,8 +80,13 @@ export function AddResidentModal({ bed, room, property, onClose }) {
         try {
           if (paidAmount > rentNumber) {
             // More than one month: shared over the oldest months from the one chosen, all with the same UTR.
-            const lump = await paymentApi.collectMany({ tenantId: made.tenantId, amount: paidAmount, method: f.paidMethod, ...(f.paidMethod === 'UPI' && f.paidRef.trim() ? { transactionReference: f.paidRef.trim() } : {}), paymentDate: f.paidDate, verify: true })
+            // Anything beyond this month is saved as advance rent with the same UTR, so it pays the months as they come.
+            const lump = await paymentApi.collectMany({ tenantId: made.tenantId, amount: Math.min(paidAmount, capNow), method: f.paidMethod, ...(f.paidMethod === 'UPI' && f.paidRef.trim() ? { transactionReference: f.paidRef.trim() } : {}), paymentDate: f.paidDate, verify: true })
             if (f.paidPhoto) for (const p of lump.payments) await paymentApi.addProof(p._id, await compressImage(f.paidPhoto)).catch((e) => notes.push(`rent photo not attached (${e.message})`))
+            if (extra > 0) {
+              await advanceApi.record(made.tenantId, { amount: extra, method: f.paidMethod, receivedOn: f.paidDate, ...(f.paidMethod === 'UPI' ? { reference: f.paidRef.trim() } : {}), note: `Paid with the rent when added: ${formatINR(paidAmount)} in all` })
+                .catch((e) => notes.push(`${formatINR(extra)} of advance rent not saved (${fail(e)}), add it from the resident's page`))
+            }
             return { made, notes }
           }
           const payment = await paymentApi.create({ rentDueId: bill._id, amount: paidAmount, method: f.paidMethod, ...(f.paidMethod === 'UPI' && f.paidRef.trim() ? { transactionReference: f.paidRef.trim() } : {}), paymentDate: f.paidDate })
@@ -152,16 +161,17 @@ export function AddResidentModal({ bed, room, property, onClose }) {
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Rent paid for which month" required hint="Months after it, up to this month, are counted as due."><Input type="month" min={monthMin} max={thisMonth} {...input('paidMonth')} /></Field>
-                <Field label="Amount paid (₹)" required hint={rentNumber ? `Rent is ${formatINR(rentNumber)} a month. Paid more? It covers the next months too.` : undefined}><Input type="number" inputMode="numeric" min="1" step="any" placeholder={f.rent} {...input('paidAmount')} /></Field>
+                <Field label="Amount paid (₹)" required hint={rentNumber ? `Rent is ${formatINR(rentNumber)} a month. Paid more than the months so far? The extra is kept as advance rent for the next months.` : undefined}><Input type="number" inputMode="numeric" min="1" step="any" placeholder={f.rent} {...input('paidAmount')} /></Field>
                 <Field label="Paid on" required><Input type="date" max={today} {...input('paidDate')} /></Field>
                 <Field label="How"><Select {...input('paidMethod')}><option value="CASH">Cash</option><option value="UPI">UPI</option></Select></Field>
-                {f.paidMethod === 'UPI' ? <Field label="UPI reference (UTR, optional)"><Input {...input('paidRef')} autoComplete="off" /></Field> : null}
+                {f.paidMethod === 'UPI' ? <Field label={extra > 0 ? 'UPI reference (UTR)' : 'UPI reference (UTR, optional)'} required={extra > 0}><Input {...input('paidRef')} autoComplete="off" /></Field> : null}
               </div>
               {f.paidMethod === 'UPI' ? <PhotoPicker label="Photo of the UPI payment (optional)" file={f.paidPhoto} onChange={(paidPhoto) => set({ paidPhoto })} /> : null}
             </>
           ) : (
             <Field label="Count rent due from" hint="Every month from here up to this month is shown as due."><Input type="month" min={monthMin} max={thisMonth} {...input('pendingFrom')} /></Field>
           )}
+          {extra > 0 ? <p className="text-sm text-ink-800">{formatINR(capNow)} pays {monthsPaying === 1 ? monthLabel(f.paidMonth) : `${monthLabel(f.paidMonth)} to ${monthLabel(thisMonth)}`}. The other {formatINR(extra)} is saved as advance rent for the next months.{paidAmount > capNow + rentNumber * 12 ? ' That is more than a year ahead. Please check the amount.' : ''}</p> : null}
           <p className="text-xs text-ink-600">{f.paid === 'YES' && f.paidMonth ? `${monthLabel(f.paidMonth)} will be marked paid.` : f.pendingFrom ? `Rent counts as due from ${monthLabel(f.pendingFrom < monthMin ? monthMin : f.pendingFrom)}.` : ''}</p>
         </fieldset>
       </div>
