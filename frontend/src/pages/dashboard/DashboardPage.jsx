@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -53,6 +53,47 @@ function Alerts({ data, rentTo }) {
     <Panel title="Needs attention">
       {items.length ? <ul>{items.map(({ title, ...item }) => <Line key={title} title={title} {...item} />)}</ul> : <Empty>Nothing is waiting. All clear.</Empty>}
     </Panel>
+  )
+}
+
+// A row that slides sideways and never ends: three copies sit side by side, and when you drift into the first or last copy
+// it quietly jumps one copy back, so the same actions keep coming. When everything fits on screen it is a plain row.
+function LoopRow({ label, count, children }) {
+  const ref = useRef(null)
+  const [loop, setLoop] = useState(false)
+  const gapOf = (el) => parseFloat(getComputedStyle(el).columnGap) || 0
+  const periodOf = (el) => (el.scrollWidth + gapOf(el)) / (loop ? 3 : 1)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const check = () => {
+      const one = loop ? periodOf(el) - gapOf(el) : el.scrollWidth
+      setLoop(one > el.clientWidth + 1)
+    }
+    check()
+    const watch = new ResizeObserver(check)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [loop, count])
+
+  // Start in the middle copy, so there is room to go either way.
+  useLayoutEffect(() => {
+    if (loop && ref.current) ref.current.scrollLeft = periodOf(ref.current)
+  }, [loop])
+
+  const onScroll = () => {
+    const el = ref.current
+    if (!loop || !el) return
+    const period = periodOf(el)
+    if (el.scrollLeft < period * 0.5) el.scrollLeft += period
+    else if (el.scrollLeft > period * 1.5) el.scrollLeft -= period
+  }
+
+  return (
+    <ul ref={ref} onScroll={onScroll} className="flex gap-2.5 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={label}>
+      {(loop ? [0, 1, 2] : [0]).map((copy) => children(copy))}
+    </ul>
   )
 }
 
@@ -175,20 +216,20 @@ export function DashboardPage() {
 
       {daily.length ? (
         <Panel title="Daily accounts">
-          {/* Two columns of big buttons on a phone; a row that slides sideways on wider screens. */}
-          <ul className="grid grid-cols-2 gap-2.5 sm:-mx-1 sm:flex sm:snap-x sm:snap-mandatory sm:gap-2.5 sm:overflow-x-auto sm:px-1 sm:pb-2 sm:[scrollbar-width:thin]" aria-label="Daily accounts">
-            {daily.map(({ label, icon, tone, to, onClick, hint }) => {
+          {/* One row that slides sideways and goes round in a circle: after the last action the first comes again. */}
+          <LoopRow label="Daily accounts" count={daily.length}>
+            {(copy) => daily.map(({ label, icon, tone, to, onClick, hint }) => {
               const body = (
                 <>
                   <IconCircle icon={icon} tone={tone} className="!h-11 !w-11 shrink-0 !rounded-2xl sm:!h-10 sm:!w-10 sm:!rounded-full" />
-                  <span className="min-w-0 sm:text-left"><span className="block text-[13px] font-semibold leading-tight text-ink-950 sm:text-sm sm:font-bold">{label}</span><span className="hidden text-xs leading-snug text-ink-600 sm:block">{hint}</span></span>
+                  <span className="min-w-0 text-left"><span className="block text-[13px] font-semibold leading-tight text-ink-950 sm:text-sm sm:font-bold">{label}</span><span className="hidden text-xs leading-snug text-ink-600 sm:block">{hint}</span></span>
                 </>
               )
-              // On a phone the actions are big buttons in two columns; wider screens slide sideways.
               const shape = 'flex h-full min-h-[64px] w-full items-center gap-3 rounded-2xl border border-line bg-card p-3 text-left transition active:scale-95 active:bg-ink-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 sm:gap-2.5 sm:rounded-xl sm:hover:border-brand sm:hover:shadow-md'
-              return <li key={label} className="flex min-w-0 sm:w-56 sm:shrink-0 sm:snap-start">{to ? <Link to={to} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
+              const extra = copy ? { tabIndex: -1, 'aria-hidden': true } : {}
+              return <li key={`${copy}-${label}`} className="flex w-[148px] shrink-0 sm:w-56">{to ? <Link to={to} className={shape} {...extra}>{body}</Link> : <button type="button" onClick={onClick} className={shape} {...extra}>{body}</button>}</li>
             })}
-          </ul>
+          </LoopRow>
         </Panel>
       ) : null}
       <CollectRent open={collecting} onClose={() => setCollecting(false)} />
