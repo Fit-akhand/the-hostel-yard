@@ -48,7 +48,8 @@ import {
   errorHandler,
   notFoundHandler,
 } from './middlewares/errorMiddleware.js'
-import { securityHeaders, sanitizeBody, sameOriginGuard } from './middlewares/securityMiddleware.js'
+import { securityHeaders, sanitizeBody, sameOriginGuard, cspReportBody, cspReportHandler } from './middlewares/securityMiddleware.js'
+import { rateLimit } from './middlewares/rateLimit.js'
 
 const app = express()
 
@@ -90,6 +91,9 @@ app.use(
 
 app.use(securityHeaders)
 app.use(sameOriginGuard(allowedOrigins))
+
+// Policy reports from browsers come in as their own content types, so they are read before the normal body parser.
+app.post('/api/csp-reports', rateLimit({ name: 'csp-reports', windowMs: 60 * 1000, max: 60 }), cspReportBody, cspReportHandler)
 
 // rawBody is kept so the payment webhook signature can be checked against the exact bytes received.
 app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody = buf } }))

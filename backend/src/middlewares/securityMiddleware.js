@@ -1,3 +1,4 @@
+import express from 'express'
 import helmet from 'helmet'
 
 // --------------------------------------------------
@@ -76,4 +77,37 @@ export const sameOriginGuard = (allowedOrigins) => (req, res, next) => {
     success: false,
     message: 'This request came from another website and was blocked.',
   })
+}
+
+// --------------------------------------------------
+// CONTENT-SECURITY-POLICY REPORTS
+// --------------------------------------------------
+// Browsers post here when the page's policy is broken. Only the kind of problem and where it came from are kept:
+// addresses lose their query and fragment (they can hold reset or invite tokens), and nothing the page sent is echoed back.
+const where = (value) => {
+  const text = String(value ?? '')
+  if (!text || ['inline', 'eval', 'self', 'data', 'blob'].includes(text)) return text.slice(0, 20)
+  try {
+    const url = new URL(text)
+    return `${url.origin}${url.pathname}`.slice(0, 120)
+  } catch {
+    return 'other'
+  }
+}
+const clean = (value) => String(value ?? '').replace(/[^\w\- ']/g, '').slice(0, 40)
+
+export const summariseCspReport = (body) => {
+  const items = Array.isArray(body) ? body.map((x) => x?.body) : [body?.['csp-report'] || body]
+  return items.filter(Boolean).slice(0, 5).map((r) => ({
+    directive: clean(r['effective-directive'] || r.effectiveDirective || r['violated-directive'] || r.violatedDirective),
+    blocked: where(r['blocked-uri'] || r.blockedURL),
+    page: where(r['document-uri'] || r.documentURL),
+  }))
+}
+
+export const cspReportBody = express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '20kb' })
+
+export const cspReportHandler = (req, res) => {
+  for (const item of summariseCspReport(req.body)) console.warn('[csp]', JSON.stringify(item))
+  res.status(204).end()
 }
