@@ -270,29 +270,6 @@ export const managerApi = {
   cancelInvitation: (invitationId) => apiClient.delete(`/managers/invitations/${invitationId}`).then(unwrap),
 }
 
-export const staffApi = {
-  list: async (params) => {
-    const payload = unwrap(await apiClient.get('/staff', { params }))
-    const data = payload.data || payload
-    return {
-      ...data,
-      staff: asArray(data, 'staff'),
-    }
-  },
-  get: async (id) => {
-    const payload = unwrap(await apiClient.get(`/staff/${id}`))
-    return payload.data || payload
-  },
-  create: (body) => apiClient.post('/staff', body).then((r) => r.data.data || r.data),
-  update: (id, body) => apiClient.patch(`/staff/${id}`, body).then((r) => r.data.data || r.data),
-  updateStatus: (id, body) =>
-    apiClient.patch(`/staff/${id}/status`, body).then((r) => r.data.data || r.data),
-  getInvitation: (token) =>
-    apiClient.get(`/staff/invitations/${token}`).then((r) => r.data.data || r.data),
-  activate: (body) => apiClient.post('/staff/invitations/activate', body).then((r) => r.data),
-  reinvite: (staffId) => apiClient.post(`/staff/${staffId}/reinvite`).then((r) => r.data.data || r.data),
-}
-
 export const notificationApi = {
   list: async (params) => {
     const payload = unwrap(await apiClient.get('/notifications', { params }))

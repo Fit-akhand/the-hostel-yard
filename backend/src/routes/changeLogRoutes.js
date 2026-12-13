@@ -9,7 +9,7 @@ import { listAllChanges } from '../services/changeLogView.js'
 const router = express.Router()
 router.use(protect)
 
-router.get('/', validateQuery(z.object({ area: z.enum(['PAYMENT_DETAILS', 'PRICE', 'MAINTENANCE', 'TENANT', 'RENT']).optional() })),
+router.get('/', validateQuery(z.object({ area: z.enum(['PAYMENT_DETAILS', 'PRICE', 'MAINTENANCE', 'TENANT', 'RENT', 'SALARY']).optional() })),
   handle((req) => listAllChanges({ user: req.user, area: req.validatedQuery.area })))
 
 export default router

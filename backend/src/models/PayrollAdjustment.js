@@ -19,6 +19,9 @@ const adjustmentSchema = new mongoose.Schema(
     status: { type: String, enum: ['OPEN', 'APPLIED'], default: 'OPEN', index: true },
 
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // ADVANCE only: how the money was handed over, and the Salary expense that records it leaving the cash.
+    paymentMethod: { type: String, enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER', null], default: null },
+    expense: { type: mongoose.Schema.Types.ObjectId, ref: 'Expense', default: null },
   },
   { timestamps: true }
 )

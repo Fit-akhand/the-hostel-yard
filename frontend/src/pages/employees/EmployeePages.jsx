@@ -11,9 +11,12 @@ import { asArray } from '../../utils/collections'
 import { daysInMonth, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
+import { can } from '../../config/authz'
+import { PERMISSIONS } from '../../config/permissions'
 
 const DESIGNATIONS = ['Cook', 'Cleaner', 'Security guard', 'Warden', 'Manager', 'Electrician', 'Plumber', 'Driver', 'Helper']
-const isOwner = (user) => user?.role === 'BUSINESS_OWNER'
+// Adding employees and anything about salary needs the salary permission (the owner always has it).
+const runsSalaries = (user) => can(user, PERMISSIONS.MANAGE_PAYROLL)
 const payLabel = (e) => (e.payType === 'DAILY' ? `${formatINR(e.salary)} / day` : `${formatINR(e.salary)} / month`)
 
 function usePropertyChoice() {
@@ -36,7 +39,7 @@ export function EmployeeListPage() {
     queryKey: ['employees', { current, status }],
     queryFn: () => employeeApi.list({ status, ...(current ? { propertyId: current } : {}) }),
   })
-  const showPay = isOwner(user)
+  const showPay = runsSalaries(user)
 
   return (
     <div>
@@ -57,7 +60,7 @@ export function EmployeeListPage() {
         rows={asArray(query.data)}
         rowTo={(e) => `/employees/${e._id}`}
         emptyTitle="No employees yet"
-        emptyDescription={showPay ? 'Add your first employee to start tracking attendance and salary.' : 'Ask the owner to add employees.'}
+        emptyDescription={showPay ? 'Add your first employee to start tracking attendance and salary.' : 'Ask the owner to add employees, or to let you add them.'}
         columns={[
           { key: 'name', header: 'Name' },
           { key: 'designation', header: 'Role' },
@@ -156,17 +159,17 @@ export function EmployeeDetailPage() {
   const { id } = useParams()
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
-  const owner = isOwner(user)
+  const owner = runsSalaries(user)
   const month = thisMonth()
   const employee = useQuery({ queryKey: ['employee', id], queryFn: () => employeeApi.get(id) })
   const records = useQuery({ queryKey: ['attendance-month', id, month], queryFn: () => attendanceApi.month({ employeeId: id, month }) })
   const adjustments = useQuery({ queryKey: ['adjustments', id], queryFn: () => payrollApi.adjustments({ employeeId: id }), enabled: owner })
   const [adjOpen, setAdjOpen] = useState(false)
-  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText() })
+  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), paymentMethod: 'CASH' })
   const [leftOpen, setLeftOpen] = useState(false)
 
   const addAdj = useMutation({
-    mutationFn: () => payrollApi.addAdjustment({ employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date }),
+    mutationFn: () => payrollApi.addAdjustment({ employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date, ...(adj.type === 'ADVANCE' ? { paymentMethod: adj.paymentMethod } : {}) }),
     onSuccess: () => { toast.success('Entry added.'); setAdjOpen(false); setAdj({ ...adj, amount: '', reason: '' }); qc.invalidateQueries({ queryKey: ['adjustments', id] }) },
     onError: (e) => toast.error(e.message),
   })
@@ -263,7 +266,17 @@ export function EmployeeDetailPage() {
             </Select>
           </Field>
           <Field label="Amount (₹)" required><Input type="number" min="1" value={adj.amount} onChange={(ev) => setAdj({ ...adj, amount: ev.target.value })} /></Field>
-          <Field label="Date"><Input type="date" value={adj.date} onChange={(ev) => setAdj({ ...adj, date: ev.target.value })} /></Field>
+          <Field label="Date"><Input type="date" value={adj.date} max={todayText()} onChange={(ev) => setAdj({ ...adj, date: ev.target.value })} /></Field>
+          {adj.type === 'ADVANCE' ? (
+            <>
+              <Field label="Given by">
+                <Select value={adj.paymentMethod} onChange={(ev) => setAdj({ ...adj, paymentMethod: ev.target.value })}>
+                  <option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="OTHER">Other</option>
+                </Select>
+              </Field>
+              <p className="rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-600">The advance is saved as a Salary expense today. It is taken back from the next salaries, so the salary paid later is only the rest.</p>
+            </>
+          ) : null}
           <Field label="Reason"><Input value={adj.reason} onChange={(ev) => setAdj({ ...adj, reason: ev.target.value })} /></Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAdjOpen(false)}>Cancel</Button>
@@ -289,22 +302,23 @@ const MARKS = [['PRESENT', 'P', 'Present'], ['ABSENT', 'A', 'Absent'], ['HALF_DA
 
 export function AttendancePage() {
   const qc = useQueryClient()
-  const { properties, propertyId, setPropertyId } = usePropertyChoice()
+  // Everyone on one list by default; a property can be picked to see only its people.
+  const properties = asArray(useQuery({ queryKey: ['properties'], queryFn: propertyApi.list }).data)
   const current = usePropertyStore((s) => s.currentPropertyId)
-  useEffect(() => { if (current) setPropertyId(current) }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [propertyId, setPropertyId] = useState(current || '')
+  useEffect(() => { setPropertyId(current || '') }, [current])
   const [date, setDate] = useState(todayText())
   const [marks, setMarks] = useState({})
   const sheet = useQuery({
     queryKey: ['attendance', propertyId, date],
-    queryFn: () => attendanceApi.sheet({ propertyId, date }),
-    enabled: Boolean(propertyId),
+    queryFn: () => attendanceApi.sheet({ date, ...(propertyId ? { propertyId } : {}) }),
   })
   const rows = asArray(sheet.data)
 
   useEffect(() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, r.status]))), [sheet.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
-    mutationFn: () => attendanceApi.save({ propertyId, date, entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] || null })) }),
+    mutationFn: () => attendanceApi.save({ date, ...(propertyId ? { propertyId } : {}), entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] || null })) }),
     onSuccess: () => { toast.success('Attendance saved.'); qc.invalidateQueries({ queryKey: ['attendance'] }); qc.invalidateQueries({ queryKey: ['attendance-month'] }) },
     onError: (e) => toast.error(e.message),
   })
@@ -315,6 +329,7 @@ export function AttendancePage() {
       <PageHeader title="Attendance" description="Mark who came today. Days left blank count as present for monthly salaries." actions={<Button loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
+          <option value="">All properties</option>
           {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </Select>
         <Input type="date" value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
@@ -327,12 +342,12 @@ export function AttendancePage() {
       ) : null}
       <Card className="divide-y divide-line">
         {sheet.isLoading ? <p className="p-5 text-sm text-ink-600">Loading…</p> : null}
-        {!sheet.isLoading && !rows.length ? <p className="p-8 text-center text-sm text-ink-400">No employees for this property yet. <Link to="/employees" className="text-brand hover:underline">Add employees</Link></p> : null}
+        {!sheet.isLoading && !rows.length ? <p className="p-8 text-center text-sm text-ink-400">{propertyId ? 'No employees for this property yet.' : 'No employees yet.'} <Link to="/employees" className="text-brand hover:underline">Add employees</Link></p> : null}
         {rows.map((r) => (
           <div key={r.employeeId} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <p className="font-medium text-ink-950">{r.name}</p>
-              <p className="text-xs text-ink-600">{r.designation}{r.weeklyOff === new Date(`${date}T00:00:00`).getDay() ? ' · weekly off today' : ''}</p>
+              <p className="text-xs text-ink-600">{r.designation}{!propertyId && r.propertyName ? ` · ${r.propertyName}` : ''}{r.weeklyOff === new Date(`${date}T00:00:00`).getDay() ? ' · weekly off today' : ''}</p>
             </div>
             <div className="flex gap-1.5" role="group" aria-label={`Attendance for ${r.name}`}>
               {MARKS.map(([s, short, label]) => (

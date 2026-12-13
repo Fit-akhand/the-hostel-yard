@@ -29,10 +29,10 @@ export const employeeListQuerySchema = z.object({
   status: z.enum(['ACTIVE', 'LEFT']).optional(),
 })
 
-export const attendanceSheetQuerySchema = z.object({ propertyId: id, date: dateText })
+export const attendanceSheetQuerySchema = z.object({ propertyId: id.optional(), date: dateText })
 
 export const saveAttendanceSchema = z.object({
-  propertyId: id,
+  propertyId: id.optional(),
   date: dateText,
   entries: z.array(z.object({
     employeeId: id,
@@ -50,6 +50,8 @@ export const createAdjustmentSchema = z.object({
   reason: z.string().trim().max(200).optional().nullable(),
   date: dateText,
   month: monthText.optional(),
+  // How an advance was handed over. Bonuses and deductions are settled with the salary.
+  paymentMethod: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).optional(),
 }).strict()
 
 export const adjustmentListQuerySchema = z.object({ employeeId: id.optional(), month: monthText.optional() })

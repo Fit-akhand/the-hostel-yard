@@ -55,7 +55,9 @@ export const useAuthStore = create((set, get) => ({
   },
 
   login: async (payload) => {
-    const user = await authApi.login(payload)
+    const signedIn = await authApi.login(payload)
+    // The full profile carries a manager's permissions, so menus show only what they may do.
+    const user = signedIn?.role === 'PROPERTY_MANAGER' ? (await authApi.me().catch(() => null)) || signedIn : signedIn
 
     set({
       user,
@@ -67,7 +69,8 @@ export const useAuthStore = create((set, get) => ({
   },
 
   loginDemo: async (role) => {
-    const user = await authApi.demo(role)
+    const signedIn = await authApi.demo(role)
+    const user = signedIn?.role === 'PROPERTY_MANAGER' ? (await authApi.me().catch(() => null)) || signedIn : signedIn
 
     set({
       user,

@@ -8,7 +8,7 @@ import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
 import { toast } from '../../store/toastStore'
 import { passwordStrength } from '../../utils/format'
-import { managerApi, staffApi, tenantApi } from '../../services/apis'
+import { managerApi, tenantApi } from '../../services/apis'
 import { homePath } from '../../config/authz'
 import { InstallTip } from '../../components/auth/InstallTip'
 
@@ -442,48 +442,3 @@ export function ActivateManagerPage() {
   )
 }
 
-export function ActivateStaffPage() {
-  const token = window.location.pathname.split('/').pop()
-  const navigate = useNavigate()
-  const [info, setInfo] = useState(null)
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    staffApi.getInvitation(token).then(setInfo).catch((err) => setError(err.message))
-  }, [token])
-
-  async function onSubmit(e) {
-    e.preventDefault()
-    setLoading(true)
-    setError('')
-    try {
-      await staffApi.activate({ token, password })
-      toast.success('Staff account activated. Please sign in.')
-      navigate('/login')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <AuthPanel>
-      <h1 className="font-display text-3xl text-ink-950">Activate staff account</h1>
-      {info?.staff ? <p className="mt-2 text-sm text-ink-600">{info.staff.name} · {info.staff.designation}</p> : null}
-      <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
-        <PasswordField id="staff-pass" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading}>
-          Activate
-        </Button>
-        <p className="text-center text-sm text-ink-600">
-          Already set your password?{' '}
-          <Link to="/login" className="font-semibold text-brand hover:underline">Sign in</Link>
-        </p>
-      </form>
-    </AuthPanel>
-  )
-}

@@ -36,7 +36,10 @@ export function hasPermission(user, permission) {
 
   const granted = user.permissions
 
-  if (Array.isArray(granted) && granted.length) {
+  // A manager's own list, even an empty one, is what they may do.
+  if (Array.isArray(granted)) {
+    // Whoever runs salaries can also see the employees and mark attendance.
+    if (['VIEW_STAFF', 'MANAGE_STAFF'].includes(permission) && granted.includes('MANAGE_PAYROLL')) return true
     return granted.includes(permission)
   }
 

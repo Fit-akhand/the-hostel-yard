@@ -2158,25 +2158,20 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     await AdvanceRent.deleteMany({ tenant: tenant._id })
   })
 
-  it('adds two people by phone alone, stops a suspended staff member signing in, and keeps attendance to working days', async () => {
+  it('adds two managers by phone alone, no longer invites staff, and keeps attendance to working days', async () => {
     const { User } = mongoose.models
-    const login = (identifier, password) => fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier, password }) }).then((r) => r.status)
     const join = async (phone) => {
-      const invite = await ok('owner', 'POST', '/staff', { propertyId: ids.property, staffName: `Phone Only ${phone.slice(-2)}`, phone, email: '', designation: 'Warden', permissions: ['VIEW_TENANTS'] })
+      const invite = await ok('owner', 'POST', '/managers/invitations', { managerName: `Phone Only ${phone.slice(-2)}`, phone, email: '', propertyId: ids.property, permissions: ['VIEW_DASHBOARD'] })
       const token = invite.invitationLink.split('/').pop()
-      const activated = await fetch(`${base}/api/staff/invitations/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, password: 'Phone-only-1' }) })
+      const activated = await fetch(`${base}/api/managers/invitations/${token}/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'Phone-only-1', confirmPassword: 'Phone-only-1' }) })
       assert.equal(activated.status, 201, 'a second person without an e-mail can still be added')
-      return invite
     }
     await join('9600000071')
     await join('9600000072')
     assert.equal(await User.countDocuments({ phone: { $in: ['9600000071', '9600000072'] }, email: { $exists: true } }), 0)
 
-    const staff = (await ok('owner', 'GET', '/staff')).staff.find((s) => s.staff?.phone === '9600000072')
-    await ok('owner', 'PATCH', `/staff/${staff._id}/status`, { status: 'SUSPENDED' })
-    assert.equal(await login('9600000072', 'Phone-only-1'), 403)
-    await ok('owner', 'PATCH', `/staff/${staff._id}/status`, { status: 'ACTIVE' })
-    assert.equal(await login('9600000072', 'Phone-only-1'), 200)
+    // Staff sign-ins are gone: the team is managers and employees.
+    assert.equal((await call('owner', 'POST', '/staff', { propertyId: ids.property, staffName: 'No More', phone: '9600000073', designation: 'Warden', permissions: ['VIEW_TENANTS'] })).status, 410)
 
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
     const employee = await ok('owner', 'POST', '/employees', { propertyId: ids.property, name: 'Day Check', designation: 'Cook', salary: 12000, joinDate: today })
@@ -2185,5 +2180,42 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await mark(today)).status, 200)
     assert.equal((await mark(new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10))).status, 400, 'not a day still to come')
     assert.equal((await mark('2020-01-06')).status, 400, 'not before they joined')
+    // With no property chosen, the sheet lists everyone, each with their property.
+    const everyone = (await ok('owner', 'GET', `/attendance?date=${today}`)).sheet
+    assert.ok(everyone.some((r) => String(r.employeeId) === String(employeeId) && r.propertyName))
+    assert.equal((await call('owner', 'PUT', '/attendance', { date: today, entries: [{ employeeId, status: 'HALF_DAY' }] })).status, 200)
+  })
+
+  it('lets an allowed manager hire, give an advance, and pay a salary, with the money and the owner’s log right', async () => {
+    const { Expense, PropertyManagerAssignment, Payroll } = mongoose.models
+    const month = today.slice(0, 7)
+    const me = (await ok('manager', 'GET', '/auth/me')).user
+    assert.ok(me.permissions.includes('MANAGE_PAYROLL'), 'the manager screen knows what they may do')
+
+    const hired = await ok('manager', 'POST', '/employees', { propertyId: ids.property, name: 'Ramesh Cook', designation: 'Cook', payType: 'MONTHLY', salary: 15000, joinDate: `${month}-01` })
+    const employeeId = hired.employee?._id || hired._id
+    await ok('manager', 'POST', '/payroll/adjustments', { employeeId, type: 'ADVANCE', amount: 4000, reason: 'Rent at home', date: today, paymentMethod: 'UPI' })
+    await ok('manager', 'POST', '/payroll/adjustments', { employeeId, type: 'BONUS', amount: 1000, date: today })
+    const advanceExpense = await Expense.findOne({ paidTo: 'Ramesh Cook', description: /^Advance/ })
+    assert.deepEqual([advanceExpense.amount, advanceExpense.category, advanceExpense.paymentMethod], [4000, 'SALARY', 'UPI'], 'an advance leaves the cash the day it is given')
+
+    await ok('manager', 'POST', '/payroll/generate', { month })
+    const slip = await Payroll.findOne({ employee: employeeId, month })
+    await ok('manager', 'POST', `/payroll/${slip._id}/pay`, { method: 'CASH' })
+    const spent = (await Expense.find({ paidTo: 'Ramesh Cook', status: 'ACTIVE' })).reduce((s, e) => s + e.amount, 0)
+    assert.equal(spent, Math.round(slip.grossPay + slip.bonus - slip.deductions), 'advance plus salary paid equals what was earned')
+
+    const log = (await ok('owner', 'GET', '/change-log?area=SALARY')).changes.map((c) => c.action)
+    for (const words of ['Added Ramesh Cook', 'Advance given to Ramesh Cook', 'Bonus for Ramesh Cook', "Paid Ramesh Cook's"]) assert.ok(log.some((a) => a.startsWith(words)), words)
+
+    // Without the permission, a manager cannot touch salaries.
+    const assignment = await PropertyManagerAssignment.findOne({ property: ids.property })
+    const all = assignment.permissions
+    await PropertyManagerAssignment.updateOne({ _id: assignment._id }, { $set: { permissions: all.filter((p) => p !== 'MANAGE_PAYROLL') } })
+    assert.equal((await call('manager', 'POST', '/payroll/adjustments', { employeeId, type: 'ADVANCE', amount: 100, date: today })).status, 403)
+    assert.equal((await call('manager', 'GET', `/payroll?month=${month}`)).status, 403)
+    const seen = (await ok('manager', 'GET', '/employees')).employees.find((e) => String(e._id) === String(employeeId))
+    assert.equal(seen.salary, undefined, 'salary figures stay hidden')
+    await PropertyManagerAssignment.updateOne({ _id: assignment._id }, { $set: { permissions: all } })
   })
 })

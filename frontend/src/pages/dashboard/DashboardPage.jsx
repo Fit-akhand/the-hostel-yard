@@ -140,7 +140,7 @@ export function DashboardPage() {
     notice: tenants && { icon: LogOut, tone: 'orange', label: 'On notice', value: tenants.notice, hint: 'Moving out', to: '/tenants' },
     bookings: bookings && { icon: CalendarCheck, tone: 'teal', label: 'Open bookings', value: bookings.open, hint: 'Yet to move in', to: '/bookings' },
     complaints: complaints && { icon: MessageSquareWarning, tone: 'purple', label: 'Open complaints', value: complaints.open, hint: complaints.high ? <span className="font-semibold text-danger">{complaints.high} high priority</span> : 'None urgent', to: '/complaints' },
-    staff: staff && { icon: UserCog, tone: 'orange', label: 'Staff', value: staff.employees || staff.logins, hint: staff.employees ? 'Active employees' : 'With app access', to: staff.employees ? '/employees' : '/staff' },
+    staff: staff && { icon: UserCog, tone: 'orange', label: 'Employees', value: staff.employees || 0, hint: 'Working now', to: '/employees' },
   }
   const row = (...keys) => keys.map((key) => stat[key]).filter(Boolean)
   const headline = owner ? row('collection', 'dues', 'expenses', 'net') : row('today', 'collection', 'monthDues', 'dues', 'expenses', 'tenants', 'notice', 'bookings')

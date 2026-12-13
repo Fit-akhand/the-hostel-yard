@@ -134,6 +134,9 @@ export const PERMISSIONS = {
 
   MANAGE_STAFF: "MANAGE_STAFF",
 
+  // Add employees, set salaries, give advances and pay salaries.
+  MANAGE_PAYROLL: "MANAGE_PAYROLL",
+
   MANAGE_MANAGERS: "MANAGE_MANAGERS",
 
   // --------------------------------------------------

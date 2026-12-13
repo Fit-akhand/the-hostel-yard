@@ -83,6 +83,15 @@ export const login = async (req, res, next) => {
 
 import User from '../models/User.js'
 import Tenant from '../models/Tenant.js'
+import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
+
+// What a manager may do, across their properties, so the menus and buttons show only that.
+// Each request is still checked against the one property it is about.
+const managerPermissions = async (user) => {
+  if (user.role !== 'PROPERTY_MANAGER' || user.isMaintenance) return undefined
+  const rows = await PropertyManagerAssignment.find({ manager: user._id, status: 'ACTIVE' }).select('permissions').lean()
+  return [...new Set(rows.flatMap((r) => r.permissions || []))]
+}
 
 const serializeUser = (user) => ({
   id: user._id,
@@ -104,7 +113,7 @@ export const getMe = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
-        user: serializeUser(req.user),
+        user: { ...serializeUser(req.user), permissions: await managerPermissions(req.user) },
       },
     })
   } catch (error) {

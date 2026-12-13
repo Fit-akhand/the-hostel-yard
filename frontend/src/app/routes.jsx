@@ -5,7 +5,6 @@ import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, TenantAppGate } fr
 import {
   AcceptTenantPage,
   ActivateManagerPage,
-  ActivateStaffPage,
   ForgotPasswordPage,
   LoginPage,
   ResetPasswordPage,
@@ -64,9 +63,6 @@ const NotificationPage = page(() => import('../pages/ops/OpsPages'), 'Notificati
 const ManagerDetailPage = page(() => import('../pages/team/TeamPages'), 'ManagerDetailPage')
 const ManagerInvitePage = page(() => import('../pages/team/TeamPages'), 'ManagerInvitePage')
 const ManagerListPage = page(() => import('../pages/team/TeamPages'), 'ManagerListPage')
-const StaffDetailPage = page(() => import('../pages/team/TeamPages'), 'StaffDetailPage')
-const StaffFormPage = page(() => import('../pages/team/TeamPages'), 'StaffFormPage')
-const StaffListPage = page(() => import('../pages/team/TeamPages'), 'StaffListPage')
 const BookingDetailPage = page(() => import('../pages/bookings/BookingPages'), 'BookingDetailPage')
 const BookingFormPage = page(() => import('../pages/bookings/BookingPages'), 'BookingFormPage')
 const BookingListPage = page(() => import('../pages/bookings/BookingPages'), 'BookingListPage')
@@ -162,7 +158,7 @@ export function AppRoutes() {
           </Route>
           <Route path="/tenant/accept-invitation" element={<AcceptTenantPage />} />
           <Route path="/manager/activate/:token" element={<ActivateManagerPage />} />
-          <Route path="/staff/activate/:token" element={<ActivateStaffPage />} />
+          <Route path="/staff/activate/:token" element={<Navigate to="/login" replace />} />
         </Route>
 
         {/* Opened from a link or QR code, without signing in */}
@@ -185,14 +181,10 @@ export function AppRoutes() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER]} />}>
                 <Route path="/notification-settings" element={<NotificationSettingsPage />} />
-                <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
-                <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
                 <Route path="/rent-rules" element={<RentRulesPage />} />
                 <Route path="/document-templates" element={<TemplatePage />} />
                 <Route path="/public-page" element={<ListingPage />} />
                 <Route path="/deposits" element={<DepositListPage />} />
-                <Route path="/payroll" element={<PayrollPage />} />
-                <Route path="/payroll/:id" element={<PayslipPage />} />
                 <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
               </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
@@ -200,6 +192,12 @@ export function AppRoutes() {
               </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.VIEW_PAYMENTS} />}>
                 <Route path="/receipts/:paymentId" element={<ReceiptPage />} />
+              </Route>
+              <Route element={<RoleRoute permission={PERMISSIONS.MANAGE_PAYROLL} />}>
+                <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
+                <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
+                <Route path="/payroll" element={<PayrollPage />} />
+                <Route path="/payroll/:id" element={<PayslipPage />} />
               </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.VIEW_STAFF} />}>
                 <Route path="/employees" element={<EmployeeListPage />} />
@@ -308,9 +306,8 @@ export function AppRoutes() {
               </Route>
 
               <Route element={<RoleRoute permission={PERMISSIONS.VIEW_STAFF} />}>
-                <Route path="/staff" element={<StaffListPage />} />
-                <Route path="/staff/new" element={<StaffFormPage />} />
-                <Route path="/staff/:staffId" element={<StaffDetailPage />} />
+                <Route path="/staff" element={<Navigate to="/employees" replace />} />
+                <Route path="/staff/*" element={<Navigate to="/employees" replace />} />
               </Route>
 
               <Route path="/reports" element={<ReportsPage />} />

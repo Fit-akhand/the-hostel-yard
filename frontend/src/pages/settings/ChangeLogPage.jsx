@@ -5,7 +5,7 @@ import { Badge, EmptyState, ErrorState, PageHeader, TableSkeleton } from '../../
 import { asArray } from '../../utils/collections'
 import { formatDateTime } from '../../utils/format'
 
-const AREAS = { '': 'Everything', TENANT: 'Residents', RENT: 'Rent', PRICE: 'Prices', PAYMENT_DETAILS: 'Payment details', MAINTENANCE: 'Maintenance access' }
+const AREAS = { '': 'Everything', TENANT: 'Residents', RENT: 'Rent', PRICE: 'Prices', PAYMENT_DETAILS: 'Payment details', MAINTENANCE: 'Maintenance access', SALARY: 'Employees & salary' }
 
 export function ChangeLogPage() {
   const [area, setArea] = useState('')

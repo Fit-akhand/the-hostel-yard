@@ -1,13 +1,10 @@
 import express from 'express'
 
 import {
-  createStaff,
   getStaffList,
   getStaffDetails,
   updateStaffDetails,
   updateStaffStatus,
-  getStaffInvitationDetails,
-  activateStaffAccount,
 } from '../controllers/staffController.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
@@ -19,15 +16,12 @@ import {
 } from '../middlewares/validateMiddleware.js'
 
 import {
-  createStaffSchema,
   staffIdParamSchema,
   updateStaffSchema,
   staffStatusSchema,
   staffListQuerySchema,
-  activateStaffSchema,
 } from '../validators/staffValidator.js'
 import { rateLimit, MINUTE } from '../middlewares/rateLimit.js'
-import { reinviteStaff as reinviteStaffService } from '../services/staffService.js'
 
 const router =
   express.Router()
@@ -35,26 +29,27 @@ const router =
 // Public links: limited per network so invitation tokens cannot be guessed at speed.
 const activationLimit = rateLimit({ name: 'activate-ip', windowMs: 15 * MINUTE, max: 20 })
 
-
 /*
 |--------------------------------------------------------------------------
 | Public invitation routes
 |--------------------------------------------------------------------------
 */
 
+// Staff sign-ins are no longer used: the team is managers (who sign in) and employees (payroll only).
+// New staff cannot be invited or activated; the old routes answer clearly instead of a 404.
+const gone = (req, res) => res.status(410).json({ success: false, message: 'Staff sign-ins are no longer used. Add the person as an employee, or as a manager if they need to sign in.' })
+
 router.get(
   '/invitations/:token',
   activationLimit,
-  getStaffInvitationDetails
+  gone
 )
 
 router.post(
   '/invitations/activate',
   activationLimit,
-  validate(activateStaffSchema),
-  activateStaffAccount
+  gone
 )
-
 
 /*
 |--------------------------------------------------------------------------
@@ -64,13 +59,10 @@ router.post(
 
 router.use(protect)
 
-
 router.post(
   '/',
-  validate(createStaffSchema),
-  createStaff
+  gone
 )
-
 
 router.get(
   '/',
@@ -80,7 +72,6 @@ router.get(
   getStaffList
 )
 
-
 router.get(
   '/:staffId',
   validateParams(
@@ -88,7 +79,6 @@ router.get(
   ),
   getStaffDetails
 )
-
 
 router.patch(
   '/:staffId',
@@ -98,7 +88,6 @@ router.patch(
   validate(updateStaffSchema),
   updateStaffDetails
 )
-
 
 router.patch(
   '/:staffId/status',
@@ -111,22 +100,7 @@ router.patch(
 
 router.post(
   '/:staffId/reinvite',
-  validateParams(staffIdParamSchema),
-  async (req, res, next) => {
-    try {
-      const data = await reinviteStaffService({ user: req.user, staffId: req.params.staffId })
-      res.status(200).json({ success: true, message: 'Old password erased. New invitation link created.', data })
-    } catch (error) {
-      next(error)
-    }
-  }
+  gone
 )
-
-router.post(
-  '/invitations/activate',
-  validate(activateStaffSchema),
-  activateStaffAccount
-)
-
 
 export default router
