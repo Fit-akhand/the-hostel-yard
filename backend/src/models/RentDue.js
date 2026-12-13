@@ -136,6 +136,9 @@ rentDueSchema.index({
   dueDate: 1,
 })
 
+// Reports read one month's bills for a set of properties.
+rentDueSchema.index({ organization: 1, property: 1, billingMonth: 1 })
+
 const RentDue = mongoose.model(
   'RentDue',
   rentDueSchema

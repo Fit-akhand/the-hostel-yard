@@ -1,3 +1,5 @@
+import mongoose from 'mongoose'
+import { connectDB } from './config/db.js'
 import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -95,6 +97,9 @@ app.use(sameOriginGuard(allowedOrigins))
 
 // Policy reports from browsers come in as their own content types, so they are read before the normal body parser.
 app.post('/api/csp-reports', rateLimit({ name: 'csp-reports', windowMs: 60 * 1000, max: 60 }), cspReportBody, cspReportHandler)
+
+// If the database is not connected yet (a fresh start, or a failed first try), connect before handling the call.
+app.use('/api', (req, res, next) => (mongoose.connection.readyState === 1 ? next() : connectDB().then(() => next(), next)))
 
 // rawBody is kept so the payment webhook signature can be checked against the exact bytes received.
 app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody = buf } }))

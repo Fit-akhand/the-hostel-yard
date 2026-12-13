@@ -1,6 +1,7 @@
 // One report screen: who has paid, whose papers and agreements are in order, and how money and beds stand.
 // Each section covers only the properties where this user holds the matching permission.
 import AdvanceRent from '../../models/AdvanceRent.js'
+import Booking from '../../models/Booking.js'
 import Allocation from '../../models/Allocation.js'
 import { advanceBalance } from '../../utils/advanceRules.js'
 import { collectionForMonths } from '../../services/monthlyCollection.js'
@@ -68,8 +69,10 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   const propertyName = new Map(properties.map((p) => [id(p), p.name]))
 
   const everyone = [...new Set([...tenantIds, ...paperIds, ...dueIds].map(id))]
+  // Only people living here now, plus anyone billed for the month, so old residents are not read every time.
+  const billed = dueIds.length ? await RentDue.distinct('tenant', { ...scoped(dueIds), billingMonth: month, status: { $ne: 'CANCELLED' } }) : []
   const [tenants, stays] = await Promise.all([
-    Tenant.find({ ...scoped(everyone) }).select('name phone property status moveInDate agreementEndDate kyc.status kyc.documents.kind kyc.police.status').lean(),
+    Tenant.find({ ...scoped(everyone), $or: [{ status: { $in: ['ACTIVE', 'NOTICE_PERIOD'] } }, { _id: { $in: billed } }] }).select('name phone property status moveInDate agreementEndDate kyc.status kyc.documents.kind kyc.police.status').lean(),
     Allocation.find({ ...scoped(everyone), status: 'ACTIVE' }).select('tenant room bed').populate('room', 'roomNumber').populate('bed', 'bedNumber').lean(),
   ])
   const place = new Map(stays.map((a) => [id(a.tenant), a.room && a.bed ? `${a.room.roomNumber} · ${a.bed.bedNumber}` : null]))
@@ -180,13 +183,22 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   const { start, end } = monthRange(month)
   const [complaintRows, leads] = await Promise.all([
     complaintIds.length ? Complaint.find(scoped(complaintIds)).select('status category').lean() : [],
-    bookingIds.length ? Enquiry.find({ ...scoped(bookingIds), deletedAt: null, createdAt: { $gte: start, $lt: end } }).select('status visits').lean() : [],
+    bookingIds.length ? Enquiry.find({ ...scoped(bookingIds), deletedAt: null, createdAt: { $gte: start, $lt: end } }).select('name phone source status visits createdAt property').lean() : [],
   ])
   const complaints = complaintIds.length
     ? { total: complaintRows.length, byStatus: count(complaintRows, 'status'), byCategory: count(complaintRows.filter((c) => !['RESOLVED', 'CLOSED', 'CANCELLED'].includes(c.status)), 'category') }
     : null
+  // Bookings and move-ins that happened this month, whenever the lead first came in.
+  const [bookedInMonth, movedInMonth] = bookingIds.length
+    ? await Promise.all([
+        Booking.countDocuments({ ...scoped(bookingIds), createdAt: { $gte: start, $lt: end }, status: { $nin: ['CANCELLED', 'EXPIRED'] } }),
+        Tenant.countDocuments({ ...scoped(bookingIds), moveInDate: { $gte: start, $lt: end } }),
+      ])
+    : [0, 0]
   const funnel = bookingIds.length
     ? {
+        happened: { booked: bookedInMonth, movedIn: movedInMonth },
+        rows: leads.map((l) => ({ name: l.name, phone: l.phone, source: l.source, status: l.status, property: propertyName.get(id(l.property)) || '', createdOn: day(l.createdAt) })).sort((a, b) => b.createdOn.localeCompare(a.createdOn)),
         leads: leads.length,
         visited: leads.filter((l) => l.visits?.some((v) => !['PLANNED', 'NO_SHOW'].includes(v.outcome)) || ['VISITED', 'BOOKED', 'CONVERTED'].includes(l.status)).length,
         booked: leads.filter((l) => ['BOOKED', 'CONVERTED'].includes(l.status)).length,

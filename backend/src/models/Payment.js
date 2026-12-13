@@ -164,6 +164,9 @@ paymentSchema.index({
   status: 1,
 })
 
+// Reports and the dashboard read payments by the day they came in.
+paymentSchema.index({ organization: 1, property: 1, paymentDate: -1 })
+
 const Payment = mongoose.model(
   'Payment',
   paymentSchema

@@ -1099,6 +1099,10 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal(report.beds.totals.total, report.beds.byProperty.reduce((s, r) => s + r.total, 0))
     const held = await mongoose.models.Deposit.find({ organization: org, status: 'HELD' })
     assert.equal(report.deposits.held, held.reduce((s, d) => s + Math.max(0, d.amount - (d.adjusted || 0)), 0))
+    // Leads: the list matches the count, and bookings this month include leads from earlier months.
+    assert.equal(report.funnel.rows.length, report.funnel.leads)
+    const { start, end } = (await import('../src/utils/moneyDates.js')).monthRange(report.month)
+    assert.equal(report.funnel.happened.booked, await mongoose.models.Booking.countDocuments({ organization: org, createdAt: { $gte: start, $lt: end }, status: { $nin: ['CANCELLED', 'EXPIRED'] } }))
     const limited = await ok('viewer', 'GET', '/reports/summary')
     assert.deepEqual([limited.rent, limited.money, limited.deposits], [null, null, null])
     assert.ok(limited.documents)

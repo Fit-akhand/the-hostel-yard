@@ -253,6 +253,8 @@ tenantSchema.index({
   phone: 1,
 })
 
+// Reports read the people living in a set of properties.
+tenantSchema.index({ organization: 1, property: 1, status: 1 })
 tenantSchema.index({ organization: 1, 'kyc.status': 1 })
 
 // One account per tenant, checked only for tenants that have one.

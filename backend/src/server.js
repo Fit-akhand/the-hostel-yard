@@ -4,7 +4,13 @@ import { env } from './config/env.js'
 import { startLocalScheduler } from './jobs/dailyJobs.js'
 
 const startServer = async () => {
-  await connectDB()
+  // On Vercel the function must be listening within moments of starting, or the first request fails. So there
+  // it listens first and connects alongside; database calls made meanwhile wait for the connection.
+  if (process.env.VERCEL) {
+    connectDB().catch((error) => console.error('MongoDB connection failed, will retry on the next call:', error.message))
+  } else {
+    await connectDB()
+  }
 
   if (process.env.ENABLE_LOCAL_SCHEDULER === 'true') startLocalScheduler()
 

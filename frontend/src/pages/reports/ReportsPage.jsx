@@ -361,6 +361,15 @@ function Work({ complaints, funnel, month }) {
             <Meter label="Saw a room" part={funnel.visited} whole={funnel.leads} tone="bg-info" />
             <Meter label="Booked" part={funnel.booked} whole={funnel.leads} tone="bg-info" />
             <Meter label="Moved in" part={funnel.movedIn} whole={funnel.leads} />
+            <p className="text-xs text-ink-600">These count only the leads that came in this month.</p>
+            {funnel.happened ? (
+              <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-700">
+                In {monthLabel(month)} in all: <strong className="text-ink-950">{funnel.happened.booked}</strong> {funnel.happened.booked === 1 ? 'booking' : 'bookings'} and <strong className="text-ink-950">{funnel.happened.movedIn}</strong> {funnel.happened.movedIn === 1 ? 'move-in' : 'move-ins'}, including leads from earlier months.
+              </p>
+            ) : null}
+            {funnel.rows?.length ? (
+              <div className="flex justify-end"><Button variant="secondary" size="sm" onClick={() => downloadCsv(`leads-${month}`, [['name', 'Name'], ['phone', 'Mobile'], ['property', 'Property'], ['source', 'Came from'], ['status', 'Status'], ['createdOn', 'Came in on']], funnel.rows.map((r) => ({ ...r, createdOn: r.createdOn.split('-').reverse().join('/') })))}><Download size={15} /> Download leads (CSV)</Button></div>
+            ) : null}
           </div>
         </Panel>
       ) : null}

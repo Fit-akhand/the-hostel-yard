@@ -16,8 +16,9 @@ test('pages carry an enforced policy against plugins, base tag changes and frami
   assert.deepEqual(enforced['frame-ancestors'], ["'none'"])
 })
 
-test('the full policy is reported first and never allows inline or eval scripts', () => {
-  const policy = directives(header('Content-Security-Policy-Report-Only'))
+test('the full policy is enforced and never allows inline or eval scripts', () => {
+  const policy = directives(header('Content-Security-Policy'))
+  assert.equal(header('Content-Security-Policy-Report-Only'), undefined, 'no second, report-only policy is left')
   assert.ok(policy['script-src'].includes("'self'"))
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", '*', 'https:', 'data:']) assert.ok(!policy['script-src'].includes(bad), `script-src must not allow ${bad}`)
   assert.deepEqual(policy['default-src'], ["'self'"])
@@ -39,7 +40,7 @@ test('nothing is loaded from another website by the page itself, so there is no 
   const init = fs.readFileSync(new URL('frontend/public/theme-init.js', root), 'utf8')
   assert.ok(!/(src|href)="https?:\/\//.test(html.replace(/<meta[^>]*>/g, '')), 'no outside script or stylesheet in the page')
   assert.ok(!/https?:\/\//.test(init), 'the theme script loads nothing from outside')
-  const policy = directives(header('Content-Security-Policy-Report-Only'))
+  const policy = directives(header('Content-Security-Policy'))
   for (const key of ['style-src', 'font-src']) assert.ok(!policy[key].some((v) => /google/.test(v)), `${key} no longer needs Google`)
 })
 
