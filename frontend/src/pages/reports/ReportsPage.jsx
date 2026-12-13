@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, Download, FileSignature, FileText, IdCard, IndianRupee, Wallet } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, BedDouble, CheckCircle2, Clock, DoorOpen, Download, FileSignature, FileText, IdCard, IndianRupee, ShieldCheck, Wallet } from 'lucide-react'
 import { propertyApi, reportApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, TableSkeleton, Tabs } from '../../components/ui'
 import { Empty, Panel, Stat } from '../../components/dashboard/parts'
@@ -19,6 +19,39 @@ const RENT = { PAID: ['Paid', 'success'], PARTIAL: ['Part paid', 'warning'], UNP
 const KYC = { VERIFIED: ['Verified', 'success'], SUBMITTED: ['Waiting for check', 'warning'], REJECTED: ['Sent back', 'danger'], NOT_STARTED: ['Not filled', 'neutral'] }
 const SIGN = { SIGNED: ['Signed', 'success'], AWAITING_COUNTERSIGN: ['Needs your signature', 'warning'], AWAITING_RESIDENT: ['Resident to sign', 'warning'], NOT_MADE: ['Not made', 'danger'] }
 const ENDING = { ENDED: ['Already ended', 'danger'], IN_30: ['Ends in 30 days', 'warning'], IN_60: ['Ends in 31–60 days', 'warning'], LATER: ['Later', 'success'], NO_DATE: ['No end date', 'neutral'] }
+const LATE = { D1_7: ['1–7 days late', 'warning'], D8_30: ['8–30 days late', 'danger'], D30_PLUS: ['More than 30 days', 'danger'] }
+
+// "₹2,000 more than Nov" / "₹500 less than Nov", for comparing with the month before.
+// While the month is still running, the figure is only "so far" against the whole month before.
+const versus = (now, before, month) => {
+  if (before == null) return null
+  const diff = now - before
+  const name = new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
+  const running = monthsAfter(month) === todayIndia().slice(0, 7) ? ' (so far)' : ''
+  return diff === 0 ? `Same as ${name}${running}` : `${formatINR(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${name}${running}`
+}
+const monthsAfter = (month) => { const [y, m] = month.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}` }
+
+// One row per property, when more than one is shown.
+function ByProperty({ title, rows, columns, name }) {
+  if (!rows || rows.length < 2) return null
+  const sums = Object.fromEntries(columns.map(([key]) => [key, rows.reduce((s, r) => s + (r[key] || 0), 0)]))
+  return (
+    <Panel title={title}>
+      <div className="mb-2 flex justify-end"><Button variant="secondary" size="sm" onClick={() => downloadCsv(name, [['name', 'Property'], ...columns.map(([key, label]) => [key, label])], rows)}><Download size={15} /> CSV</Button></div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-ink-600"><th className="py-1 pr-3">Property</th>{columns.map(([key, label]) => <th key={key} className="py-1 pl-3 text-right">{label}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => <tr key={r.name} className="border-t border-line"><td className="py-1.5 pr-3">{r.name}</td>{columns.map(([key, , money]) => <td key={key} className="tabular py-1.5 pl-3 text-right">{money ? formatINR(r[key] || 0) : r[key] || 0}</td>)}</tr>)}
+            <tr className="border-t-2 border-line font-semibold"><td className="py-1.5 pr-3">Total</td>{columns.map(([key, , money]) => <td key={key} className="tabular py-1.5 pl-3 text-right">{money ? formatINR(sums[key]) : sums[key]}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  )
+}
+
 const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
 
 // Tappable counts that filter the list below.
@@ -107,6 +140,8 @@ const yes = (value) => (value ? <span className="text-success">Yes</span> : <spa
 
 function Rent({ data, month, onMonth }) {
   const [filter, setFilter] = useState('')
+  const [late, setLate] = useState('')
+  const prev = data.previous
   const billed = data.rows.length - (data.counts.NOT_BILLED || 0)
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -121,9 +156,9 @@ function Rent({ data, month, onMonth }) {
         </Card>
       ) : null}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat icon={IndianRupee} tone="blue" label="Rent for the month" value={formatINR(data.billed)} hint={`${billed} residents`} />
-        <Stat icon={CheckCircle2} tone="green" label="Collected" value={formatINR(data.collected)} hint={`${data.counts.PAID || 0} paid in full`} colorValue />
-        <Stat icon={Clock} tone="orange" label="Still pending" value={formatINR(data.pending)} hint={`${(data.counts.UNPAID || 0) + (data.counts.PARTIAL || 0)} not fully paid`} />
+        <Stat icon={IndianRupee} tone="blue" label="Rent for the month" value={formatINR(data.billed)} hint={<>{billed} residents{prev ? <span className="block">{versus(data.billed, prev.billed, prev.month)}</span> : null}</>} />
+        <Stat icon={CheckCircle2} tone="green" label="Collected" value={formatINR(data.collected)} hint={<>{data.counts.PAID || 0} paid in full{prev ? <span className="block">{versus(data.collected, prev.collected, prev.month)}</span> : null}</>} colorValue />
+        <Stat icon={Clock} tone="orange" label="Still pending" value={formatINR(data.pending)} hint={`${(data.counts.UNPAID || 0) + (data.counts.PARTIAL || 0) + (data.counts.OVERDUE || 0)} not fully paid`} />
         <Stat icon={AlertTriangle} tone="red" label="Overdue residents" value={data.counts.OVERDUE || 0} hint="Past the due date" colorValue={Boolean(data.counts.OVERDUE)} />
       </div>
       <Card className="grid gap-3 p-4">
@@ -131,11 +166,27 @@ function Rent({ data, month, onMonth }) {
         <MoneyMeter label="Rent collected" part={data.collected} whole={data.billed} />
         <p className="text-xs text-ink-500">Counts payments that are verified against this month's rent, whenever they came in. Security is not included.</p>
       </Card>
-      <Chips options={RENT} counts={data.counts} total={data.rows.length} value={filter} onChange={setFilter} />
-      <People name={`rent-${month}`} rows={data.rows} filter={(r) => !filter || r.state === filter} columns={[
+      {data.counts.OVERDUE ? (
+        <Card className="grid gap-2 p-4">
+          <p className="text-sm font-semibold text-ink-950">How late are the overdue residents?</p>
+          <div className="grid grid-cols-3 gap-2">
+            {Object.entries(LATE).map(([key, [label, tone]]) => (
+              <button key={key} type="button" aria-pressed={late === key} onClick={() => { setFilter(''); setLate(late === key ? '' : key) }} className={`rounded-xl border p-2.5 text-left ${late === key ? 'border-brand ring-1 ring-brand' : 'border-line'}`}>
+                <span className="block text-xs text-ink-600">{label}</span>
+                <span className={`block text-lg font-bold ${tone === 'danger' ? 'text-danger' : 'text-warning'}`}>{data.late?.counts?.[key] || 0}</span>
+                <span className="block text-xs text-ink-600">{formatINR(data.late?.amounts?.[key] || 0)} pending</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+      <ByProperty title="By property" name={`rent-by-property-${month}`} rows={data.byProperty} columns={[['billed', 'Rent', true], ['collected', 'Collected', true], ['pending', 'Pending', true], ['overdue', 'Overdue residents']]} />
+      <Chips options={RENT} counts={data.counts} total={data.rows.length} value={filter} onChange={(v) => { setLate(''); setFilter(v) }} />
+      <People name={`rent-${month}`} rows={data.rows} filter={(r) => (!filter || r.state === filter) && (!late || r.late === late)} columns={[
         ['amount', 'Rent', (r) => formatINR(r.amount)], ['paid', 'Paid', (r) => formatINR(r.paid)],
         ['balance', 'Pending', (r) => <strong className={r.balance ? 'text-danger' : ''}>{formatINR(r.balance)}</strong>],
         ['state', 'Status', state(RENT), (r) => RENT[r.state]?.[0]],
+        ['daysLate', 'Days late', (r) => (r.daysLate ? <span className="text-danger">{r.daysLate}</span> : '—'), (r) => r.daysLate || ''],
       ]} />
     </div>
   )
@@ -217,12 +268,14 @@ function Money({ data, month }) {
   const columns = [['rent', 'Rent'], ['security', 'Security'], ['expenses', 'Expenses']].filter(([key]) => data.months[0] && key in data.months[0])
   const short = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
   const now = data.months.at(-1) || {}
+  const before = data.months.at(-2)
+  const vs = (key) => (before && key in before ? versus(now[key], before[key], before.month) : null)
   return (
     <div className="grid grid-cols-1 gap-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {'rent' in now ? <Stat icon={Wallet} tone="blue" label="Rent collected" value={formatINR(now.rent)} hint={`For ${monthLabel(month)} bills`} /> : null}
+        {'rent' in now ? <Stat icon={Wallet} tone="blue" label="Rent collected" value={formatINR(now.rent)} hint={<>For {monthLabel(month)} bills{vs('rent') ? <span className="block">{vs('rent')}</span> : null}</>} /> : null}
         {'security' in now ? <Stat icon={BadgeCheck} tone="purple" label="Security received" value={formatINR(now.security)} hint="Held for residents, not income" /> : null}
-        {'expenses' in now ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={monthLabel(month)} /> : null}
+        {'expenses' in now ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={<>{monthLabel(month)}{vs('expenses') ? <span className="block">{vs('expenses')}</span> : null}</>} /> : null}
         {'rent' in now && 'expenses' in now ? <Stat icon={CheckCircle2} tone="green" label="Left" value={formatINR(now.rent - now.expenses)} hint="Rent collected minus spent" colorValue={now.rent >= now.expenses} /> : null}
       </div>
       {'rent' in now ? <p className="-mt-2 text-xs text-ink-500">Rent collected counts rent paid for this month's bills, whenever it came in. Security received is money held for residents and is given back, so it is shown apart and not counted in "Left".</p> : null}
@@ -237,6 +290,7 @@ function Money({ data, month }) {
         </Panel>
       ) : null}
       <Panel title="Last six months">
+        <div className="mb-2 flex justify-end"><Button variant="secondary" size="sm" onClick={() => downloadCsv(`money-${month}`, [['label', 'Month'], ...columns.map(([key, label]) => [key, label]), ...('rent' in now && 'expenses' in now ? [['left', 'Left']] : [])], data.months.map((m) => ({ ...m, label: monthLabel(m.month), left: 'rent' in m && 'expenses' in m ? m.rent - m.expenses : '' })))}><Download size={15} /> CSV</Button></div>
         <div className="mb-2 flex gap-4">{lines.map(([key, label]) => <span key={key} className="inline-flex items-center gap-1.5 text-xs text-ink-700"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colors[key] }} aria-hidden="true" />{label}</span>)}</div>
         <div className="h-64">
           <ResponsiveContainer>
@@ -256,10 +310,42 @@ function Money({ data, month }) {
           </table>
         </div>
       </Panel>
+      <ByProperty title={`By property · ${monthLabel(month)}`} name={`money-by-property-${month}`} rows={data.byProperty} columns={[...('rent' in now ? [['rent', 'Rent', true], ['security', 'Security', true]] : []), ...('expenses' in now ? [['expenses', 'Spent', true]] : [])]} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title={`Spent on · ${monthLabel(month)}`}><Ranking rows={data.byCategory} money /></Panel>
         <Panel title={`Collected by · ${monthLabel(month)}`}><Ranking rows={data.byMethod} money /></Panel>
       </div>
+    </div>
+  )
+}
+
+function Beds({ beds, deposits }) {
+  const t = beds?.totals
+  const lived = t ? t.OCCUPIED + t.VACATING : 0
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {t ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <Stat icon={BedDouble} tone="green" label="Occupied" value={lived} hint={`${t.VACATING} on notice`} />
+            <Stat icon={DoorOpen} tone="blue" label="Vacant" value={t.VACANT} hint="Free to book" colorValue={Boolean(t.VACANT)} />
+            <Stat icon={Clock} tone="orange" label="Booked" value={t.BOOKED} hint="Held for someone moving in" />
+            <Stat icon={AlertTriangle} tone="red" label="Under maintenance" value={t.MAINTENANCE} hint="Cannot be booked" />
+          </div>
+          <Card className="p-4"><Meter label="Beds with someone living there" part={lived} whole={t.total} /></Card>
+          <ByProperty title="Beds by property" name="beds-by-property" rows={beds.byProperty.map((r) => ({ ...r, lived: r.OCCUPIED + r.VACATING }))} columns={[['total', 'Beds'], ['lived', 'Occupied'], ['VACATING', 'On notice'], ['BOOKED', 'Booked'], ['VACANT', 'Vacant'], ['MAINTENANCE', 'Maintenance']]} />
+        </>
+      ) : null}
+      {deposits ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+            <Stat icon={ShieldCheck} tone="purple" label="Security held now" value={formatINR(deposits.held)} hint={`${deposits.residents} residents · to be given back`} />
+            <Stat icon={Wallet} tone="blue" label="Used for rent" value={formatINR(deposits.usedForRent)} hint="Taken from security for rent" />
+            <Stat icon={Clock} tone="orange" label="Still to receive" value={formatINR(deposits.stillToReceive)} hint="Agreed security not yet paid" colorValue={Boolean(deposits.stillToReceive)} />
+          </div>
+          <ByProperty title="Security by property" name="security-by-property" rows={deposits.byProperty} columns={[['held', 'Held now', true], ['stillToReceive', 'Still to receive', true]]} />
+        </>
+      ) : null}
     </div>
   )
 }
@@ -302,6 +388,7 @@ export function ReportsPage() {
     data?.documents && { id: 'documents', label: 'Documents' },
     data?.agreements && { id: 'agreements', label: 'Agreements' },
     data?.money && { id: 'money', label: 'Money' },
+    (data?.beds || data?.deposits) && { id: 'beds', label: 'Beds & security' },
     (data?.complaints || data?.funnel) && { id: 'work', label: 'Leads & complaints' },
   ].filter(Boolean)
   const tab = tabs.some((t) => t.id === params.get('tab')) ? params.get('tab') : tabs[0]?.id
@@ -327,6 +414,7 @@ export function ReportsPage() {
             {tab === 'documents' ? <Documents data={data.documents} /> : null}
             {tab === 'agreements' ? <Agreements data={data.agreements} /> : null}
             {tab === 'money' ? <Money data={data.money} month={data.month} /> : null}
+            {tab === 'beds' ? <Beds beds={data.beds} deposits={data.deposits} /> : null}
             {tab === 'work' ? <Work complaints={data.complaints} funnel={data.funnel} month={data.month} /> : null}
           </div>
         </>

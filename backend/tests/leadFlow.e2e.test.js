@@ -1070,7 +1070,8 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
   })
 
   it('reports who has paid, whose papers are in order and which agreements end', async () => {
-    const { endingGroupFor, monthsUpTo, rentState } = await import('../src/modules/reports/summaryReportService.js')
+    const { endingGroupFor, lateGroupFor, monthsUpTo, rentState } = await import('../src/modules/reports/summaryReportService.js')
+    assert.deepEqual([1, 7, 8, 30, 31].map(lateGroupFor), ['D1_7', 'D1_7', 'D8_30', 'D8_30', 'D30_PLUS'])
     assert.deepEqual(monthsUpTo('2026-02', 4), ['2025-11', '2025-12', '2026-01', '2026-02'])
     assert.deepEqual([rentState({ amount: 10, paid: 10 }), rentState({ amount: 10, paid: 4, overdue: true }), rentState({ amount: 10, paid: 4 }), rentState({ amount: 10, paid: 0 })], ['PAID', 'OVERDUE', 'PARTIAL', 'UNPAID'])
     assert.deepEqual(['2026-05-31', '2026-06-30', '2026-07-20', '2026-12-01', null].map((d) => endingGroupFor(d, '2026-06-01')), ['ENDED', 'IN_30', 'IN_60', 'LATER', 'NO_DATE'])
@@ -1087,8 +1088,16 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal(report.rent.billed, dues.reduce((s, d) => s + d.amount, 0))
     assert.equal(report.rent.collected, dues.reduce((s, d) => s + d.paidAmount, 0))
     assert.equal(report.money.months.length, 6)
+    // Last month to compare, overdue age, each property's share, beds and security.
+    assert.equal(report.rent.previous.month, monthsUpTo(report.month, 2)[0])
+    assert.equal(Object.values(report.rent.late.counts).reduce((a, b) => a + b, 0), report.rent.counts.OVERDUE || 0)
+    assert.equal(report.rent.byProperty.reduce((s, r) => s + r.billed, 0), report.rent.billed)
+    assert.equal(report.money.byProperty.reduce((s, r) => s + r.rent, 0), report.money.months.at(-1).rent)
+    assert.equal(report.beds.totals.total, report.beds.byProperty.reduce((s, r) => s + r.total, 0))
+    const held = await mongoose.models.Deposit.find({ organization: org, status: 'HELD' })
+    assert.equal(report.deposits.held, held.reduce((s, d) => s + Math.max(0, d.amount - (d.adjusted || 0)), 0))
     const limited = await ok('viewer', 'GET', '/reports/summary')
-    assert.deepEqual([limited.rent, limited.money], [null, null])
+    assert.deepEqual([limited.rent, limited.money, limited.deposits], [null, null, null])
     assert.ok(limited.documents)
   })
 

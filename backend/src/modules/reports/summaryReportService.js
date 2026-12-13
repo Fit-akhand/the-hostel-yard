@@ -5,6 +5,8 @@ import Allocation from '../../models/Allocation.js'
 import { advanceBalance } from '../../utils/advanceRules.js'
 import { collectionForMonths } from '../../services/monthlyCollection.js'
 import Complaint from '../../models/Complaint.js'
+import Deposit from '../../models/Deposit.js'
+import { getRoomMap } from '../../services/roomMapService.js'
 import Enquiry from '../../models/Enquiry.js'
 import Expense from '../../models/Expense.js'
 import Payment from '../../models/Payment.js'
@@ -28,6 +30,10 @@ export const monthsUpTo = (month, size = 6) => {
   const [year, number] = month.split('-').map(Number)
   return Array.from({ length: size }, (_, i) => new Date(Date.UTC(year, number - size + i, 1)).toISOString().slice(0, 7))
 }
+
+// How late an overdue bill is, in whole days after its due date.
+export const lateGroupFor = (days) => (days <= 7 ? 'D1_7' : days <= 30 ? 'D8_30' : 'D30_PLUS')
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5)
 
 export const rentState = ({ amount, paid, overdue }) => (paid >= amount ? 'PAID' : overdue ? 'OVERDUE' : paid > 0 ? 'PARTIAL' : 'UNPAID')
 
@@ -81,14 +87,30 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   let rent = null
   if (dueIds.length) {
     const dues = await RentDue.find({ ...scoped(dueIds), billingMonth: month, status: { $ne: 'CANCELLED' } }).select('tenant amount paidAmount dueDate status').lean()
-    const rows = dues.map((d) => ({ ...who(d.tenant), amount: d.amount, paid: d.paidAmount, balance: Math.max(0, d.amount - d.paidAmount), dueDate: d.dueDate, state: rentState({ amount: d.amount, paid: d.paidAmount, overdue: d.status === 'OVERDUE' || day(d.dueDate) < today }) }))
+    const rows = dues.map((d) => {
+      const state = rentState({ amount: d.amount, paid: d.paidAmount, overdue: d.status === 'OVERDUE' || day(d.dueDate) < today })
+      const daysLate = state === 'OVERDUE' ? Math.max(1, daysBetween(day(d.dueDate), today)) : 0
+      return { ...who(d.tenant), propertyId: id(tenantById.get(id(d.tenant))?.property), amount: d.amount, paid: d.paidAmount, balance: Math.max(0, d.amount - d.paidAmount), dueDate: d.dueDate, state, daysLate, late: daysLate ? lateGroupFor(daysLate) : null }
+    })
     const billed = new Set(rows.map((r) => r.tenantId))
     // Living there but with no rent raised for the month.
     for (const t of living(dueIds)) if (!billed.has(id(t))) rows.push({ ...who(t._id), amount: 0, paid: 0, balance: 0, dueDate: null, state: 'NOT_BILLED' })
     const total = (key) => rows.reduce((sum, r) => sum + r[key], 0)
     // For a month with no rent at all, the latest month that has some.
     const lastMonth = dues.length ? null : await RentDue.findOne({ ...scoped(dueIds), billingMonth: { $ne: month, $lte: currentMonth() }, status: { $ne: 'CANCELLED' } }).sort({ billingMonth: -1 }).select('billingMonth').lean()
-    rent = { hasRent: dues.length > 0, lastRentMonth: lastMonth?.billingMonth || null, counts: count(rows, 'state'), billed: total('amount'), collected: total('paid'), pending: total('balance'), rows: rows.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name)) }
+    // The month before, to compare with.
+    const before = monthsUpTo(month, 2)[0]
+    const earlier = await RentDue.find({ ...scoped(dueIds), billingMonth: before, status: { $ne: 'CANCELLED' } }).select('amount paidAmount').lean()
+    const previous = { month: before, billed: earlier.reduce((s, d) => s + d.amount, 0), collected: earlier.reduce((s, d) => s + d.paidAmount, 0) }
+    // Each property's share, when more than one is shown.
+    const byProperty = Object.values(rows.reduce((all, r) => {
+      const key = r.property || '—'
+      const row = all[key] || { name: key, billed: 0, collected: 0, pending: 0, overdue: 0 }
+      row.billed += r.amount; row.collected += r.paid; row.pending += r.balance; if (r.state === 'OVERDUE') row.overdue += 1
+      return { ...all, [key]: row }
+    }, {})).sort((a, b) => a.name.localeCompare(b.name))
+    const lateRows = rows.filter((r) => r.late)
+    rent = { hasRent: dues.length > 0, lastRentMonth: lastMonth?.billingMonth || null, counts: count(rows, 'state'), late: { counts: count(lateRows, 'late'), amounts: lateRows.reduce((all, r) => ({ ...all, [r.late]: (all[r.late] || 0) + r.balance }), {}) }, billed: total('amount'), collected: total('paid'), pending: total('balance'), previous, byProperty, rows: rows.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name)) }
   }
 
   // ── Papers ─────────────────────────────────────────
@@ -121,7 +143,7 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   const range = { $gte: monthRange(months[0]).start, $lt: monthRange(month).end }
   const [payments, expenses] = await Promise.all([
     payIds.length ? Payment.find({ ...scoped(payIds), status: 'VERIFIED', paymentDate: range }).select('amount method paymentDate').lean() : [],
-    expenseIds.length ? Expense.find({ ...scoped(expenseIds), status: 'ACTIVE', expenseDate: range }).select('amount category expenseDate').lean() : [],
+    expenseIds.length ? Expense.find({ ...scoped(expenseIds), status: 'ACTIVE', expenseDate: range }).select('amount category expenseDate property').lean() : [],
   ])
   // A month's collection: the rent paid for its bills plus the security received in it.
   const monthly = payIds.length ? await collectionForMonths({ organization: user.organization, propertyIds: payIds, months }) : null
@@ -145,6 +167,12 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
         months: months.map((m) => ({ month: m, ...(payIds.length ? { collection: monthly.get(m).total, rent: monthly.get(m).rent, security: monthly.get(m).security } : {}), ...(expenseIds.length ? { expenses: sum(inMonth(expenses, 'expenseDate', m)) } : {}) })),
         byCategory: grouped(inMonth(expenses, 'expenseDate', month), 'category'),
         byMethod: grouped(inMonth(payments, 'paymentDate', month), 'method'),
+        // Each property's rent, security and spending for the month.
+        byProperty: [...new Set([...payIds, ...expenseIds].map(id))].map((p) => ({
+          name: propertyName.get(p) || '—',
+          ...(payIds.length ? { rent: monthly.get(month).rentByProperty?.get(p) || 0, security: monthly.get(month).securityByProperty?.get(p) || 0 } : {}),
+          ...(expenseIds.length ? { expenses: sum(inMonth(expenses, 'expenseDate', month).filter((e) => id(e.property) === p)) } : {}),
+        })).sort((a, b) => a.name.localeCompare(b.name)),
       }
     : null
 
@@ -167,5 +195,36 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
       }
     : null
 
-  return { today, month, rent, documents, agreements, money, complaints, funnel }
+  // ── Beds and security held ─────────────────────────
+  let beds = null
+  const roomIds = await scopeFor(PERMISSIONS.VIEW_ROOMS)
+  if (roomIds.length) {
+    const map = await getRoomMap({ user, propertyId }).catch(() => null)
+    if (map) {
+      const STATES = ['OCCUPIED', 'VACATING', 'BOOKED', 'VACANT', 'MAINTENANCE']
+      const rows = map.properties.map((p) => {
+        const counts = Object.fromEntries(STATES.map((s) => [s, 0]))
+        for (const floor of p.floors) for (const room of floor.rooms) for (const bed of room.beds) if (bed.state in counts) counts[bed.state] += 1
+        const total = STATES.reduce((s, k) => s + counts[k], 0)
+        return { name: p.name, ...counts, total }
+      })
+      const totals = Object.fromEntries(['OCCUPIED', 'VACATING', 'BOOKED', 'VACANT', 'MAINTENANCE', 'total'].map((k) => [k, rows.reduce((s, r) => s + r[k], 0)]))
+      beds = { totals, byProperty: rows }
+    }
+  }
+  let deposits = null
+  if (payIds.length) {
+    const held = await Deposit.find({ ...scoped(payIds), status: 'HELD' }).select('property amount adjusted agreedAmount').lean()
+    const left = (d) => Math.max(0, d.amount - (d.adjusted || 0))
+    const toCome = (d) => Math.max(0, (d.agreedAmount || d.amount) - d.amount)
+    deposits = {
+      residents: held.length,
+      held: held.reduce((s, d) => s + left(d), 0),
+      usedForRent: held.reduce((s, d) => s + (d.adjusted || 0), 0),
+      stillToReceive: held.reduce((s, d) => s + toCome(d), 0),
+      byProperty: [...new Set(held.map((d) => id(d.property)))].map((p) => ({ name: propertyName.get(p) || '—', held: held.filter((d) => id(d.property) === p).reduce((s, d) => s + left(d), 0), stillToReceive: held.filter((d) => id(d.property) === p).reduce((s, d) => s + toCome(d), 0) })).sort((a, b) => a.name.localeCompare(b.name)),
+    }
+  }
+
+  return { today, month, rent, documents, agreements, money, complaints, funnel, beds, deposits }
 }

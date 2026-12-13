@@ -21,13 +21,15 @@ export const collectionForMonths = async ({ organization, propertyIds, months })
     bills.length ? Payment.find({ ...scope, status: 'VERIFIED', rentDue: { $in: bills.map((b) => b._id) } }).select('property amount rentDue').lean() : [],
     Deposit.find(scope).select('property amount receivedOn receipts').lean(),
   ])
-  const result = new Map(months.map((m) => [m, { rent: 0, security: 0, total: 0, byProperty: new Map() }]))
+  const result = new Map(months.map((m) => [m, { rent: 0, security: 0, total: 0, byProperty: new Map(), rentByProperty: new Map(), securityByProperty: new Map() }]))
   const add = (month, kind, property, amount) => {
     const row = result.get(month)
     if (!row) return
     row[kind] += amount
     row.total += amount
     row.byProperty.set(property, (row.byProperty.get(property) || 0) + amount)
+    const split = kind === 'rent' ? row.rentByProperty : row.securityByProperty
+    split.set(property, (split.get(property) || 0) + amount)
   }
   for (const p of payments) add(monthOfBill.get(id(p.rentDue)), 'rent', id(p.property), p.amount)
   for (const s of securityEntries(deposits)) add(String(s.receivedOn).slice(0, 7), 'security', s.property, s.amount)
