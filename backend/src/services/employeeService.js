@@ -7,6 +7,7 @@ import Expense from '../models/Expense.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { calculatePayroll } from './payrollCalculator.js'
+import { todayInIndia } from '../utils/passRules.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
@@ -106,8 +107,10 @@ export const setEmployeeStatus = async ({ user, employeeId, status, leftDate }) 
 
 export const getAttendanceSheet = async ({ user, propertyId, date }) => {
   await assertAccess(user, propertyId)
+  // Everyone who worked here that day, including someone who has left since, so their days can still be fixed.
   const employees = await Employee.find({
-    organization: user.organization, property: propertyId, status: 'ACTIVE', joinDate: { $lte: date },
+    organization: user.organization, property: propertyId, joinDate: { $lte: date },
+    $or: [{ status: 'ACTIVE' }, { leftDate: { $gte: date } }],
   }).sort({ name: 1 }).lean()
   const records = await Attendance.find({ property: propertyId, date }).lean()
   const byEmployee = new Map(records.map((r) => [String(r.employee), r]))
@@ -119,8 +122,13 @@ export const getAttendanceSheet = async ({ user, propertyId, date }) => {
 
 export const saveAttendance = async ({ user, propertyId, date, entries }) => {
   await assertAccess(user, propertyId, { write: true })
+  // Attendance is for days that have come, and only while the person worked here.
+  if (date > todayInIndia()) throw fail('Attendance cannot be marked for a day that has not come yet.', 400)
   const ids = entries.map((e) => e.employeeId)
-  const valid = new Set((await Employee.find({ _id: { $in: ids }, organization: user.organization, property: propertyId }).select('_id')).map((e) => String(e._id)))
+  const people = await Employee.find({ _id: { $in: ids }, organization: user.organization, property: propertyId }).select('_id name joinDate leftDate')
+  const outside = people.filter((e) => date < e.joinDate || (e.leftDate && date > e.leftDate))
+  if (outside.length) throw fail(`${outside.map((e) => e.name).join(', ')} did not work here on that day.`, 400)
+  const valid = new Set(people.map((e) => String(e._id)))
 
   const ops = entries.filter((e) => valid.has(String(e.employeeId))).map((e) =>
     e.status

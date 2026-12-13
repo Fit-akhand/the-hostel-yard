@@ -935,6 +935,19 @@ export const changeStaffStatus =
 
     await assignment.save()
 
+    // Their sign-in follows their work: with no active property left they cannot sign in, and any open session
+    // ends; made active again, they can sign in with the same password.
+    const person = await User.findById(assignment.staff)
+    if (person && ['ACTIVE', 'SUSPENDED'].includes(person.status)) {
+      const working = await StaffAssignment.exists({ staff: person._id, status: 'ACTIVE' })
+      const next = working ? 'ACTIVE' : 'SUSPENDED'
+      if (person.status !== next) {
+        person.status = next
+        if (next === 'SUSPENDED') person.tokenVersion = (person.tokenVersion || 0) + 1
+        await person.save()
+      }
+    }
+
     return assignment
   }
 

@@ -2157,4 +2157,33 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal((await call('owner', 'POST', `/advances/tenant/${other._id}`, { amount: 1000, method: 'UPI', reference: 'UTR123456789', receivedOn: today })).status, 409)
     await AdvanceRent.deleteMany({ tenant: tenant._id })
   })
+
+  it('adds two people by phone alone, stops a suspended staff member signing in, and keeps attendance to working days', async () => {
+    const { User } = mongoose.models
+    const login = (identifier, password) => fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier, password }) }).then((r) => r.status)
+    const join = async (phone) => {
+      const invite = await ok('owner', 'POST', '/staff', { propertyId: ids.property, staffName: `Phone Only ${phone.slice(-2)}`, phone, email: '', designation: 'Warden', permissions: ['VIEW_TENANTS'] })
+      const token = invite.invitationLink.split('/').pop()
+      const activated = await fetch(`${base}/api/staff/invitations/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, password: 'Phone-only-1' }) })
+      assert.equal(activated.status, 201, 'a second person without an e-mail can still be added')
+      return invite
+    }
+    await join('9600000071')
+    await join('9600000072')
+    assert.equal(await User.countDocuments({ phone: { $in: ['9600000071', '9600000072'] }, email: { $exists: true } }), 0)
+
+    const staff = (await ok('owner', 'GET', '/staff')).staff.find((s) => s.staff?.phone === '9600000072')
+    await ok('owner', 'PATCH', `/staff/${staff._id}/status`, { status: 'SUSPENDED' })
+    assert.equal(await login('9600000072', 'Phone-only-1'), 403)
+    await ok('owner', 'PATCH', `/staff/${staff._id}/status`, { status: 'ACTIVE' })
+    assert.equal(await login('9600000072', 'Phone-only-1'), 200)
+
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+    const employee = await ok('owner', 'POST', '/employees', { propertyId: ids.property, name: 'Day Check', designation: 'Cook', salary: 12000, joinDate: today })
+    const employeeId = employee.employee?._id || employee._id
+    const mark = (date) => call('owner', 'PUT', '/attendance', { propertyId: ids.property, date, entries: [{ employeeId, status: 'PRESENT' }] })
+    assert.equal((await mark(today)).status, 200)
+    assert.equal((await mark(new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10))).status, 400, 'not a day still to come')
+    assert.equal((await mark('2020-01-06')).status, 400, 'not before they joined')
+  })
 })

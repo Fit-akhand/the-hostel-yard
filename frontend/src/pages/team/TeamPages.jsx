@@ -12,7 +12,8 @@ import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
-import { MANAGER_ALLOWED_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS, STAFF_ALLOWED_PERMISSIONS } from '../../config/permissions'
+import { MANAGER_ALLOWED_PERMISSIONS, PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS, STAFF_ALLOWED_PERMISSIONS } from '../../config/permissions'
+import { can } from '../../config/authz'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { publicOrigin } from '../../native/platform'
@@ -427,6 +428,7 @@ function ManagerWork({ id }) {
 }
 
 export function StaffListPage() {
+  const user = useAuthStore((st) => st.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
   const [status, setStatus] = useState('ACTIVE')
   const [page, setPage] = useState(1)
@@ -439,9 +441,13 @@ export function StaffListPage() {
   const pagination = query.data?.pagination
   return (
     <div>
-      <PageHeader title="Staff" actions={<Link to="/staff/new"><Button>Invite staff</Button></Link>} />
+      <PageHeader
+        title="Staff"
+        description="People who sign in to the app to help, like a warden or caretaker. They see only what you allow. For salary and attendance, add them under Employees."
+        actions={can(user, PERMISSIONS.MANAGE_STAFF) ? <Link to="/staff/new"><Button>Invite staff</Button></Link> : null}
+      />
       <Select className="mb-4 max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
-        {['ACTIVE','SUSPENDED','REMOVED','ALL'].map((s) => <option key={s}>{s}</option>)}
+        {[['ACTIVE', 'Active'], ['SUSPENDED', 'Suspended'], ['REMOVED', 'Removed'], ['ALL', 'All']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Select>
       <DataTable
         loading={query.isLoading}

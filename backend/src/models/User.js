@@ -17,12 +17,15 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
 
+    // No e-mail is stored as no field at all. A stored null would count as a value in the unique index, so a
+    // second person without an e-mail (a manager or staff member added by phone) could not be created.
     email: {
       type: String,
       trim: true,
       lowercase: true,
       unique: true,
       sparse: true,
+      set: (value) => (typeof value === 'string' && value.trim() ? value : undefined),
     },
 
     passwordHash: {

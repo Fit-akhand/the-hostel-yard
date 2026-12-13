@@ -91,6 +91,9 @@ export function PayrollPage() {
       <Modal open={Boolean(payTarget)} onClose={() => setPayTarget(null)} title={`Pay ${payTarget?.employee?.name || ''}`}>
         <div className="grid gap-4">
           <p className="text-sm text-ink-600">Net salary for {monthLabel(month)}: <strong className="text-ink-950">{formatINR(payTarget?.netPay || 0)}</strong>. It is saved as a Salary expense.</p>
+          {month === thisMonth() ? (
+            <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">{monthLabel(month)} is not over yet. Days still to come count as worked for a monthly salary, so paying now pays the whole month.</p>
+          ) : null}
           <Field label="Paid by">
             <Select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
               <option value="BANK_TRANSFER">Bank transfer</option><option value="UPI">UPI</option><option value="CASH">Cash</option><option value="OTHER">Other</option>

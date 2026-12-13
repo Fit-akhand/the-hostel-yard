@@ -42,7 +42,7 @@ export function EmployeeListPage() {
     <div>
       <PageHeader
         title="Employees"
-        description="Cooks, guards, cleaners and everyone else on your payroll."
+        description="Cooks, guards, cleaners and everyone else on your payroll. They do not need to sign in. To let someone use the app, invite them under Staff."
         actions={showPay ? <Link to="/employees/new"><Button>Add employee</Button></Link> : null}
       />
       <div className="mb-4 max-w-xs">
