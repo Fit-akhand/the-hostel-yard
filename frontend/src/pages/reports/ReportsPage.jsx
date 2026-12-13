@@ -45,6 +45,17 @@ function Meter({ label, part, whole, tone = 'bg-success' }) {
   )
 }
 
+// A share of an amount, written in rupees.
+function MoneyMeter({ label, part, whole }) {
+  const pct = whole ? Math.min(100, Math.round((part / whole) * 100)) : 0
+  return (
+    <div>
+      <p className="mb-1 flex flex-wrap justify-between gap-2 text-sm"><span className="text-ink-700">{label}</span><span className="tabular font-bold text-ink-950">{formatINR(part)} of {formatINR(whole)} · {pct}%</span></p>
+      <div className="h-2.5 overflow-hidden rounded-full bg-ink-100" aria-hidden="true"><div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} /></div>
+    </div>
+  )
+}
+
 // A searchable list with a download, shown as a table on wide screens and blocks on phones.
 function People({ name, rows, columns, filter }) {
   const [search, setSearch] = useState('')
@@ -117,7 +128,8 @@ function Rent({ data, month, onMonth }) {
       </div>
       <Card className="grid gap-3 p-4">
         <Meter label="Residents who have paid in full" part={data.counts.PAID || 0} whole={billed} />
-        <Meter label="Money collected (₹ thousands)" part={Math.round(data.collected / 1000)} whole={Math.round(data.billed / 1000)} />
+        <MoneyMeter label="Rent collected" part={data.collected} whole={data.billed} />
+        <p className="text-xs text-ink-500">Counts payments that are verified against this month's rent, whenever they came in. Security is not included.</p>
       </Card>
       <Chips options={RENT} counts={data.counts} total={data.rows.length} value={filter} onChange={setFilter} />
       <People name={`rent-${month}`} rows={data.rows} filter={(r) => !filter || r.state === filter} columns={[
@@ -199,17 +211,21 @@ function Ranking({ rows, money = false }) {
 function Money({ data, month }) {
   const chart = useChartColors()
   const dark = useThemeStore((s) => s.theme) === 'dark'
-  const colors = { collection: dark ? '#3b82f6' : '#2563eb', expenses: '#ea580c' }
-  const lines = [['collection', 'Collection'], ['expenses', 'Expenses']].filter(([key]) => data.months[0] && key in data.months[0])
+  const colors = { rent: dark ? '#3b82f6' : '#2563eb', expenses: '#ea580c' }
+  // Security is the resident's money, held and given back, so the chart and "Left" use rent only.
+  const lines = [['rent', 'Rent'], ['expenses', 'Expenses']].filter(([key]) => data.months[0] && key in data.months[0])
+  const columns = [['rent', 'Rent'], ['security', 'Security'], ['expenses', 'Expenses']].filter(([key]) => data.months[0] && key in data.months[0])
   const short = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
   const now = data.months.at(-1) || {}
   return (
     <div className="grid grid-cols-1 gap-4">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-        {'collection' in now ? <Stat icon={Wallet} tone="blue" label="Collected" value={formatINR(now.collection)} hint={`Rent ${formatINR(now.rent || 0)} + security ${formatINR(now.security || 0)}`} /> : null}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {'rent' in now ? <Stat icon={Wallet} tone="blue" label="Rent collected" value={formatINR(now.rent)} hint={`For ${monthLabel(month)} bills`} /> : null}
+        {'security' in now ? <Stat icon={BadgeCheck} tone="purple" label="Security received" value={formatINR(now.security)} hint="Held for residents, not income" /> : null}
         {'expenses' in now ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={monthLabel(month)} /> : null}
-        {'collection' in now && 'expenses' in now ? <Stat icon={CheckCircle2} tone="green" label="Left" value={formatINR(now.collection - now.expenses)} hint="Collection minus expenses" colorValue={now.collection >= now.expenses} /> : null}
+        {'rent' in now && 'expenses' in now ? <Stat icon={CheckCircle2} tone="green" label="Left" value={formatINR(now.rent - now.expenses)} hint="Rent collected minus spent" colorValue={now.rent >= now.expenses} /> : null}
       </div>
+      {'rent' in now ? <p className="-mt-2 text-xs text-ink-500">Rent collected counts rent paid for this month's bills, whenever it came in. Security received is money held for residents and is given back, so it is shown apart and not counted in "Left".</p> : null}
       {data.advance ? (
         <Panel title="Advance rent">
           <div className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-4">
@@ -217,7 +233,7 @@ function Money({ data, month }) {
               <div key={label}><p className="text-ink-600">{label}</p><p className="text-lg font-bold text-ink-950">{formatINR(value)}</p></div>
             ))}
           </div>
-          <p className="mt-2 text-xs text-ink-500">“Collected” counts rent when it is paid, including rent paid from an advance.</p>
+          <p className="mt-2 text-xs text-ink-500">Rent paid from an advance counts in "Rent collected" for the month it pays.</p>
         </Panel>
       ) : null}
       <Panel title="Last six months">
@@ -235,8 +251,8 @@ function Money({ data, month }) {
         </div>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-ink-600"><th className="py-1">Month</th>{lines.map(([key, label]) => <th key={key} className="py-1 text-right">{label}</th>)}</tr></thead>
-            <tbody>{data.months.map((m) => <tr key={m.month} className="border-t border-line"><td className="py-1.5">{monthLabel(m.month)}</td>{lines.map(([key]) => <td key={key} className="tabular py-1.5 text-right">{formatINR(m[key])}</td>)}</tr>)}</tbody>
+            <thead><tr className="text-left text-xs text-ink-600"><th className="py-1">Month</th>{columns.map(([key, label]) => <th key={key} className="py-1 text-right">{label}</th>)}{'rent' in now && 'expenses' in now ? <th className="py-1 text-right">Left</th> : null}</tr></thead>
+            <tbody>{data.months.map((m) => <tr key={m.month} className="border-t border-line"><td className="py-1.5">{monthLabel(m.month)}</td>{columns.map(([key]) => <td key={key} className="tabular py-1.5 text-right">{formatINR(m[key])}</td>)}{'rent' in m && 'expenses' in m ? <td className={`tabular py-1.5 text-right font-semibold ${m.rent - m.expenses < 0 ? 'text-danger' : ''}`}>{formatINR(m.rent - m.expenses)}</td> : null}</tr>)}</tbody>
           </table>
         </div>
       </Panel>

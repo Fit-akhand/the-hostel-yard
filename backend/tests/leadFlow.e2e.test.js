@@ -1006,7 +1006,8 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const rentForMonth = await total(Payment, { status: 'VERIFIED', rentDue: { $in: monthBills } })
     assert.deepEqual([home.collection.rent, home.collection.security, home.collection.total], [rentForMonth, security, rentForMonth + security])
     assert.equal(home.expenses.total, await total(Expense, { status: 'ACTIVE', expenseDate: { $gte: start, $lt: end } }))
-    assert.equal(home.net.total, home.collection.total - home.expenses.total)
+    // Security is held for residents, so net income is rent less expenses.
+    assert.equal(home.net.total, home.collection.rent - home.expenses.total)
     assert.equal(home.dues.total, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] }, billingMonth: { $lte: month } }, { $subtract: ['$amount', '$paidAmount'] }), 'dues count only up to the month looked at')
     assert.equal(home.dues.byMonth.reduce((s, m) => s + m.amount, 0), home.dues.total, 'and add up month by month')
     assert.equal(home.series.reduce((s, d) => s + d.collection, 0), await total(Payment, { status: 'VERIFIED', paymentDate: { $gte: start, $lt: end } }), 'the day-by-day chart follows the day the money came')

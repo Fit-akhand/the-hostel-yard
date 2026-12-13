@@ -127,6 +127,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
         rent: thisMonth.rent,
         security: thisMonth.security,
         previous: lastMonth.total,
+        previousRent: lastMonth.rent,
         today: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) === today)),
         yesterday: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) !== today)),
         waiting: { count: waiting.length, amount: sum(waiting) },
@@ -228,7 +229,8 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     collection,
     expenses,
     dues,
-    net: collection && expenses ? { total: collection.total - expenses.total, previous: collection.previous - expenses.previous } : null,
+    // Security is held for the resident and given back, so it is not income: net is rent less expenses.
+    net: collection && expenses ? { total: collection.rent - expenses.total, previous: collection.previousRent - expenses.previous } : null,
     series: collection || expenses ? period.days.map((day) => ({ day, ...(collection ? { collection: inByDay.get(day) || 0 } : {}), ...(expenses ? { expenses: outByDay.get(day) || 0 } : {}) })) : [],
     portfolio: { properties: properties.length, cities: new Set(properties.map((p) => p.city).filter(Boolean)).size },
     beds: roomIds.length ? { ...bedTotals, rooms: rooms.length, floors: new Set(rooms.map((r) => `${id(r.property)}:${r.floor}`)).size, occupancy: percent(bedTotals.occupied, bedTotals.total) } : null,
