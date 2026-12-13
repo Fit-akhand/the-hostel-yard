@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QrCode } from 'lucide-react'
-import { paymentApi, rentApi } from '../../services/apis'
+import { depositApi, paymentApi, rentApi } from '../../services/apis'
 import { Button, Field, Input, Select, Textarea } from '../ui'
 import { Modal } from '../modals/Modal'
 import { useIsManagement } from '../agreements/ExtensionRequests'
@@ -105,14 +105,18 @@ function Take({ due, balance, waiting, others = [] }) {
 // Discount or adjustment on this month (with a note), and security used for rent (owner or manager).
 function DueTools({ due, balance }) {
   const refresh = useRefreshMoney()
+  const qc = useQueryClient()
   const management = useIsManagement()
   const [mode, setMode] = useState(null)
   const [form, setForm] = useState({ kind: 'DISCOUNT', amount: '', note: '' })
+  // Only a resident who has security in hand can pay rent from it.
+  const deposit = useQuery({ queryKey: ['deposit', due.tenantId], queryFn: () => depositApi.forTenant(due.tenantId).catch(() => null), enabled: management && Boolean(due.tenantId), staleTime: 30000 })
+  const held = deposit.data?.status === 'HELD' ? Math.max(0, (deposit.data.amount || 0) - (deposit.data.adjusted || 0)) : 0
   const save = useMutation({
     mutationFn: () => (mode === 'SECURITY'
       ? paymentApi.fromSecurity(due.rentDueId, { amount: Number(form.amount), note: form.note.trim() })
       : paymentApi.adjustDue(due.rentDueId, { kind: form.kind, amount: form.kind === 'ADJUSTMENT' && form.sign === 'LESS' ? -Number(form.amount) : Number(form.amount), note: form.note.trim() })),
-    onSuccess: () => { toast.success('Saved.'); setMode(null); setForm({ kind: 'DISCOUNT', amount: '', note: '' }); refresh() },
+    onSuccess: () => { toast.success('Saved.'); qc.invalidateQueries({ queryKey: ['deposit', due.tenantId] }); setMode(null); setForm({ kind: 'DISCOUNT', amount: '', note: '' }); refresh() },
     onError: fail,
   })
   const ready = Number(form.amount) > 0 && form.note.trim().length >= 3
@@ -120,10 +124,10 @@ function DueTools({ due, balance }) {
   return (
     <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="secondary" onClick={() => { setForm({ kind: 'DISCOUNT', amount: '', note: '' }); setMode('ADJUST') }}>Adjustment / discount</Button>
-      {management ? <Button type="button" size="sm" variant="secondary" onClick={() => { setForm({ kind: 'DISCOUNT', amount: String(balance), note: '' }); setMode('SECURITY') }}>Adjust from security</Button> : null}
+      {management && held > 0 ? <Button type="button" size="sm" variant="secondary" onClick={() => { setForm({ kind: 'DISCOUNT', amount: String(Math.min(balance, held)), note: '' }); setMode('SECURITY') }}>Adjust from security</Button> : null}
       <Modal open={Boolean(mode)} title={title} onClose={() => setMode(null)} footer={<><Button variant="secondary" onClick={() => setMode(null)}>Cancel</Button><Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate()}>Save</Button></>}>
         <div className="grid gap-4">
-          <p className="text-sm text-ink-600">{due.name} · {monthLabel(due.billingMonth)} · {formatINR(balance)} pending</p>
+          <p className="text-sm text-ink-600">{due.name} · {monthLabel(due.billingMonth)} · {formatINR(balance)} pending{mode === 'SECURITY' ? ` · ${formatINR(held)} security in hand` : ''}</p>
           {mode === 'ADJUST' ? (
             <Field label="What is it?" required>
               <Select value={form.kind === 'DISCOUNT' ? 'DISCOUNT' : form.sign === 'LESS' ? 'LESS' : 'MORE'} onChange={(e) => setForm({ ...form, kind: e.target.value === 'DISCOUNT' ? 'DISCOUNT' : 'ADJUSTMENT', sign: e.target.value === 'LESS' ? 'LESS' : 'MORE' })}>
