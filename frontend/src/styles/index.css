@@ -43,10 +43,31 @@
   --color-info-bg: rgba(219, 234, 254, 0.7);
 }
 
+:root {
+  color-scheme: light;
+
+  --thy-bg: linear-gradient(180deg, #fafbfe 0%, #f3f5fa 100%);
+  --thy-bg-solid: #f7f8fa;
+  --thy-text: var(--color-ink-950);
+  --thy-orb-1: rgba(244, 63, 94, 0.085);
+  --thy-orb-2: rgba(99, 102, 241, 0.085);
+  --thy-orb-3: rgba(245, 158, 11, 0.065);
+  --thy-sheen: rgba(255, 255, 255, 0.85);
+  --thy-card-grad: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.86));
+  --thy-glass-shadow: 0 2px 6px rgba(15, 23, 42, 0.045), 0 12px 28px rgba(15, 23, 42, 0.055);
+  --thy-radius: 16px;
+  --thy-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.05);
+  --thy-scroll: #cbd5e1;
+  --thy-scroll-hover: #94a3b8;
+  --thy-focus-ring: rgba(220, 38, 38, 0.2);
+}
+
 /* ── Dark theme ───────────────────────────────── */
 html[data-theme="dark"] {
   color-scheme: dark;
 
+  --thy-bg: linear-gradient(180deg, #060913 0%, #0b1120 100%);
+  --thy-bg-solid: #060913;
   --color-ink-950: #f4f6fb;
   --color-ink-900: #e8ecf5;
   --color-ink-800: #d5dbe8;
@@ -60,7 +81,7 @@ html[data-theme="dark"] {
   --color-ink-50: rgba(255, 255, 255, 0.05);
 
   --color-paper: #060913;
-  --color-card: rgba(15, 23, 42, 0.76);
+  --color-card: rgba(15, 23, 42, 0.78);
   --color-line: rgba(255, 255, 255, 0.11);
 
   --color-brand: #f56565;
@@ -92,28 +113,10 @@ html[data-theme="dark"] {
 html[data-theme="dark"] .bg-brand,
 html[data-theme="dark"] .bg-danger { background-color: #dc2626; }
 
-:root {
-  color-scheme: light;
-
-  --thy-bg: linear-gradient(180deg, #fafbfe 0%, #f3f5fa 100%);
-  --thy-text: var(--color-ink-950);
-  --thy-orb-1: rgba(244, 63, 94, 0.085);
-  --thy-orb-2: rgba(99, 102, 241, 0.085);
-  --thy-orb-3: rgba(245, 158, 11, 0.065);
-  --thy-sheen: rgba(255, 255, 255, 0.85);
-  --thy-card-grad: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.86));
-  --thy-glass-shadow: 0 2px 6px rgba(15, 23, 42, 0.045), 0 12px 28px rgba(15, 23, 42, 0.055);
-  --thy-radius: 16px;
-  --thy-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.05);
-  --thy-scroll: #cbd5e1;
-  --thy-scroll-hover: #94a3b8;
-  --thy-focus-ring: rgba(220, 38, 38, 0.2);
-}
-
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body, #root { min-height: 100%; }
-html { background: var(--thy-bg); text-rendering: optimizeLegibility; }
+html { background-color: var(--thy-bg-solid); background-image: var(--thy-bg); background-attachment: fixed; text-rendering: optimizeLegibility; }
 
 body {
   margin: 0;
