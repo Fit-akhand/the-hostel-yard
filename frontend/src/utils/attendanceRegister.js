@@ -10,7 +10,8 @@ export const registerColumns = (register) => {
   ]
 }
 
-// A day before joining, after leaving or still to come is left empty; a day worked but not marked shows "—".
+// A day before joining, after leaving or still to come is left empty. An unmarked weekly off is W, as salaries
+// count it; any other day worked but not marked shows "—".
 export const registerRows = (register) => {
   const days = Number(register.last.slice(8, 10))
   return register.rows.map((r) => {
@@ -18,7 +19,8 @@ export const registerRows = (register) => {
     for (let d = 1; d <= days; d += 1) {
       const date = `${register.month}-${String(d).padStart(2, '0')}`
       const worked = date >= r.joinDate && (!r.leftDate || date <= r.leftDate) && date <= register.today
-      const status = r.marks[date]
+      const weeklyOff = new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, d).getDay() === r.weeklyOff
+      const status = r.marks[date] || (weeklyOff ? 'WEEKLY_OFF' : null)
       row[`d${d}`] = !worked ? '' : status ? LETTER[status] : '—'
       if (!worked) continue
       if (status === 'PRESENT') row.present += 1

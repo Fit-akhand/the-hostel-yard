@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { payrollApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
@@ -53,7 +53,8 @@ const Stat = ({ label, value, tone }) => (
 export function PayrollPage() {
   const qc = useQueryClient()
   const current = usePropertyStore((s) => s.currentPropertyId)
-  const [month, setMonth] = useState(thisMonth())
+  const [search] = useSearchParams()
+  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(search.get('month') || '') ? search.get('month') : thisMonth())
   const [payTarget, setPayTarget] = useState(null)
   const [pay, setPay] = useState({ method: 'BANK_TRANSFER', reference: '', paidOn: todayText() })
   const params = { month, ...(current ? { propertyId: current } : {}) }

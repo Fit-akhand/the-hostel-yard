@@ -5,7 +5,7 @@ import {
   AlertTriangle, BadgeCheck, BarChart3, BedDouble, BookOpen, Building2, CalendarCheck, CalendarClock, ChartNoAxesColumn, Clock, DoorOpen, FileText, IndianRupee,
   Landmark, LogOut, Megaphone, MessageSquareWarning, PhoneCall, Plus, ReceiptText, UserCog, UserPlus, UserRound, Users, UtensilsCrossed, Wallet,
 } from 'lucide-react'
-import { dashboardApi } from '../../services/apis'
+import { dashboardApi, payrollApi } from '../../services/apis'
 import { Card, ErrorState, Select, Skeleton } from '../../components/ui'
 import { Delta, Empty, Greeting, IconCircle, Line, Panel, QuickActions, Stat } from '../../components/dashboard/parts'
 import { CollectRent } from '../../components/money/CollectRent'
@@ -39,8 +39,14 @@ function Loading() {
   )
 }
 
-function Alerts({ data, rentTo }) {
+function Alerts({ data, rentTo, salaries }) {
+  const due = salaries && (salaries.toPay || salaries.notCalculated) ? salaries : null
   const items = [
+    due && {
+      to: `/payroll?month=${due.month}`, icon: Wallet, tone: 'orange',
+      title: due.toPay ? `${monthLabel(due.month)}: ${due.toPay} salar${due.toPay === 1 ? 'y' : 'ies'} to pay` : `${monthLabel(due.month)} salaries not worked out yet`,
+      sub: [due.toPay ? formatINR(due.toPayAmount) : null, due.notCalculated ? `${due.notCalculated} not calculated yet` : null].filter(Boolean).join(' · '),
+    },
     data.dues?.overdueTenants && { to: rentTo, icon: AlertTriangle, tone: 'red', title: `${data.dues.overdueTenants} resident${data.dues.overdueTenants === 1 ? ' has' : 's have'} overdue rent`, sub: `${formatINR(data.dues.overdue)} to collect` },
     data.collection?.waiting.count && { to: '/payments', icon: Clock, tone: 'orange', title: `${data.collection.waiting.count} payment${data.collection.waiting.count === 1 ? '' : 's'} to verify`, sub: formatINR(data.collection.waiting.amount) },
     data.agreements?.nextMonth + data.agreements?.thisMonth && { to: '/agreements-ending', icon: CalendarClock, tone: 'orange', title: `${data.agreements.nextMonth + data.agreements.thisMonth} agreement${data.agreements.nextMonth + data.agreements.thisMonth === 1 ? '' : 's'} ending soon`, sub: 'This month and next' },
@@ -104,6 +110,12 @@ export function DashboardPage() {
   const [month, setMonth] = useState(months[0])
   const [collecting, setCollecting] = useState(false)
   const [advancing, setAdvancing] = useState(false)
+  // Last month's salaries still to pay, for whoever runs salaries.
+  const salariesDue = useQuery({
+    queryKey: ['payroll', 'due', propertyId || ''],
+    queryFn: () => payrollApi.due(propertyId ? { propertyId } : {}),
+    enabled: can(user, PERMISSIONS.MANAGE_PAYROLL),
+  })
   const home = useQuery({
     queryKey: ['dashboard', 'home', propertyId || '', month],
     queryFn: () => dashboardApi.home({ month, ...(propertyId ? { propertyId } : {}) }),
@@ -272,7 +284,7 @@ export function DashboardPage() {
           </Panel>
         ) : null}
         <div className="grid grid-cols-1 content-start gap-4 lg:col-span-2 xl:col-span-4">
-          <Alerts data={data} rentTo={rentTo} />
+          <Alerts data={data} rentTo={rentTo} salaries={salariesDue.data} />
           <QuickActions items={actions} />
         </div>
       </div>

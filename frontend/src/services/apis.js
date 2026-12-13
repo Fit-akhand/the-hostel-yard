@@ -336,6 +336,7 @@ export const attendanceApi = {
 
 export const payrollApi = {
   list: (params) => get('/payroll', params),
+  due: (params) => get('/payroll/due', params, 'due'),
   generate: (body) => mutate('post', '/payroll/generate', body),
   get: (id) => get(`/payroll/${id}`, undefined, 'payroll'),
   pay: (id, body) => mutate('post', `/payroll/${id}/pay`, body, 'payroll'),

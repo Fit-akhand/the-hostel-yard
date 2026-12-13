@@ -307,6 +307,36 @@ export const listPayroll = async ({ user, month, propertyId }) => {
   }
 }
 
+// Last month's salaries still to pay, for the dashboard. Nothing for someone who does not run salaries.
+export const getSalariesDue = async ({ user, propertyId }) => {
+  let allowed = await payrollProperties(user)
+  if (propertyId) {
+    if (allowed && !allowed.includes(String(propertyId))) return null
+    allowed = [String(propertyId)]
+  }
+  if (allowed && !allowed.length) return null
+  const today = todayInIndia()
+  const [y, m] = today.split('-').map(Number)
+  const month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+  const first = `${month}-01`
+  const last = `${month}-${String(new Date(Date.UTC(y, m - 1, 0)).getUTCDate()).padStart(2, '0')}`
+  const where = { organization: user.organization, ...(allowed ? { property: { $in: allowed } } : {}) }
+  const [worked, payrolls] = await Promise.all([
+    Employee.find({ ...where, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }).select('_id').lean(),
+    Payroll.find({ ...where, month }).select('employee status netPay').lean(),
+  ])
+  const made = new Set(payrolls.map((p) => String(p.employee)))
+  const drafts = payrolls.filter((p) => p.status === 'DRAFT')
+  return {
+    month,
+    employees: worked.length,
+    paid: payrolls.filter((p) => p.status === 'PAID').length,
+    toPay: drafts.length,
+    toPayAmount: Math.round(drafts.reduce((t, p) => t + p.netPay, 0)),
+    notCalculated: worked.filter((e) => !made.has(String(e._id))).length,
+  }
+}
+
 export const getPayroll = async ({ user, payrollId }) => {
   const payroll = await Payroll.findOne({ _id: payrollId, organization: user.organization })
     .populate('employee', 'name designation phone joinDate').populate('property', 'name city')

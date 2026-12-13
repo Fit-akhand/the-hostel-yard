@@ -327,7 +327,9 @@ export function AttendancePage() {
   })
   const rows = asArray(sheet.data)
 
-  useEffect(() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, r.status]))), [sheet.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A weekly off nobody marked yet is filled in as W, the way salaries count it.
+  const offToday = (r) => r.weeklyOff === new Date(`${date}T00:00:00`).getDay()
+  useEffect(() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, r.status || (offToday(r) ? 'WEEKLY_OFF' : null)]))), [sheet.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
     mutationFn: () => attendanceApi.save({ date, ...(propertyId ? { propertyId } : {}), entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] || null })) }),
@@ -350,11 +352,11 @@ export function AttendancePage() {
           {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </Select>
         <Input type="date" value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
-        <Button variant="secondary" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, 'PRESENT'])))}>Mark everyone present</Button>
+        <Button variant="secondary" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, marks[r.employeeId] === 'WEEKLY_OFF' ? 'WEEKLY_OFF' : 'PRESENT'])))}>Mark everyone present</Button>
       </div>
       {rows.length ? (
         <p className="mb-3 text-sm text-ink-600">
-          {count('PRESENT')} present · {count('ABSENT')} absent · {count('HALF_DAY')} half day · {count('PAID_LEAVE')} on leave · {rows.length - MARKS.reduce((t, [s]) => t + count(s), 0)} not marked
+          {count('PRESENT')} present · {count('ABSENT')} absent · {count('HALF_DAY')} half day · {count('PAID_LEAVE')} on leave · {count('WEEKLY_OFF')} weekly off · {rows.length - MARKS.reduce((t, [s]) => t + count(s), 0)} not marked
         </p>
       ) : null}
       <Card className="divide-y divide-line">
@@ -364,7 +366,7 @@ export function AttendancePage() {
           <div key={r.employeeId} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <p className="font-medium text-ink-950">{r.name}</p>
-              <p className="text-xs text-ink-600">{r.designation}{!propertyId && r.propertyName ? ` · ${r.propertyName}` : ''}{r.weeklyOff === new Date(`${date}T00:00:00`).getDay() ? ' · weekly off today' : ''}</p>
+              <p className="text-xs text-ink-600">{r.designation}{!propertyId && r.propertyName ? ` · ${r.propertyName}` : ''}{offToday(r) ? ' · weekly off today' : ''}</p>
             </div>
             <div className="flex gap-1.5" role="group" aria-label={`Attendance for ${r.name}`}>
               {MARKS.map(([s, short, label]) => (

@@ -2214,12 +2214,25 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const log = (await ok('owner', 'GET', '/change-log?area=SALARY')).changes.map((c) => c.action)
     for (const words of ['Added Ramesh Cook', 'Advance given to Ramesh Cook', 'Bonus for Ramesh Cook', "Paid Ramesh Cook's"]) assert.ok(log.some((a) => a.startsWith(words)), words)
 
+    // The dashboard reminds about last month's salaries: first not worked out, then to pay.
+    const [y, mo] = today.split('-').map(Number)
+    const lastMonth = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`
+    await ok('manager', 'POST', '/employees', { propertyId: ids.property, name: 'Gopal Guard', designation: 'Guard', payType: 'MONTHLY', salary: 9000, joinDate: `${lastMonth}-01` })
+    let due = (await ok('manager', 'GET', '/payroll/due')).due
+    assert.equal(due.month, lastMonth)
+    assert.ok(due.notCalculated >= 1, 'a salary not worked out yet is counted')
+    await ok('manager', 'POST', '/payroll/generate', { month: lastMonth })
+    due = (await ok('manager', 'GET', '/payroll/due')).due
+    assert.equal(due.notCalculated, 0)
+    assert.ok(due.toPay >= 1 && due.toPayAmount >= 9000, 'a worked-out salary waits to be paid')
+
     // Without the permission, a manager cannot touch salaries.
     const assignment = await PropertyManagerAssignment.findOne({ property: ids.property })
     const all = assignment.permissions
     await PropertyManagerAssignment.updateOne({ _id: assignment._id }, { $set: { permissions: all.filter((p) => p !== 'MANAGE_PAYROLL') } })
     assert.equal((await call('manager', 'POST', '/payroll/adjustments', { employeeId, type: 'ADVANCE', amount: 100, date: today })).status, 403)
     assert.equal((await call('manager', 'GET', `/payroll?month=${month}`)).status, 403)
+    assert.equal((await ok('manager', 'GET', '/payroll/due')).due, null, 'no reminder without the permission')
     const seen = (await ok('manager', 'GET', '/employees')).employees.find((e) => String(e._id) === String(employeeId))
     assert.equal(seen.salary, undefined, 'salary figures stay hidden')
     await PropertyManagerAssignment.updateOne({ _id: assignment._id }, { $set: { permissions: all } })
