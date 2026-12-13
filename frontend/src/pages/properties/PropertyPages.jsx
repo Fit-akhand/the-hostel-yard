@@ -120,6 +120,7 @@ export function OrganizationPage() {
           <Item label="Signed-in owner" value={user?.name} />
           <Item label="Email" value={user?.email || '—'} />
           <Item label="Phone" value={user?.phone} />
+          {user?.role === 'TENANT' ? <p className="text-xs text-ink-500">Your name and mobile number come from your ID. To change them, ask the property team.</p> : null}
           <Item label="Organization ID" value={String(user?.organization || '—')} />
           <Item label="Role" value={user?.role?.replaceAll('_', ' ')} />
           <Item label="Status" value={user?.status} />
@@ -134,17 +135,12 @@ export function ProfilePage() {
   const setUser = useAuthStore((s) => s.setUser)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
-  const [phone, setPhone] = useState(user?.phone || '')
-  const [password, setPassword] = useState('')
-  const isResident = user?.role === 'TENANT'
-  const phoneChanged = isResident && phone.trim() !== (user?.phone || '')
 
   const save = useMutation({
-    mutationFn: () => authApi.updateMe({ name: name.trim(), ...(phoneChanged ? { phone: phone.trim(), currentPassword: password } : {}) }),
+    mutationFn: () => authApi.updateMe({ name: name.trim() }),
     onSuccess: (updated) => {
       if (updated) setUser(updated)
       toast.success('Profile updated.')
-      setPassword('')
       setEditing(false)
     },
     onError: (err) => toast.error(err.message),
@@ -155,8 +151,8 @@ export function ProfilePage() {
       <PageHeader
         title="Profile"
         actions={
-          !user?.isDemo && !user?.isMaintenance ? (
-            <Button variant="secondary" onClick={() => { setName(user?.name || ''); setPhone(user?.phone || ''); setPassword(''); setEditing(true) }}>
+          !user?.isDemo && !user?.isMaintenance && user?.role !== 'TENANT' ? (
+            <Button variant="secondary" onClick={() => { setName(user?.name || ''); setEditing(true) }}>
               Edit profile
             </Button>
           ) : null
@@ -182,7 +178,7 @@ export function ProfilePage() {
           footer={
             <>
               <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-              <Button type="submit" form="edit-profile-form" loading={save.isPending} disabled={name.trim().length < 2 || (phoneChanged && (phone.replace(/\D/g, '').length < 10 || !password))}>
+              <Button type="submit" form="edit-profile-form" loading={save.isPending} disabled={name.trim().length < 2}>
                 Save changes
               </Button>
             </>
@@ -200,22 +196,9 @@ export function ProfilePage() {
             <Field label="Name" required>
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
             </Field>
-            {isResident ? (
-              <>
-                <Field label="Mobile number" hint="You sign in with this number. Changing it moves your sign-in to the new number.">
-                  <Input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
-                </Field>
-                {phoneChanged ? (
-                  <Field label="Current password" required hint="Needed to change your mobile number.">
-                    <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                  </Field>
-                ) : null}
-              </>
-            ) : (
-              <Field label="Phone" hint="Mobile number cannot be changed here.">
-                <Input value={user?.phone || ''} disabled />
-              </Field>
-            )}
+            <Field label="Phone" hint="Mobile number cannot be changed here.">
+              <Input value={user?.phone || ''} disabled />
+            </Field>
           </form>
         </Modal>
       ) : null}
