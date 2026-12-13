@@ -11,6 +11,23 @@ import { asArray } from '../../utils/collections'
 import { monthLabel, thisMonth, todayText } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { printPage } from '../../utils/print'
+import { MessageCircle } from 'lucide-react'
+
+const METHOD = { CASH: 'cash', UPI: 'UPI', BANK_TRANSFER: 'bank transfer', OTHER: 'other' }
+
+// The salary slip as a WhatsApp message, so the employee has their own record of what was paid and why.
+const slipMessage = (p) => [
+  `Hi ${p.employee?.name || ''}, your salary for ${monthLabel(p.month)}${p.property?.name ? ` at ${p.property.name}` : ''}:`,
+  `Earned (${p.payType === 'DAILY' ? `${p.payableDays} days` : `${p.payableDays} of ${p.daysInMonth} days`}): ${formatINR(p.grossPay)}`,
+  p.bonus ? `Bonus: ${formatINR(p.bonus)}` : null,
+  p.deductions ? `Deductions: − ${formatINR(p.deductions)}` : null,
+  p.advanceRecovered ? `Advance taken back: − ${formatINR(p.advanceRecovered)}` : null,
+  `Net pay: ${formatINR(p.netPay)}`,
+  p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${METHOD[p.paymentMethod] || 'other'}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet.',
+].filter(Boolean).join('\n')
+
+const whatsappTo = (phone) => { const d = String(phone || '').replace(/\D/g, ''); return d.length === 10 ? `91${d}` : d.length === 12 && d.startsWith('91') ? d : '' }
+const slipLink = (p) => `https://wa.me/${whatsappTo(p.employee?.phone)}?text=${encodeURIComponent(slipMessage(p))}`
 
 const Stat = ({ label, value, tone }) => (
   <Card className="p-5">
@@ -80,6 +97,7 @@ export function PayrollPage() {
             render: (p) => (
               <div className="flex justify-end gap-3 text-sm">
                 <Link to={`/payroll/${p._id}`} className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Slip</Link>
+                {p.status === 'PAID' && whatsappTo(p.employee?.phone) ? <a href={slipLink(p)} target="_blank" rel="noreferrer" className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>WhatsApp</a> : null}
                 {p.status === 'DRAFT' ? <button type="button" className="font-semibold text-brand hover:underline" onClick={(e) => { e.stopPropagation(); setPayTarget(p) }}>Pay</button> : null}
               </div>
             ),
@@ -130,7 +148,12 @@ export function PayslipPage() {
     <div className="mx-auto max-w-2xl">
       <div className="no-print mb-4 flex justify-between">
         <Link to="/payroll" className="text-sm text-brand hover:underline">← Back to payroll</Link>
-        <Button onClick={printPage}>Print / save as PDF</Button>
+        <div className="flex gap-2">
+          {p.status === 'PAID' ? (
+            <a href={slipLink(p)} target="_blank" rel="noreferrer"><Button variant="secondary"><MessageCircle size={15} /> {whatsappTo(p.employee?.phone) ? 'Send on WhatsApp' : 'Share on WhatsApp'}</Button></a>
+          ) : null}
+          <Button onClick={printPage}>Print / save as PDF</Button>
+        </div>
       </div>
       <Card className="p-8">
         <div className="flex items-start justify-between border-b border-line pb-5">
@@ -157,7 +180,7 @@ export function PayslipPage() {
           <Line label="Net pay" value={p.netPay} strong />
         </div>
         <p className="mt-5 text-sm text-ink-600">
-          {p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${String(p.paymentMethod).replace('_', ' ').toLowerCase()}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet. This is a draft calculation.'}
+          {p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${METHOD[p.paymentMethod] || 'other'}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet. This is a draft calculation.'}
         </p>
       </Card>
     </div>
