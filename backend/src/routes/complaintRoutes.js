@@ -1,4 +1,5 @@
 import express from 'express'
+import { listAssignees } from '../services/complaintService.js'
 
 import {
   createComplaint,
@@ -66,6 +67,14 @@ router.patch(
   validateParams(complaintIdParamSchema),
   validate(updateComplaintSchema),
   updateComplaint
+)
+
+// Who a complaint can be given to
+router.get(
+  '/:complaintId/assignees',
+  protect,
+  validateParams(complaintIdParamSchema),
+  (req, res, next) => listAssignees({ user: req.user, complaintId: req.params.complaintId }).then((data) => res.json({ success: true, data })).catch(next)
 )
 
 // Assign

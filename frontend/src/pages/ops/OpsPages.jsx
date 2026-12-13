@@ -15,6 +15,7 @@ import { useAuthStore } from '../../store/authStore'
 
 const COMPLAINT_CATS = ['ELECTRICAL','PLUMBING','CLEANING','FURNITURE','AC','WIFI','SECURITY','MAINTENANCE','OTHER']
 const PRIORITIES = ['LOW','MEDIUM','HIGH','URGENT']
+const ROLE_WORD = { BUSINESS_OWNER: 'Owner', PROPERTY_MANAGER: 'Manager', STAFF: 'Staff' }
 const CSTATUSES = ['OPEN','ASSIGNED','IN_PROGRESS','RESOLVED','CLOSED','CANCELLED']
 
 export function ComplaintListPage() {
@@ -121,9 +122,10 @@ export function ComplaintDetailPage() {
     onSuccess: () => { toast.success('Status updated.'); qc.invalidateQueries({ queryKey: ['complaint', complaintId] }) },
     onError: (e) => toast.error(e.message),
   })
+  const people = useQuery({ queryKey: ['complaint', complaintId, 'assignees'], queryFn: () => complaintApi.assignees(complaintId), enabled: can(user, PERMISSIONS.MANAGE_COMPLAINTS) })
   const assign = useMutation({
     mutationFn: () => complaintApi.assign(complaintId, { assignedTo }),
-    onSuccess: () => toast.success('Assigned.'),
+    onSuccess: () => { toast.success('Assigned.'); qc.invalidateQueries({ queryKey: ['complaint', complaintId] }) },
     onError: (e) => toast.error(e.message),
   })
   const remove = useMutation({
@@ -156,8 +158,11 @@ export function ComplaintDetailPage() {
           </Field>
           <Field label="Resolution notes"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           <Button onClick={() => change.mutate()} disabled={!status}>Update status</Button>
-          <Field label="Assign to user ID">
-            <Input value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} placeholder="MongoDB user ObjectId" />
+          <Field label="Assign to">
+            <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
+              <option value="">{people.isLoading ? 'Loading…' : 'Choose a person'}</option>
+              {asArray(people.data?.assignees ?? people.data).map((p) => <option key={p._id} value={p._id}>{p.name} · {ROLE_WORD[p.role] || p.role}</option>)}
+            </Select>
           </Field>
           <Button variant="secondary" onClick={() => assign.mutate()} disabled={!assignedTo}>Assign</Button>
         </Card>

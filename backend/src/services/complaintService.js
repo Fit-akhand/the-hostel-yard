@@ -870,6 +870,20 @@ export const deleteComplaint = async ({
 |--------------------------------------------------------------------------
 */
 
+// The people a complaint can be given to: the owner and the managers and staff of its property.
+export const listAssignees = async ({ user, complaintId }) => {
+  const complaint = await Complaint.findOne({ _id: complaintId, organization: user.organization }).select('property')
+  if (!complaint) throw createError('Complaint not found.', 404)
+  const [managers, staff, owners] = await Promise.all([
+    PropertyManagerAssignment.find({ property: complaint.property, status: 'ACTIVE' }).select('manager').lean(),
+    StaffAssignment.find({ property: complaint.property, status: 'ACTIVE' }).select('staff').lean(),
+    User.find({ organization: user.organization, role: 'BUSINESS_OWNER', status: 'ACTIVE' }).select('_id').lean(),
+  ])
+  const ids = [...new Set([...managers.map((m) => m.manager), ...staff.map((s) => s.staff), ...owners.map((o) => o._id)].map(String))]
+  const users = await User.find({ _id: { $in: ids }, organization: user.organization }).select('name role').sort({ name: 1 }).lean()
+  return { assignees: users.map((u) => ({ _id: u._id, name: u.name, role: u.role })) }
+}
+
 export const assignComplaint = async ({
   user,
   complaintId,

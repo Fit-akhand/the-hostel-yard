@@ -191,6 +191,7 @@ export const expenseApi = {
 }
 
 export const complaintApi = {
+  assignees: (id) => get(`/complaints/${id}/assignees`),
   list: async (params) => {
     const payload = unwrap(await apiClient.get('/complaints', { params }))
     return asArray(payload, 'complaints')
