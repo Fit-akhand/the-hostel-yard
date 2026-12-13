@@ -134,12 +134,17 @@ export function ProfilePage() {
   const setUser = useAuthStore((s) => s.setUser)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
+  const [phone, setPhone] = useState(user?.phone || '')
+  const [password, setPassword] = useState('')
+  const isResident = user?.role === 'TENANT'
+  const phoneChanged = isResident && phone.trim() !== (user?.phone || '')
 
   const save = useMutation({
-    mutationFn: () => authApi.updateMe({ name: name.trim() }),
+    mutationFn: () => authApi.updateMe({ name: name.trim(), ...(phoneChanged ? { phone: phone.trim(), currentPassword: password } : {}) }),
     onSuccess: (updated) => {
       if (updated) setUser(updated)
       toast.success('Profile updated.')
+      setPassword('')
       setEditing(false)
     },
     onError: (err) => toast.error(err.message),
@@ -151,7 +156,7 @@ export function ProfilePage() {
         title="Profile"
         actions={
           !user?.isDemo && !user?.isMaintenance ? (
-            <Button variant="secondary" onClick={() => { setName(user?.name || ''); setEditing(true) }}>
+            <Button variant="secondary" onClick={() => { setName(user?.name || ''); setPhone(user?.phone || ''); setPassword(''); setEditing(true) }}>
               Edit profile
             </Button>
           ) : null
@@ -177,7 +182,7 @@ export function ProfilePage() {
           footer={
             <>
               <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-              <Button type="submit" form="edit-profile-form" loading={save.isPending} disabled={name.trim().length < 2}>
+              <Button type="submit" form="edit-profile-form" loading={save.isPending} disabled={name.trim().length < 2 || (phoneChanged && (phone.replace(/\D/g, '').length < 10 || !password))}>
                 Save changes
               </Button>
             </>
@@ -195,9 +200,22 @@ export function ProfilePage() {
             <Field label="Name" required>
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
             </Field>
-            <Field label="Phone" hint="Mobile number cannot be changed here.">
-              <Input value={user?.phone || ''} disabled />
-            </Field>
+            {isResident ? (
+              <>
+                <Field label="Mobile number" hint="You sign in with this number. Changing it moves your sign-in to the new number.">
+                  <Input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
+                </Field>
+                {phoneChanged ? (
+                  <Field label="Current password" required hint="Needed to change your mobile number.">
+                    <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  </Field>
+                ) : null}
+              </>
+            ) : (
+              <Field label="Phone" hint="Mobile number cannot be changed here.">
+                <Input value={user?.phone || ''} disabled />
+              </Field>
+            )}
           </form>
         </Modal>
       ) : null}

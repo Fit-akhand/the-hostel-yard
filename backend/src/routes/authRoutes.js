@@ -92,7 +92,7 @@ router.post(
 )
 
 router.get('/me', protect, getMe)
-router.patch('/me', protect, validate(z.object({ name: z.string().trim().min(2, 'Enter at least 2 characters.').max(100) }).strict()), updateMe)
+router.patch('/me', protect, validate(z.object({ name: z.string().trim().min(2, 'Enter at least 2 characters.').max(100), phone: z.string().trim().min(10).max(20).optional(), currentPassword: z.string().max(200).optional() }).strict()), updateMe)
 
 router.get('/me/photo/info', protect, async (req, res, next) => {
   try {

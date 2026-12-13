@@ -10,6 +10,14 @@ const PICTURES = ['image/jpeg', 'image/png', 'image/webp']
 const load = async (tenantId) => Tenant.findById(tenantId).select('+profilePicture')
 const plain = (picture) => picture?.toObject?.() || picture
 
+// The photo taken at booking time. It is the profile picture until the resident adds their own, and it is never
+// removed or replaced by that: removing their own picture shows it again.
+const livePhoto = async (tenantId) => {
+  const tenant = await Tenant.findById(tenantId).select('kyc.documents')
+  const doc = [...(tenant?.kyc?.documents || [])].reverse().find((d) => d.kind === 'PHOTO' && d.mimeType?.startsWith('image/'))
+  return doc ? { doc: plain(doc), at: doc.uploadedAt || new Date(0) } : null
+}
+
 export const myPictureInfo = async (user) => {
   const tenant = await tenantForUser(user)
   return { updatedAt: tenant.profilePictureAt || null }
@@ -54,6 +62,8 @@ export const userPictureInfo = async (user) => {
   if (user.role === 'TENANT') {
     const tenant = await tenantForUser(user).catch(() => null)
     if (tenant?.profilePictureAt) return { updatedAt: tenant.profilePictureAt }
+    const live = tenant ? await livePhoto(tenant._id) : null
+    if (live) return { updatedAt: live.at, isLivePhoto: true }
   }
   const doc = await User.findById(user._id).select('profilePictureAt').lean()
   return { updatedAt: doc?.profilePictureAt || null }
@@ -65,6 +75,8 @@ export const userPicture = async (user) => {
     if (tenant) {
       const t = await load(tenant._id)
       if (t?.profilePicture?.storage) return plain(t.profilePicture)
+      const live = await livePhoto(tenant._id)
+      if (live) return live.doc
     }
   }
   const doc = await User.findById(user._id).select('+profilePicture')

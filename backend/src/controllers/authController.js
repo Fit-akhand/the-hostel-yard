@@ -82,6 +82,8 @@ export const login = async (req, res, next) => {
 }
 
 import User from '../models/User.js'
+import bcrypt from 'bcryptjs'
+import { planPhoneChange, saveWithPhone } from '../services/tenantContactService.js'
 import Tenant from '../models/Tenant.js'
 
 const serializeUser = (user) => ({
@@ -118,6 +120,21 @@ export const updateMe = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Maintenance access is view-only.' })
     }
     const name = String(req.body.name || '').trim()
+    // A resident may also change the mobile number they sign in with. The password is asked first, because
+    // anyone holding an open session on a lent phone could otherwise take the account over.
+    if (req.body.phone !== undefined && req.user.role === 'TENANT') {
+      const tenant = await Tenant.findOne({ user: req.user._id })
+      if (!tenant) return res.status(404).json({ success: false, message: 'No resident record is linked to your account.' })
+      if (String(req.body.phone).trim() !== tenant.phone) {
+        const account = await User.findById(req.user._id).select('+passwordHash')
+        if (!req.body.currentPassword || !account?.passwordHash || !(await bcrypt.compare(String(req.body.currentPassword), account.passwordHash))) {
+          return res.status(400).json({ success: false, message: 'Enter your current password to change your mobile number.' })
+        }
+        const change = await planPhoneChange(tenant, req.body.phone)
+        tenant.name = name
+        await saveWithPhone(tenant, change)
+      }
+    }
     const updated = await User.findByIdAndUpdate(
       req.user._id,
       { $set: { name } },

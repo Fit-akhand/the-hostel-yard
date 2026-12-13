@@ -1130,6 +1130,29 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700011122' })
     assert.equal((await User.findById(account._id)).phone, '9700011122')
 
+    // The resident changes their own name and number: the password is needed for the number.
+    await User.updateOne({ _id: account._id }, { status: 'ACTIVE' })
+    const { generateAccessToken } = await import('../src/utils/token.js')
+    who.resident = generateAccessToken(await User.findById(account._id))
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Self Named', phone: '9700055566' })).status, 400)
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Self Named', phone: '9700055566', currentPassword: 'wrong-pass' })).status, 400)
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Self Named', phone: '9700099999', currentPassword: 'Move-Number-1' })).status, 409)
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Self Named', phone: '9700055566', currentPassword: 'Move-Number-1' })).status, 200)
+    assert.deepEqual([(await User.findById(account._id)).phone, (await Tenant.findById(ids.tenant)).phone, (await Tenant.findById(ids.tenant)).name], ['9700055566', '9700055566', 'Self Named'])
+    assert.equal(await signIn('9700055566'), 200)
+    // Until the resident adds their own picture, the photo taken at booking is their profile picture.
+    await Tenant.updateOne({ _id: ids.tenant }, { $set: { profilePictureAt: null } })
+    await User.updateOne({ _id: account._id }, { $set: { profilePictureAt: null } })
+    await Tenant.updateOne({ _id: ids.tenant }, { $push: { 'kyc.documents': { kind: 'PHOTO', storage: 'database', mimeType: 'image/jpeg', uploadedAt: new Date('2026-12-01') } } })
+    const info = await ok('resident', 'GET', '/auth/me/photo/info')
+    assert.deepEqual([info.isLivePhoto, Boolean(info.updatedAt)], [true, true])
+    // Their own picture takes over, and the booking photo stays on file.
+    await Tenant.updateOne({ _id: ids.tenant }, { $set: { profilePictureAt: new Date() } })
+    assert.equal((await ok('resident', 'GET', '/auth/me/photo/info')).isLivePhoto, undefined)
+    assert.ok((await Tenant.findById(ids.tenant)).kyc.documents.some((d) => d.kind === 'PHOTO'))
+    await Tenant.updateOne({ _id: ids.tenant }, { $set: { profilePictureAt: null }, $pull: { 'kyc.documents': { kind: 'PHOTO', storage: 'database', fileId: null } } })
+    await ok('owner', 'PUT', `/tenants/${ids.tenant}`, { phone: '9700011122' })
+
     // A waiting invitation sent to the old number stops working.
     await User.updateOne({ _id: account._id }, { status: 'INVITED' })
     const invite = await TenantInvitation.create({ organization: kept.organization, property: kept.property, tenant: kept._id, user: account._id, tokenHash: 'e2e-old-link', status: 'PENDING', invitedBy: owner._id, expiresAt: new Date(Date.now() + 86400000) })
