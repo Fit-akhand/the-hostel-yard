@@ -585,7 +585,7 @@ export function ExpenseFormPage() {
                 {EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}
               </Select>
             </Field>
-            <Field label="Date"><Input type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
+            <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
             <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
             <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           </div>

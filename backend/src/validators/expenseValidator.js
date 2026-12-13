@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import { todayInIndia } from '../utils/passRules.js'
+
+// An expense is money already spent, so its date cannot be after today (India time).
+const notInFuture = (date) => !date || todayInIndia(date) <= todayInIndia()
+const FUTURE = { message: 'The expense date cannot be after today.' }
 
 // --------------------------------------------------
 // EXPENSE ID
@@ -71,7 +76,7 @@ export const createExpenseSchema = z.object({
     message: 'Invalid payment method',
   }),
 
-  expenseDate: z.coerce.date(),
+  expenseDate: z.coerce.date().refine(notInFuture, FUTURE),
 
   paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 
@@ -146,7 +151,7 @@ export const updateExpenseSchema = z
       })
       .optional(),
 
-    expenseDate: z.coerce.date().optional(),
+    expenseDate: z.coerce.date().refine(notInFuture, FUTURE).optional(),
 
     paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 

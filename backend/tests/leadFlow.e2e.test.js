@@ -326,6 +326,9 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
 
     const spend = (amount, expenseDate) => ok('staff', 'POST', '/expenses', { propertyId: ids.property, category: 'GROCERY', amount, paymentMethod: 'CASH', expenseDate })
     await spend(500, today)
+    // Money cannot be spent on a day that has not come yet.
+    const tomorrow = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10)
+    assert.equal((await call('staff', 'POST', '/expenses', { propertyId: ids.property, category: 'GROCERY', amount: 100, paymentMethod: 'CASH', expenseDate: tomorrow })).status, 400)
     await spend(300, monthStart)
     await spend(1000, lastMonth)
     const spent = await ok('owner', 'GET', '/dashboard/overview')
