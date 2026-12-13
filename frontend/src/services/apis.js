@@ -331,6 +331,7 @@ export const attendanceApi = {
   sheet: (params) => getList('/attendance', params, 'sheet'),
   save: (body) => mutate('put', '/attendance', body),
   month: (params) => getList('/attendance/month', params, 'records'),
+  register: (params) => get('/attendance/register', params),
 }
 
 export const payrollApi = {

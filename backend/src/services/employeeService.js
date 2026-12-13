@@ -185,6 +185,30 @@ export const getMonthAttendance = async ({ user, employeeId, month }) => {
   return Attendance.find({ employee: employeeId, date: { $gte: `${month}-01`, $lte: `${month}-31` } }).sort({ date: 1 }).lean()
 }
 
+// The month's register: everyone who worked in the month, with each day's mark, for a CSV.
+export const getAttendanceRegister = async ({ user, propertyId, month }) => {
+  const properties = await visibleProperties(user, propertyId)
+  const where = { organization: user.organization, ...(properties ? { property: { $in: properties } } : {}) }
+  const first = `${month}-01`
+  const last = `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`
+  const employees = await Employee.find({ ...where, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] })
+    .populate('property', 'name').sort({ name: 1 }).lean()
+  const records = await Attendance.find({ ...where, employee: { $in: employees.map((e) => e._id) }, date: { $gte: first, $lte: last } }).select('employee date status').lean()
+  const marks = new Map()
+  for (const r of records) {
+    const key = String(r.employee)
+    if (!marks.has(key)) marks.set(key, {})
+    marks.get(key)[r.date] = r.status
+  }
+  return {
+    month, first, last, today: todayInIndia(),
+    rows: employees.map((e) => ({
+      employeeId: e._id, name: e.name, designation: e.designation, propertyName: e.property?.name || null,
+      joinDate: e.joinDate, leftDate: e.leftDate || null, weeklyOff: e.weeklyOff, marks: marks.get(String(e._id)) || {},
+    })),
+  }
+}
+
 // -------------------------------------------------------------- adjustments
 
 export const listAdjustments = async ({ user, employeeId, month }) => {

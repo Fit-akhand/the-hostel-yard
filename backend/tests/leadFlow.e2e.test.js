@@ -2196,6 +2196,12 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const employeeId = hired.employee?._id || hired._id
     await ok('manager', 'POST', '/payroll/adjustments', { employeeId, type: 'ADVANCE', amount: 4000, reason: 'Rent at home', date: today, paymentMethod: 'UPI' })
     await ok('manager', 'POST', '/payroll/adjustments', { employeeId, type: 'BONUS', amount: 1000, date: today })
+    await ok('manager', 'PUT', '/attendance', { date: today, entries: [{ employeeId, status: 'HALF_DAY' }] })
+    const register = await ok('manager', 'GET', `/attendance/register?month=${month}`)
+    const line = register.rows.find((r) => r.name === 'Ramesh Cook')
+    assert.equal(line.marks[today], 'HALF_DAY', 'the month register has each day marked')
+    assert.equal(line.propertyName, 'E2E House')
+    assert.equal((await call('manager', 'GET', '/attendance/register?month=2026-13')).status, 400)
     const advanceExpense = await Expense.findOne({ paidTo: 'Ramesh Cook', description: /^Advance/ })
     assert.deepEqual([advanceExpense.amount, advanceExpense.category, advanceExpense.paymentMethod], [4000, 'SALARY', 'UPI'], 'an advance leaves the cash the day it is given')
 

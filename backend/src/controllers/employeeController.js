@@ -18,6 +18,7 @@ export const setEmployeeStatus = handle((req) => svc.setEmployeeStatus({ user: r
 
 export const getAttendanceSheet = handle((req) => svc.getAttendanceSheet({ user: req.user, ...req.validatedQuery }).then((sheet) => ({ sheet })))
 export const saveAttendance = handle((req) => svc.saveAttendance({ user: req.user, ...req.body }), { message: 'Attendance saved.' })
+export const getAttendanceRegister = handle((req) => svc.getAttendanceRegister({ user: req.user, ...req.validatedQuery }))
 export const getMonthAttendance = handle((req) => svc.getMonthAttendance({ user: req.user, ...req.validatedQuery }).then((records) => ({ records })))
 
 export const listAdjustments = handle((req) => svc.listAdjustments({ user: req.user, ...req.validatedQuery }).then((adjustments) => ({ adjustments })))

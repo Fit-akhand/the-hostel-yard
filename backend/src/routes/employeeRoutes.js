@@ -16,6 +16,7 @@ export const attendanceRouter = express.Router()
 attendanceRouter.use(protect)
 attendanceRouter.get('/', validateQuery(v.attendanceSheetQuerySchema), c.getAttendanceSheet)
 attendanceRouter.put('/', validate(v.saveAttendanceSchema), c.saveAttendance)
+attendanceRouter.get('/register', validateQuery(v.attendanceRegisterQuerySchema), c.getAttendanceRegister)
 attendanceRouter.get('/month', validateQuery(v.monthAttendanceQuerySchema), c.getMonthAttendance)
 
 export const payrollRouter = express.Router()

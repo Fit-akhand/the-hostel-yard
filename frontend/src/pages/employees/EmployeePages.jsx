@@ -8,10 +8,12 @@ import { Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
-import { daysInMonth, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
+import { daysInMonth, monthLabel, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
+import { downloadCsv } from '../../utils/csv'
+import { registerColumns, registerRows } from '../../utils/attendanceRegister'
 import { PERMISSIONS } from '../../config/permissions'
 
 const DESIGNATIONS = ['Cook', 'Cleaner', 'Security guard', 'Warden', 'Manager', 'Electrician', 'Plumber', 'Driver', 'Helper']
@@ -309,6 +311,16 @@ export function AttendancePage() {
   useEffect(() => { setPropertyId(current || '') }, [current])
   const [date, setDate] = useState(todayText())
   const [marks, setMarks] = useState({})
+  const [downloading, setDownloading] = useState(false)
+  // The whole month of the chosen day, one column a day, for the chosen property or all of them.
+  const downloadMonth = async () => {
+    setDownloading(true)
+    try {
+      const register = await attendanceApi.register({ month: date.slice(0, 7), ...(propertyId ? { propertyId } : {}) })
+      if (!register.rows.length) toast.error('Nobody worked in that month.')
+      else downloadCsv(`attendance-${register.month}`, registerColumns(register), registerRows(register))
+    } catch (e) { toast.error(e.message) } finally { setDownloading(false) }
+  }
   const sheet = useQuery({
     queryKey: ['attendance', propertyId, date],
     queryFn: () => attendanceApi.sheet({ date, ...(propertyId ? { propertyId } : {}) }),
@@ -326,7 +338,12 @@ export function AttendancePage() {
 
   return (
     <div>
-      <PageHeader title="Attendance" description="Mark who came today. Days left blank count as present for monthly salaries." actions={<Button loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button>} />
+      <PageHeader title="Attendance" description="Mark who came today. Days left blank count as present for monthly salaries." actions={(
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" loading={downloading} onClick={downloadMonth}>Download {monthLabel(date.slice(0, 7))} (CSV)</Button>
+          <Button loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button>
+        </div>
+      )} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
           <option value="">All properties</option>

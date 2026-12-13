@@ -11,7 +11,8 @@ import { asArray } from '../../utils/collections'
 import { monthLabel, thisMonth, todayText } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { printPage } from '../../utils/print'
-import { MessageCircle } from 'lucide-react'
+import { Download, MessageCircle } from 'lucide-react'
+import { downloadCsv } from '../../utils/csv'
 
 const METHOD = { CASH: 'cash', UPI: 'UPI', BANK_TRANSFER: 'bank transfer', OTHER: 'other' }
 
@@ -25,6 +26,19 @@ const slipMessage = (p) => [
   `Net pay: ${formatINR(p.netPay)}`,
   p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${METHOD[p.paymentMethod] || 'other'}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet.',
 ].filter(Boolean).join('\n')
+
+// The month's salaries for the accountant: days, money and how each was paid.
+const downloadSalaries = (month, rows) => downloadCsv(`salaries-${month}`, [
+  ['name', 'Employee'], ['designation', 'Role'], ['property', 'Property'], ['days', 'Days paid'], ['daysInMonth', 'Days in month'],
+  ['presentDays', 'Present'], ['halfDays', 'Half days'], ['absentDays', 'Absent'], ['paidLeaves', 'Paid leave'],
+  ['grossPay', 'Earned (₹)'], ['bonus', 'Bonus (₹)'], ['deductions', 'Deductions (₹)'], ['advanceRecovered', 'Advance taken back (₹)'], ['netPay', 'Net pay (₹)'],
+  ['status', 'Status'], ['paidOn', 'Paid on'], ['method', 'Paid by'], ['reference', 'Reference'],
+], rows.map((p) => ({
+  name: p.employee?.name, designation: p.employee?.designation, property: p.property?.name, days: p.payableDays, daysInMonth: p.daysInMonth,
+  presentDays: p.presentDays, halfDays: p.halfDays, absentDays: p.absentDays, paidLeaves: p.paidLeaves,
+  grossPay: Math.round(p.grossPay || 0), bonus: Math.round(p.bonus || 0), deductions: Math.round(p.deductions || 0), advanceRecovered: Math.round(p.advanceRecovered || 0), netPay: Math.round(p.netPay || 0),
+  status: p.status === 'PAID' ? 'Paid' : 'To pay', paidOn: p.paidOn ? formatDate(p.paidOn) : '', method: p.status === 'PAID' ? METHOD[p.paymentMethod] || 'other' : '', reference: p.reference || '',
+})))
 
 const whatsappTo = (phone) => { const d = String(phone || '').replace(/\D/g, ''); return d.length === 10 ? `91${d}` : d.length === 12 && d.startsWith('91') ? d : '' }
 const slipLink = (p) => `https://wa.me/${whatsappTo(p.employee?.phone)}?text=${encodeURIComponent(slipMessage(p))}`
@@ -71,7 +85,12 @@ export function PayrollPage() {
       <PageHeader
         title="Payroll"
         description="Salaries are worked out from attendance, advances, deductions and bonuses."
-        actions={<Button loading={generate.isPending} onClick={() => generate.mutate()}>{rows.length ? 'Recalculate salaries' : 'Calculate salaries'}</Button>}
+        actions={(
+          <div className="flex flex-wrap gap-2">
+            {rows.length ? <Button variant="secondary" onClick={() => downloadSalaries(month, rows)}><Download size={15} /> Download (CSV)</Button> : null}
+            <Button loading={generate.isPending} onClick={() => generate.mutate()}>{rows.length ? 'Recalculate salaries' : 'Calculate salaries'}</Button>
+          </div>
+        )}
       />
       <div className="mb-4 max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
