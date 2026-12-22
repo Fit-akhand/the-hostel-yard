@@ -5,7 +5,6 @@ import Allocation from '../models/Allocation.js'
 import PaymentSettings from '../models/PaymentSettings.js'
 import StaffAssignment from '../models/StaffAssignment.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
-import { PERMISSIONS } from '../constants/permissions.js'
 import { applyAdvancesFor } from './advanceService.js'
 
 const createError = (message, statusCode) => {
@@ -303,111 +302,7 @@ if (user.role !== 'PROPERTY_MANAGER') {
   return rentPlans
 }
 
-export const getRentDues = async ({
-  user,
-  tenantId,
-  status,
-}) => {
-  const filter = {
-    organization: user.organization,
-  }
-
-  if (tenantId) {
-    filter.tenant = tenantId
-  }
-
-  if (status) {
-    filter.status = status
-  }
-
-  let dues =
-    await RentDue.find(filter)
-      .populate(
-        'tenant',
-        'name phone email status profilePictureAt'
-      )
-      .populate(
-        'property',
-        'name type city state'
-      )
-      .populate(
-        'rentPlan',
-        'monthlyRent dueDay'
-      )
-      .sort({
-        dueDate: -1,
-      })
-
-  // A tenant only ever sees their own rent.
-  if (user.role === 'TENANT') {
-    const own = await Tenant.findOne({ user: user._id, organization: user.organization }).select('_id')
-    return dues.filter((due) => String(due.tenant?._id) === String(own?._id))
-  }
-
-  if (user.role === 'BUSINESS_OWNER') {
-  return dues
-}
-
-if (user.role === 'STAFF') {
-  const assignments =
-    await StaffAssignment.find({
-      staff: user._id,
-      status: 'ACTIVE',
-    }).select('property permissions')
-
-  const propertyIds =
-    assignments
-      .filter((assignment) =>
-        assignment.permissions.includes(
-          PERMISSIONS.VIEW_DUES
-        )
-      )
-      .map((assignment) =>
-        assignment.property.toString()
-      )
-
-  if (!propertyIds.length) {
-    throw createError(
-      'You are not authorized to view rent dues.',
-      403
-    )
-  }
-
-  dues = dues.filter((due) =>
-    propertyIds.includes(
-      due.property._id.toString()
-    )
-  )
-
-  return dues
-}
-
-if (user.role !== 'PROPERTY_MANAGER') {
-  throw createError(
-    'You are not authorized to view rent dues.',
-    403
-  )
-}
-
-  const assignments =
-    await PropertyManagerAssignment.find({
-      manager: user._id,
-      status: 'ACTIVE',
-    }).select('property')
-
-  const propertyIds = assignments.map(
-    (assignment) =>
-      assignment.property.toString()
-  )
-
-  dues = dues.filter((due) =>
-    propertyIds.includes(
-      due.property._id.toString()
-    )
-  )
-
-  return dues
-}
+export { findDues as getRentDues } from './moneyListService.js'
 
 // --------------------------------------------------
 // GET TENANT RENT PAYMENT INFO

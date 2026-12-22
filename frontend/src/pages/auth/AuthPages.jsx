@@ -107,6 +107,7 @@ export function LoginPage() {
           First-time setup
         </Link>
       </div>
+      <p className="mt-4 text-center text-xs text-ink-500"><Link to="/privacy" className="underline-offset-4 hover:underline">Privacy</Link> · <Link to="/terms" className="underline-offset-4 hover:underline">Terms</Link></p>
 
       <InstallTip />
 

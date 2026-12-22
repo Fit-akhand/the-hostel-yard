@@ -15,6 +15,7 @@ import { DataTable } from '../../components/tables/DataTable'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { MoveOutCard, SecurityAdjustCard } from './MoveOutCard'
+import { DeleteAccountCard } from '../../components/people/DeleteAccountCard'
 import { asArray } from '../../utils/collections'
 import { useEffect, useState } from 'react'
 
@@ -343,5 +344,11 @@ export function TenantNotificationsPage() {
 }
 
 export function TenantProfilePage() {
-  return <ProfilePage />
+  const user = useAuthStore((s) => s.user)
+  return (
+    <div className="grid gap-4">
+      <ProfilePage />
+      {user?.isDemo || user?.isMaintenance ? null : <div className="max-w-xl"><DeleteAccountCard /></div>}
+    </div>
+  )
 }

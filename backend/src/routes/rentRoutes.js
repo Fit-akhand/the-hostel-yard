@@ -11,12 +11,14 @@ import {
 
 import { protect } from '../middlewares/authMiddleware.js'
 import { z } from 'zod'
-import { handle, idParam } from '../utils/http.js'
+import { handle, idParam, objectId } from '../utils/http.js'
+import { duesByMonth, getDue, listDuesPage } from '../services/moneyListService.js'
 import { saveTenantRentPlan } from '../services/rentPlanEditService.js'
 
 import {
   validate,
   validateParams,
+  validateQuery,
 } from '../middlewares/validateMiddleware.js'
 
 import {
@@ -84,10 +86,36 @@ router.get(
   getTenantRentPaymentInfo
 )
 
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.').optional()
+const pageQuery = {
+  page: z.coerce.number().int().min(1).max(100000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+}
+
+router.get('/dues/months', protect, validateQuery(z.object({ propertyId: objectId.optional(), upto: month })), handle(
+  (req) => duesByMonth({ user: req.user, ...req.validatedQuery })
+))
+
+// With `page` the answer is one page of the list; without it, every bill (used for one resident).
 router.get(
   '/dues',
   protect,
-  getRentDues
+  validateQuery(z.object({
+    ...pageQuery,
+    propertyId: objectId.optional(),
+    tenantId: objectId.optional(),
+    status: z.enum(['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED']).optional(),
+    month,
+    upto: month,
+    search: z.string().trim().max(100).optional(),
+  })),
+  (req, res, next) => (req.validatedQuery.page
+    ? handle(() => listDuesPage({ user: req.user, ...req.validatedQuery }))(req, res, next)
+    : getRentDues(req, res, next))
 )
+
+router.get('/dues/:rentDueId', protect, validateParams(rentDueIdParamSchema), handle(
+  (req) => getDue({ user: req.user, rentDueId: req.params.rentDueId })
+))
 
 export default router

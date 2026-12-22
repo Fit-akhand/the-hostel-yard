@@ -17,6 +17,7 @@ import { cancelMine, decideMine, inviteGuest, listMyPasses } from '../services/g
 import { decisionSchema, visitSchema } from './guestPassRoutes.js'
 import { askForExtension, getMyExtension, withdrawExtension } from '../services/extensionService.js'
 import { askSecurityAdjust, getMySecurityAdjust, withdrawSecurityAdjust } from '../services/securityAdjustService.js'
+import { askAccountDeletion, getMyDeletionRequest, withdrawAccountDeletion } from '../services/accountDeletionService.js'
 import { idParam } from '../utils/http.js'
 
 // Self-service for signed-in residents. Everything here works on the resident's own record only.
@@ -61,6 +62,11 @@ router.get('/security-adjust', handle((req) => getMySecurityAdjust(req.user)))
 router.post('/security-adjust', validate(z.object({ message: z.string().trim().max(500).optional() }).strict()), handle((req) => askSecurityAdjust(req.user, req.body), { status: 201, message: 'Request sent.' }))
 router.post('/security-adjust/:id/withdraw', validateParams(idParam()), handle((req) => withdrawSecurityAdjust(req.user, req.params.id), { message: 'Request taken back.' }))
 router.post('/extension/:id/withdraw', validateParams(idParam()), handle((req) => withdrawExtension(req.user, req.params.id), { message: 'Request taken back.' }))
+
+// Asking for the account to be deleted.
+router.get('/deletion-request', handle((req) => getMyDeletionRequest(req.user)))
+router.post('/deletion-request', validate(z.object({ message: z.string().trim().max(500).optional() }).strict()), handle((req) => askAccountDeletion(req.user, req.body), { status: 201, message: 'Request sent.' }))
+router.post('/deletion-request/:id/withdraw', validateParams(idParam()), handle((req) => withdrawAccountDeletion(req.user, req.params.id), { message: 'Request taken back.' }))
 
 // Guests: approve or decline requests, and invite your own guests.
 router.get('/guests', handle((req) => listMyPasses(req.user)))

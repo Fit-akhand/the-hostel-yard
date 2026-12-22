@@ -34,8 +34,10 @@ function Row({ due, open, onToggle }) {
 }
 
 // Rent months as a list that opens in place: tap a name and the details slide down under it.
-export function DueList({ dues, all = dues, resetKey }) {
-  const [open, setOpen] = useState(null)
+// Give `more` ({ left, loading, onMore }) when the server sends the list a page at a time.
+export function DueList({ dues, all = dues, resetKey, more, onOpen }) {
+  const [open, setOpenRow] = useState(null)
+  const setOpen = (id) => { setOpenRow(id); onOpen?.(id) }
   const [shown, setShown] = useState(STEP)
   useEffect(() => { setShown(STEP) }, [resetKey])
   // The open one stays where it is, even when a payment moves it out of the chosen filter.
@@ -45,9 +47,10 @@ export function DueList({ dues, all = dues, resetKey }) {
   return (
     <div className="grid grid-cols-1 gap-2">
       <ul className="grid grid-cols-1 gap-2">
-        {rows.slice(0, shown).map((due) => <Row key={due.rentDueId} due={due} open={open === due.rentDueId} onToggle={() => setOpen(open === due.rentDueId ? null : due.rentDueId)} />)}
+        {(more ? rows : rows.slice(0, shown)).map((due) => <Row key={due.rentDueId} due={due} open={open === due.rentDueId} onToggle={() => setOpen(open === due.rentDueId ? null : due.rentDueId)} />)}
       </ul>
-      {rows.length > shown ? <Button type="button" variant="secondary" onClick={() => setShown((n) => n + STEP)}>Show more ({rows.length - shown} left)</Button> : null}
+      {more?.left ? <Button type="button" variant="secondary" loading={more.loading} onClick={more.onMore}>Show more ({more.left} left)</Button> : null}
+      {!more && rows.length > shown ? <Button type="button" variant="secondary" onClick={() => setShown((n) => n + STEP)}>Show more ({rows.length - shown} left)</Button> : null}
     </div>
   )
 }

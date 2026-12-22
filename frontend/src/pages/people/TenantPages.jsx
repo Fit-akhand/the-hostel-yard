@@ -505,7 +505,7 @@ export function TenantDetailPage() {
         ) : hasAccount ? (
           <div className="grid gap-2 text-sm leading-6 text-ink-600">
             <p>{t?.name} already has an account. This <strong className="text-ink-950">erases the old password</strong>, signs them out, and makes a one-time link to create a new password.</p>
-            <p>{user?.role === ROLES.BUSINESS_OWNER ? 'They cannot sign in until they open the link and set the new password. Send it on WhatsApp.' : 'Only the owner can do this. The resident can also use “Forgot password” on the sign-in page.'}</p>
+            <p>{[ROLES.BUSINESS_OWNER, ROLES.PROPERTY_MANAGER].includes(user?.role) ? 'They cannot sign in until they open the link and set the new password. Send it on WhatsApp.' : 'Only the owner or a manager can do this. The resident can also use “Forgot password” on the sign-in page.'}</p>
           </div>
         ) : (
           <p className="text-sm text-ink-600">This makes a one-time link for {t?.name} to set a password and open the resident portal. No e-mail is needed: send it on WhatsApp. The link works for 3 days, and you can create a new one any time before it is used.</p>

@@ -37,6 +37,7 @@ import {
 
 import { z } from 'zod'
 import { handle, objectId } from '../utils/http.js'
+import { listPaymentsPage } from '../services/moneyListService.js'
 import { listCollectable } from '../services/collectionService.js'
 import { collectMany } from '../services/lumpPaymentService.js'
 import { adjustDue, adjustFromSecurity } from '../services/dueAdjustmentService.js'
@@ -55,7 +56,9 @@ router.get(
   validateQuery(
     paymentListQuerySchema
   ),
-  getPayments
+  (req, res, next) => (req.validatedQuery.page
+    ? handle(() => listPaymentsPage({ user: req.user, ...req.validatedQuery }))(req, res, next)
+    : getPayments(req, res, next))
 )
 
 // --------------------------------------------------

@@ -46,6 +46,9 @@ const RentPage = page(() => import('../pages/finance/FinancePages'), 'RentPage')
 const RentPlanCreatePage = page(() => import('../pages/finance/FinancePages'), 'RentPlanCreatePage')
 const PaymentSettingsPage = page(() => import('../pages/finance/PaymentSettingsPage'), 'PaymentSettingsPage')
 const PricesPage = page(() => import('../pages/pricing/PricesPage'), 'PricesPage')
+const PrivacyPage = page(() => import('../pages/public/LegalPages'), 'PrivacyPage')
+const TermsPage = page(() => import('../pages/public/LegalPages'), 'TermsPage')
+const DeletionRequestsPage = page(() => import('../pages/settings/DeletionRequestsPage'), 'DeletionRequestsPage')
 const ChangeLogPage = page(() => import('../pages/settings/ChangeLogPage'), 'ChangeLogPage')
 const MaintenancePage = page(() => import('../pages/settings/MaintenancePage'), 'MaintenancePage')
 const ReservePage = page(() => import('../pages/public/ReservePages'), 'ReservePage')
@@ -162,6 +165,8 @@ export function AppRoutes() {
         </Route>
 
         {/* Opened from a link or QR code, without signing in */}
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route path="/visit/:code" element={<VisitRequestPage />} />
         <Route path="/pass/:token" element={<PassPage />} />
         <Route path="/guest/:token" element={<GuestApprovePage />} />
@@ -280,6 +285,7 @@ export function AppRoutes() {
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD]} />}>
                 <Route path="/prices" element={<PricesPage />} />
                 <Route path="/change-log" element={<ChangeLogPage />} />
+                <Route path="/deletion-requests" element={<DeletionRequestsPage />} />
                 <Route path="/maintenance-access" element={<MaintenancePage />} />
               </Route>
 

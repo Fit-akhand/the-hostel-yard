@@ -79,6 +79,7 @@ export const NAV_GROUPS = [
       { to: '/notification-settings', label: 'Reminders & alerts', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/organization', label: 'Organization', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/change-log', label: 'Change log', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
+      { to: '/deletion-requests', label: 'Deletion requests', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/maintenance-access', label: 'Maintenance access', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/profile', label: 'Profile' },
     ],

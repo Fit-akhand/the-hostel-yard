@@ -138,6 +138,8 @@ rentDueSchema.index({
 
 // Reports read one month's bills for a set of properties.
 rentDueSchema.index({ organization: 1, property: 1, billingMonth: 1 })
+// The rent list, newest first.
+rentDueSchema.index({ organization: 1, dueDate: -1 })
 
 const RentDue = mongoose.model(
   'RentDue',

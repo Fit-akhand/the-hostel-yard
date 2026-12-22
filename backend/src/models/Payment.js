@@ -166,6 +166,8 @@ paymentSchema.index({
 
 // Reports and the dashboard read payments by the day they came in.
 paymentSchema.index({ organization: 1, property: 1, paymentDate: -1 })
+// The payments list, newest first.
+paymentSchema.index({ organization: 1, createdAt: -1 })
 
 const Payment = mongoose.model(
   'Payment',

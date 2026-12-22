@@ -44,6 +44,8 @@ import pricingRoutes from './routes/pricingRoutes.js'
 import advanceRoutes from './routes/advanceRoutes.js'
 import reservationRoutes from './routes/reservationRoutes.js'
 import maintenanceRoutes from './routes/maintenanceRoutes.js'
+import deletionRequestRoutes from './routes/deletionRequestRoutes.js'
+import { databaseAnswers } from './services/healthService.js'
 import changeLogRoutes from './routes/changeLogRoutes.js'
 import { APP_ORIGINS, ignoreAppCookies } from './utils/appClient.js'
 
@@ -98,6 +100,15 @@ app.use(sameOriginGuard(allowedOrigins))
 // Policy reports from browsers come in as their own content types, so they are read before the normal body parser.
 app.post('/api/csp-reports', rateLimit({ name: 'csp-reports', windowMs: 60 * 1000, max: 60 }), cspReportBody, cspReportHandler)
 
+// For an uptime check. It comes before the connection below, so a database that is down gives a clear answer here.
+app.get('/api/health', async (_req, res) => {
+  const database = await databaseAnswers()
+  res.status(database ? 200 : 503).json({
+    success: database,
+    message: database ? 'The Hostel Yard API is running' : 'The database is not answering.',
+  })
+})
+
 // If the database is not connected yet (a fresh start, or a failed first try), connect before handling the call.
 app.use('/api', (req, res, next) => (mongoose.connection.readyState === 1 ? next() : connectDB().then(() => next(), next)))
 
@@ -121,18 +132,6 @@ app.use(
   '/api/auth',
   authRoutes
 )
-
-// --------------------------------------------------
-// HEALTH
-// --------------------------------------------------
-
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    message:
-      'The Hostel Yard API is running',
-  })
-})
 
 // --------------------------------------------------
 // PROPERTY
@@ -273,6 +272,7 @@ app.use('/api/advances', advanceRoutes)
 app.use('/api/reservations', reservationRoutes)
 app.use('/api/maintenance', maintenanceRoutes)
 app.use('/api/change-log', changeLogRoutes)
+app.use('/api/deletion-requests', deletionRequestRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)
 app.use('/api/tenants', kycRoutes)

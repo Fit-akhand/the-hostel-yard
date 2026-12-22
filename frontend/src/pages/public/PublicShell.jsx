@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { ThemeToggle } from '../../components/ui/ThemeToggle'
 import { Card } from '../../components/ui'
 import { useThemeStore } from '../../store/themeStore'
@@ -15,7 +16,7 @@ export function PublicShell({ children, wide = false, subtitle }) {
         </header>
         {subtitle ? <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">{subtitle}</p> : null}
         <main className="grid gap-4">{children}</main>
-        <footer className="py-8 text-center text-xs text-ink-400">The Hostel Yard</footer>
+        <footer className="py-8 text-center text-xs text-ink-500">The Hostel Yard · <Link to="/privacy" className="underline-offset-4 hover:underline">Privacy</Link> · <Link to="/terms" className="underline-offset-4 hover:underline">Terms</Link></footer>
       </div>
     </div>
   )

@@ -19,6 +19,7 @@ import { PaymentRow } from '../../components/money/PaymentRows'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { usePagedList, useSettled } from '../../hooks/usePagedList'
 import { useInProperty, usePropertyStore } from '../../store/propertyStore'
 import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentPhoto'
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
@@ -31,31 +32,44 @@ import { useAuthStore } from '../../store/authStore'
 export function RentPage() {
   const user = useAuthStore((s) => s.user)
   const [status, setStatus] = useState('')
-  const dues = useQuery({ queryKey: ['rent-dues'], queryFn: () => rentApi.dues() })
   const plans = useQuery({ queryKey: ['rent-plans'], queryFn: () => rentApi.plans() })
   const qc = useQueryClient()
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const inProperty = (row) =>
     !currentPropertyId || (row.property?._id || row.property) === currentPropertyId
-  const visibleDues = asArray(dues.data).filter(inProperty)
   const [search, setSearch] = useState('')
   // From the dashboard: "?upto=2026-11" shows the dues till that month, "?month=2026-11" that month only.
   const [urlParams, setUrlParams] = useSearchParams()
   const upto = /^\d{4}-\d{2}$/.test(urlParams.get('upto') || '') ? urlParams.get('upto') : ''
   const [ofMonth, setOfMonth] = useState(/^\d{4}-\d{2}$/.test(urlParams.get('month') || '') ? urlParams.get('month') : '')
-  // Where each resident sleeps, so a room number can be searched too.
-  const stays = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list(), retry: false })
-  const place = new Map(asArray(stays.data).filter((a) => a.status === 'ACTIVE' && a.room && a.bed).map((a) => [String(a.tenant?._id || a.tenant), `Room ${a.room.roomNumber} · Bed ${a.bed.bedNumber}`]))
-  const months = [...new Set(visibleDues.map((d) => d.billingMonth))].sort().reverse()
-  const words = search.trim().toLowerCase()
-  const rentRows = visibleDues
+  const words = useSettled(search.trim())
+  const dues = usePagedList({
+    queryKey: ['rent-dues'], rowsKey: 'dues', fetchPage: rentApi.duesPage,
+    params: { propertyId: currentPropertyId, search: words, month: ofMonth, status, upto },
+  })
+  // Unpaid rent month by month, newest first. With ?upto= only the months up to that one count.
+  const byMonth = useQuery({
+    queryKey: ['rent-dues', 'months', { propertyId: currentPropertyId, upto }],
+    queryFn: () => rentApi.dueMonths({ ...(currentPropertyId ? { propertyId: currentPropertyId } : {}), ...(upto ? { upto } : {}) }),
+  })
+  const months = byMonth.data?.months || []
+  const owedMonths = byMonth.data?.owed || []
+  // The opened bill is read on its own too, so it stays on the screen when a payment moves it out of the chosen filter.
+  const [openDue, setOpenDue] = useState(null)
+  const opened = useQuery({ queryKey: ['rent-dues', 'one', openDue], queryFn: () => rentApi.due(openDue), enabled: Boolean(openDue) })
+  const openedAt = useRef(0)
+  const loaded = dues.rows
+  const at = loaded.findIndex((d) => d._id === openDue)
+  useEffect(() => { if (at >= 0) openedAt.current = at }, [at])
+  const kept = openDue && at < 0 && opened.data?._id === openDue && inProperty(opened.data) ? [...loaded.slice(0, openedAt.current), opened.data, ...loaded.slice(openedAt.current)] : loaded
+  const rentRows = kept
     .map((d) => ({
       rentDueId: d._id,
       tenantId: d.tenant?._id,
       profilePictureAt: d.tenant?.profilePictureAt,
       name: d.tenant?.name || 'Resident',
       phone: d.tenant?.phone,
-      place: place.get(String(d.tenant?._id)) || null,
+      place: d.place,
       property: d.property?.name,
       propertyId: d.property?._id || d.property,
       billingMonth: d.billingMonth,
@@ -66,17 +80,6 @@ export function RentPage() {
       canCollect: d.status !== 'CANCELLED' && can(user, PERMISSIONS.COLLECT_RENT),
       canVerify: can(user, PERMISSIONS.VERIFY_PAYMENTS),
     }))
-  const UNPAID = ['PENDING', 'PARTIAL', 'OVERDUE']
-  // Unpaid rent month by month, newest first. With ?upto= only the months up to that one count.
-  const owedRows = rentRows.filter((d) => UNPAID.includes(d.status) && d.amount - d.paidAmount > 0 && (!upto || d.billingMonth <= upto))
-  const owedMonths = [...owedRows.reduce((m, d) => m.set(d.billingMonth, [...(m.get(d.billingMonth) || []), d]), new Map())]
-    .sort(([a], [b]) => b.localeCompare(a))
-    .map(([billingMonth, rows]) => ({ billingMonth, amount: rows.reduce((s, d) => s + d.amount - d.paidAmount, 0), residents: new Set(rows.map((d) => d.tenantId)).size }))
-  const listed = rentRows
-    .filter((d) => !upto || (d.billingMonth <= upto && (status || UNPAID.includes(d.status))))
-    .filter((d) => !ofMonth || d.billingMonth === ofMonth)
-    .filter((d) => !status || d.status === status)
-    .filter((d) => !words || [d.name, d.phone, d.place].join(' ').toLowerCase().includes(words))
   const visiblePlans = asArray(plans.data).filter(inProperty)
   const [genOpen, setGenOpen] = useState(false)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
@@ -145,7 +148,7 @@ export function RentPage() {
           {['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
-      {dues.data && owedMonths.length ? (
+      {owedMonths.length ? (
         <Card className="mb-4 p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold text-ink-950">{upto ? `Dues till ${monthLabel(upto)}` : 'Dues month by month'}</h2>
@@ -166,8 +169,8 @@ export function RentPage() {
       ) : null}
       {dues.isLoading ? <TableSkeleton rows={5} /> : null}
       {dues.isError ? <ErrorState message={dues.error.message} onRetry={dues.refetch} /> : null}
-      {dues.data && !listed.length ? <EmptyState title="No rent dues" description={search || ofMonth || status ? 'Nothing matches. Clear the search or the filters.' : 'Create rent plans for your tenants, then use Generate monthly dues.'} /> : null}
-      <DueList dues={listed} all={rentRows} resetKey={`${search}|${ofMonth}|${status}|${upto}`} />
+      {dues.data && !rentRows.length ? <EmptyState title="No rent dues" description={search || ofMonth || status ? 'Nothing matches. Clear the search or the filters.' : 'Create rent plans for your tenants, then use Generate monthly dues.'} /> : null}
+      <DueList dues={rentRows} onOpen={setOpenDue} more={{ left: dues.left, loading: dues.isFetchingNextPage, onMore: dues.fetchNextPage }} />
       <h2 className="mt-10 font-display text-2xl">Rent plans</h2>
       <DataTable
         rows={visiblePlans}
@@ -254,8 +257,8 @@ export function RentDueDetailPage() {
   const [photo, setPhoto] = useState(null)
   const { rentDueId } = useParams()
   const user = useAuthStore((s) => s.user)
-  const dues = useQuery({ queryKey: ['rent-dues'], queryFn: () => rentApi.dues() })
-  const due = asArray(dues.data).find((d) => d._id === rentDueId)
+  const dueQuery = useQuery({ queryKey: ['rent-dues', 'one', rentDueId], queryFn: () => rentApi.due(rentDueId), retry: false })
+  const due = dueQuery.data
   const plans = useQuery({ queryKey: ['rent-plans'], queryFn: () => rentApi.plans() })
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [planId, setPlanId] = useState('')
@@ -347,23 +350,36 @@ export function RentDueDetailPage() {
   )
 }
 
+const lastMonths = (count) => {
+  const [year, month] = todayIndia().split('-').map(Number)
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1 - i, 1)).toISOString().slice(0, 7))
+}
+
 export function PaymentListPage() {
   const [status, setStatus] = useState('')
   const [method, setMethod] = useState('')
-  const query = useQuery({
-    queryKey: ['payments', { status, method }],
-    queryFn: () => paymentApi.list({ ...(status ? { status } : {}), ...(method ? { method } : {}) }),
+  const [month, setMonth] = useState('')
+  const [search, setSearch] = useState('')
+  const { propertyId } = useInProperty()
+  const query = usePagedList({
+    queryKey: ['payments'], rowsKey: 'payments', fetchPage: paymentApi.listPage,
+    params: { propertyId, search: useSettled(search.trim()), month, status, method },
   })
-  const { inProperty } = useInProperty()
+  const filtered = Boolean(search || month || status || method)
   return (
     <div>
       <PageHeader title="Payments" />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Input type="search" className="col-span-2 sm:col-span-3" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search payments by name, phone or room" />
+        <Select className="col-span-2 sm:col-span-1" value={month} aria-label="Month paid" onChange={(e) => setMonth(e.target.value)}>
+          <option value="">All months</option>
+          {lastMonths(24).map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+        </Select>
+        <Select value={status} aria-label="Status" onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {['PENDING', 'VERIFIED', 'REJECTED'].map((s) => <option key={s}>{s}</option>)}
         </Select>
-        <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+        <Select value={method} aria-label="Method" onChange={(e) => setMethod(e.target.value)}>
           <option value="">All methods</option>
           <option>CASH</option>
           <option>UPI</option>
@@ -373,9 +389,11 @@ export function PaymentListPage() {
       <DataTable
         loading={query.isLoading}
         error={query.error}
-        rows={asArray(query.data).filter(inProperty)}
+        onRetry={query.refetch}
+        rows={query.rows}
         rowTo={(p) => `/payments/${p._id}`}
         emptyTitle="No payments"
+        emptyDescription={filtered ? 'Nothing matches. Clear the search or the filters.' : undefined}
         columns={[
           { key: 'amount', header: 'Amount', render: (p) => <span className="tabular font-medium">{formatINR(p.amount)}</span> },
           { key: 'tenant', header: 'Tenant', render: (p) => nameOf(p.tenant) },
@@ -384,6 +402,12 @@ export function PaymentListPage() {
           { key: 'paymentDate', header: 'Date', render: (p) => formatDate(p.paymentDate) },
         ]}
       />
+      {query.total ? (
+        <div className="mt-4 grid justify-items-center gap-3">
+          <p className="text-sm text-ink-600">Showing {query.rows.length} of {query.total}</p>
+          {query.left ? <Button variant="secondary" loading={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>Show more</Button> : null}
+        </div>
+      ) : null}
     </div>
   )
 }

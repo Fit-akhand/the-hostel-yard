@@ -114,6 +114,13 @@ export const paymentListQuerySchema = z.object({
       'Invalid rent due ID'
     )
     .optional(),
+
+  // With `page` the answer is one page of the list.
+  page: z.coerce.number().int().min(1).max(100000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  propertyId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid property ID').optional(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.').optional(),
+  search: z.string().trim().max(100).optional(),
 })
 
 export const rejectPaymentSchema = z.object({

@@ -125,6 +125,9 @@ export const rentApi = {
   generateDue: (planId, body) => mutate('post', `/rent/plans/${planId}/due`, body, 'rentDue'),
   generateMonthly: (body) => mutate('post', '/rent/dues/generate', body),
   dues: (params) => getList('/rent/dues', params, 'dues'),
+  duesPage: (params) => get('/rent/dues', params),
+  dueMonths: (params) => get('/rent/dues/months', params),
+  due: (id) => get(`/rent/dues/${id}`, undefined, 'due'),
   paymentInfo: (dueId) => get(`/rent/dues/${dueId}/payment-info`, undefined, 'paymentInfo'),
 }
 
@@ -132,6 +135,7 @@ export const paymentApi = {
   recordedReferences: () => get('/payments/recorded-references'),
   collectable: (params) => get('/payments/collectable', params),
   list: (params) => getList('/payments', params, 'payments'),
+  listPage: (params) => get('/payments', params),
   get: (id) => get(`/payments/${id}`, undefined, 'payment'),
   create: (body) => mutate('post', '/payments', body, 'payment'),
   verify: (id) => mutate('post', `/payments/${id}/verify`, {}, 'payment'),
@@ -456,6 +460,9 @@ export const residentApi = {
   tenancy: () => get('/me/tenancy'),
   giveNotice: (body) => mutate('post', '/me/notice', body),
   withdrawNotice: () => mutate('post', '/me/notice/withdraw', {}),
+  deletionRequest: () => get('/me/deletion-request'),
+  askDeletion: (body) => mutate('post', '/me/deletion-request', body),
+  withdrawDeletion: (id) => mutate('post', `/me/deletion-request/${id}/withdraw`, {}),
   securityAdjust: () => get('/me/security-adjust'),
   askSecurityAdjust: (body) => mutate('post', '/me/security-adjust', body),
   withdrawSecurityAdjust: (id) => mutate('post', `/me/security-adjust/${id}/withdraw`, {}),
@@ -511,7 +518,17 @@ export const reservationApi = {
   photoUrl: (id) => `${apiClient.defaults.baseURL}/reservations/${id}/photo`,
 }
 
-export const changeLogApi = { list: (params) => get('/change-log', params) }
+export const changeLogApi = {
+  list: (params) => get('/change-log', params),
+  problems: () => get('/change-log/problems'),
+}
+
+// Residents who asked for their account to be deleted.
+export const deletionApi = {
+  list: () => get('/deletion-requests'),
+  approve: (id, body) => mutate('post', `/deletion-requests/${id}/approve`, body),
+  decline: (id, reason) => mutate('post', `/deletion-requests/${id}/decline`, { reason }),
+}
 
 // The look-only support sign-in.
 export const maintenanceApi = {
