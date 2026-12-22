@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle, Phone, Plus } from 'lucide-react'
 import { enquiryApi, propertyApi } from '../../services/apis'
@@ -224,7 +224,11 @@ export function EnquiryPage() {
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const [tab, setTab] = useState('OPEN')
   const [search, setSearch] = useState('')
-  const [addOpen, setAddOpen] = useState(false)
+  // "Add enquiry" in the + menu opens the form straight away.
+  const [url, setUrl] = useSearchParams()
+  const adding = url.get('add') === '1'
+  const [addOpen, setAddOpen] = useState(adding)
+  useEffect(() => { if (adding) { setAddOpen(true); setUrl({}, { replace: true }) } }, [adding]) // eslint-disable-line react-hooks/exhaustive-deps
   const [openId, setOpenId] = useState(null)
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, retry: false })
   const params = { status: tab === 'REFERRALS' ? 'OPEN' : tab, ...(currentPropertyId ? { propertyId: currentPropertyId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }
@@ -245,7 +249,7 @@ export function EnquiryPage() {
         actions={editable ? <Button onClick={() => setAddOpen(true)}><Plus size={16} /> Add enquiry</Button> : null}
       />
       {funnel ? (
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
           {[['Leads', funnel.total], ['Saw a room', funnel.visited], ['Booked', funnel.booked], ['Moved in', funnel.movedIn]].map(([label, n]) => <StatCard key={label} label={label} value={n} hint={funnel.total && label !== 'Leads' ? `${Math.round((n / funnel.total) * 100)}% of leads` : ''} />)}
         </div>
       ) : null}
@@ -268,8 +272,9 @@ export function EnquiryPage() {
         {rows.map((e) => {
           const due = e.followUpOn && toInputDate(e.followUpOn) <= today && !['CONVERTED', 'LOST'].includes(e.status)
           return (
-            <button key={e._id} type="button" className="text-left" onClick={() => setOpenId(e._id)}>
-              <Card className="flex flex-wrap items-center justify-between gap-3 p-4 transition hover:border-brand">
+            <div key={e._id} className="relative">
+            <button type="button" className="w-full text-left" onClick={() => setOpenId(e._id)}>
+              <Card className="max-sm:pr-16 flex flex-wrap items-center justify-between gap-3 p-4 transition hover:border-brand">
                 <div>
                   <p className="font-semibold text-ink-950">{e.name} <span className="font-normal text-ink-600">· {e.phone}</span></p>
                   <p className="text-sm text-ink-600">{nameOf(e.property)}{e.sharing ? ` · ${SHARING[e.sharing]} sharing` : ''}{e.moveInDate ? ` · from ${formatDate(e.moveInDate)}` : ''} · {SOURCES[e.source]} · {formatDate(e.createdAt)}</p>
@@ -279,6 +284,8 @@ export function EnquiryPage() {
                 <StatusBadge status={e.status} />
               </Card>
             </button>
+            {e.phone ? <a href={`tel:${e.phone}`} aria-label={`Call ${e.name}`} className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-brand-soft text-brand sm:hidden"><Phone size={17} aria-hidden="true" /></a> : null}
+            </div>
           )
         })}
         {query.data && !rows.length ? <EmptyState title="No enquiries here" description="Add a person who called or walked in, or publish your public page so people can send enquiries." action={editable ? <Button onClick={() => setAddOpen(true)}>Add enquiry</Button> : null} /> : null}

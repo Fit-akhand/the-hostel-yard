@@ -30,6 +30,7 @@ import notificationSettingsRoutes from './routes/notificationSettingsRoutes.js'
 import jobRoutes from './routes/jobRoutes.js'
 import financeSettingsRoutes from './routes/financeSettingsRoutes.js'
 import gatewayRoutes from './routes/gatewayRoutes.js'
+import { REPORT_PATH, reportRouter } from './messaging/deliveryReports.js'
 import { receiptRouter, depositRouter } from './routes/receiptDepositRoutes.js'
 import { employeeRouter, attendanceRouter, payrollRouter } from './routes/employeeRoutes.js'
 import residentRoutes from './routes/residentRoutes.js'
@@ -46,6 +47,8 @@ import reservationRoutes from './routes/reservationRoutes.js'
 import maintenanceRoutes from './routes/maintenanceRoutes.js'
 import deletionRequestRoutes from './routes/deletionRequestRoutes.js'
 import { databaseAnswers } from './services/healthService.js'
+import checklistRoutes from './routes/checklistRoutes.js'
+import cashRoutes from './routes/cashRoutes.js'
 import changeLogRoutes from './routes/changeLogRoutes.js'
 import { APP_ORIGINS, ignoreAppCookies } from './utils/appClient.js'
 
@@ -111,6 +114,9 @@ app.get('/api/health', async (_req, res) => {
 
 // If the database is not connected yet (a fresh start, or a failed first try), connect before handling the call.
 app.use('/api', (req, res, next) => (mongoose.connection.readyState === 1 ? next() : connectDB().then(() => next(), next)))
+
+// Whether a WhatsApp or SMS message arrived. Read before the body cleaning below, because the signature covers every field.
+app.use(REPORT_PATH, rateLimit({ name: 'message-reports', windowMs: 60 * 1000, max: 3000 }), reportRouter)
 
 // rawBody is kept so the payment webhook signature can be checked against the exact bytes received.
 app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody = buf } }))
@@ -272,6 +278,8 @@ app.use('/api/advances', advanceRoutes)
 app.use('/api/reservations', reservationRoutes)
 app.use('/api/maintenance', maintenanceRoutes)
 app.use('/api/change-log', changeLogRoutes)
+app.use('/api/checklists', checklistRoutes)
+app.use('/api/cash', cashRoutes)
 app.use('/api/deletion-requests', deletionRequestRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)

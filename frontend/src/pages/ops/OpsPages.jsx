@@ -1,176 +1,18 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { announcementApi, complaintApi, notificationApi, propertyApi, tenantApi } from '../../services/apis'
+import { announcementApi, notificationApi, propertyApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { wordOf } from '../../components/ops/ComplaintThread'
 import { DataTable } from '../../components/tables/DataTable'
-import { ConfirmDialog, Modal } from '../../components/modals/Modal'
+import { ConfirmDialog } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
-import { formatDate, formatDateTime, nameOf } from '../../utils/format'
+import { formatDate, formatDateTime } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
-
-const COMPLAINT_CATS = ['ELECTRICAL','PLUMBING','CLEANING','FURNITURE','AC','WIFI','SECURITY','MAINTENANCE','OTHER']
-const PRIORITIES = ['LOW','MEDIUM','HIGH','URGENT']
-const ROLE_WORD = { BUSINESS_OWNER: 'Owner', PROPERTY_MANAGER: 'Manager', STAFF: 'Staff' }
-const CSTATUSES = ['OPEN','ASSIGNED','IN_PROGRESS','RESOLVED','CLOSED','CANCELLED']
-
-export function ComplaintListPage() {
-  const user = useAuthStore((s) => s.user)
-  const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('')
-  const query = useQuery({
-    queryKey: ['complaints', { propertyId, status }],
-    queryFn: () => complaintApi.list({ ...(propertyId ? { propertyId } : {}), ...(status ? { status } : {}) }),
-  })
-  return (
-    <div>
-      <PageHeader
-        title="Complaints"
-        actions={<Link to="/complaints/new"><Button>New complaint</Button></Link>}
-      />
-      <Select className="mb-4 max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="">All statuses</option>
-        {CSTATUSES.map((s) => <option key={s}>{s}</option>)}
-      </Select>
-      <DataTable
-        loading={query.isLoading}
-        error={query.error}
-        rows={query.data || []}
-        rowTo={(c) => `/complaints/${c._id}`}
-        emptyTitle="No complaints"
-        columns={[
-          { key: 'title', header: 'Title' },
-          { key: 'tenant', header: 'Tenant', render: (c) => nameOf(c.tenant) },
-          { key: 'category', header: 'Category' },
-          { key: 'priority', header: 'Priority', render: (c) => <StatusBadge status={c.priority} /> },
-          { key: 'status', header: 'Status', render: (c) => <StatusBadge status={c.status} /> },
-          { key: 'createdAt', header: 'Created', render: (c) => formatDate(c.createdAt) },
-        ]}
-      />
-    </div>
-  )
-}
-
-export function ComplaintFormPage() {
-  const navigate = useNavigate()
-  const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
-  const [form, setForm] = useState({ propertyId: '', tenantId: '', title: '', description: '', category: 'MAINTENANCE', priority: 'MEDIUM' })
-  const tenants = useQuery({
-    queryKey: ['tenants', { propertyId: form.propertyId }],
-    queryFn: () => tenantApi.list({ propertyId: form.propertyId, status: 'ALL' }),
-    enabled: Boolean(form.propertyId),
-  })
-  const [error, setError] = useState('')
-  const mutation = useMutation({
-    mutationFn: () => complaintApi.create({ ...form, tenantId: form.tenantId || undefined, propertyId: form.propertyId || undefined }),
-    onSuccess: (c) => { toast.success('Complaint created successfully.'); navigate(`/complaints/${c._id}`) },
-    onError: (e) => setError(e.message),
-  })
-  return (
-    <div className="mx-auto max-w-xl">
-      <PageHeader title="Create complaint" />
-      <Card className="p-6">
-        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); mutation.mutate() }}>
-          <Field label="Property">
-            <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Tenant">
-            <Select value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(tenants.data).map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Title" required><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-          <Field label="Description" required><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-          <Field label="Category">
-            <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-              {COMPLAINT_CATS.map((c) => <option key={c}>{c}</option>)}
-            </Select>
-          </Field>
-          <Field label="Priority">
-            <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-              {PRIORITIES.map((c) => <option key={c}>{c}</option>)}
-            </Select>
-          </Field>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" loading={mutation.isPending}>Create</Button>
-        </form>
-      </Card>
-    </div>
-  )
-}
-
-export function ComplaintDetailPage() {
-  const { complaintId } = useParams()
-  const user = useAuthStore((s) => s.user)
-  const qc = useQueryClient()
-  const [status, setStatus] = useState('')
-  const [notes, setNotes] = useState('')
-  const [assignedTo, setAssignedTo] = useState('')
-  const [del, setDel] = useState(false)
-  const query = useQuery({ queryKey: ['complaint', complaintId], queryFn: () => complaintApi.get(complaintId) })
-  const c = query.data
-  const change = useMutation({
-    mutationFn: () => complaintApi.changeStatus(complaintId, { status, resolutionNotes: notes || undefined }),
-    onSuccess: () => { toast.success('Status updated.'); qc.invalidateQueries({ queryKey: ['complaint', complaintId] }) },
-    onError: (e) => toast.error(e.message),
-  })
-  const people = useQuery({ queryKey: ['complaint', complaintId, 'assignees'], queryFn: () => complaintApi.assignees(complaintId), enabled: can(user, PERMISSIONS.MANAGE_COMPLAINTS) })
-  const assign = useMutation({
-    mutationFn: () => complaintApi.assign(complaintId, { assignedTo }),
-    onSuccess: () => { toast.success('Assigned.'); qc.invalidateQueries({ queryKey: ['complaint', complaintId] }) },
-    onError: (e) => toast.error(e.message),
-  })
-  const remove = useMutation({
-    mutationFn: () => complaintApi.remove(complaintId),
-    onSuccess: () => toast.success('Complaint deleted.'),
-    onError: (e) => toast.error(e.message),
-  })
-  return (
-    <div className="max-w-2xl">
-      <PageHeader title={c?.title || 'Complaint'} actions={can(user, PERMISSIONS.MANAGE_COMPLAINTS) ? <Button variant="danger" onClick={() => setDel(true)}>Delete</Button> : null} />
-      <Card className="p-6">
-        <div className="flex gap-2"><StatusBadge status={c?.status} /><StatusBadge status={c?.priority} /></div>
-        <p className="mt-4 text-sm text-ink-600">{c?.description}</p>
-        <dl className="mt-6 grid gap-2 text-sm">
-          <p>Category {c?.category}</p>
-          <p>Tenant {nameOf(c?.tenant)}</p>
-          <p>Property {nameOf(c?.property)}</p>
-          <p>Created {formatDateTime(c?.createdAt)}</p>
-          <p>Assigned {nameOf(c?.assignedTo, 'Unassigned')}</p>
-          <p>Resolution {c?.resolutionNotes || '—'}</p>
-        </dl>
-      </Card>
-      {can(user, PERMISSIONS.MANAGE_COMPLAINTS) ? (
-        <Card className="mt-4 grid gap-3 p-6">
-          <Field label="Change status">
-            <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Select</option>
-              {CSTATUSES.map((s) => <option key={s}>{s}</option>)}
-            </Select>
-          </Field>
-          <Field label="Resolution notes"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-          <Button onClick={() => change.mutate()} disabled={!status}>Update status</Button>
-          <Field label="Assign to">
-            <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
-              <option value="">{people.isLoading ? 'Loading…' : 'Choose a person'}</option>
-              {asArray(people.data?.assignees ?? people.data).map((p) => <option key={p._id} value={p._id}>{p.name} · {ROLE_WORD[p.role] || p.role}</option>)}
-            </Select>
-          </Field>
-          <Button variant="secondary" onClick={() => assign.mutate()} disabled={!assignedTo}>Assign</Button>
-        </Card>
-      ) : null}
-      <ConfirmDialog open={del} title="Delete complaint?" description="This cannot be undone." danger onClose={() => setDel(false)} onConfirm={() => remove.mutate()} />
-    </div>
-  )
-}
 
 export function AnnouncementListPage() {
   const user = useAuthStore((s) => s.user)
@@ -193,8 +35,8 @@ export function AnnouncementListPage() {
         emptyTitle="No announcements"
         columns={[
           { key: 'title', header: 'Title' },
-          { key: 'type', header: 'Type' },
-          { key: 'audience', header: 'Audience' },
+          { key: 'type', header: 'Type', phone: 'sub', render: (a) => wordOf(a.type) },
+          { key: 'audience', header: 'Audience', phone: 'sub', render: (a) => wordOf(a.audience) },
           { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
           { key: 'createdAt', header: 'Created', render: (a) => formatDate(a.createdAt) },
         ]}

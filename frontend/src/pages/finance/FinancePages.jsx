@@ -15,6 +15,7 @@ import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { DueList } from '../../components/money/DueList'
+import { RemindModal } from '../../components/money/RemindModal'
 import { PaymentRow } from '../../components/money/PaymentRows'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
@@ -24,6 +25,7 @@ import { useInProperty, usePropertyStore } from '../../store/propertyStore'
 import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentPhoto'
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { ExpenseSummary } from './ExpenseSummary'
+import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, expenseWords as words } from '../../utils/expenses'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
@@ -82,6 +84,8 @@ export function RentPage() {
     }))
   const visiblePlans = asArray(plans.data).filter(inProperty)
   const [genOpen, setGenOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [remindOpen, setRemindOpen] = useState(false)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [scope, setScope] = useState('property')
   const generate = useMutation({
@@ -107,14 +111,26 @@ export function RentPage() {
       <PageHeader
         title="Rent"
         actions={
-          can(user, PERMISSIONS.ADD_DUES) ? (
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setGenOpen(true)}>Generate monthly dues</Button>
-              <Link to="/rent/plans/new"><Button>New rent plan</Button></Link>
-            </div>
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            {can(user, PERMISSIONS.COLLECT_RENT) ? <Button variant="secondary" onClick={() => setRemindOpen(true)}>Send reminders</Button> : null}
+            {can(user, PERMISSIONS.ADD_DUES) ? (
+              <>
+                {/* The monthly jobs wait behind one button on a phone. */}
+                <Button variant="secondary" className="sm:hidden" onClick={() => setMoreOpen(true)} aria-label="More rent actions"><MoreHorizontal size={18} /></Button>
+                <Button variant="secondary" className="max-sm:hidden" onClick={() => setGenOpen(true)}>Generate monthly dues</Button>
+                <Link to="/rent/plans/new" className="max-sm:hidden"><Button>New rent plan</Button></Link>
+              </>
+            ) : null}
+          </div>
         }
       />
+      <Modal open={moreOpen} title="Rent" onClose={() => setMoreOpen(false)}>
+        <div className="grid gap-2.5">
+          <Button size="lg" variant="secondary" onClick={() => { setMoreOpen(false); setGenOpen(true) }}>Generate monthly dues</Button>
+          <Link to="/rent/plans/new" onClick={() => setMoreOpen(false)}><Button size="lg" variant="secondary" className="w-full">New rent plan</Button></Link>
+        </div>
+      </Modal>
+      {remindOpen ? <RemindModal propertyId={currentPropertyId} onClose={() => setRemindOpen(false)} /> : null}
       <Modal open={genOpen} onClose={() => setGenOpen(false)} title="Generate monthly dues">
         <div className="grid gap-4">
           <p className="text-sm text-ink-600">
@@ -137,8 +153,8 @@ export function RentPage() {
           </div>
         </div>
       </Modal>
-      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_12rem_12rem]">
-        <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search rent by name, phone or room" />
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-[1fr_12rem_12rem] sm:gap-3">
+        <Input type="search" className="col-span-2 sm:col-span-1" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search rent by name, phone or room" />
         <Select value={ofMonth} aria-label="Month" onChange={(e) => setOfMonth(e.target.value)}>
           <option value="">All months</option>
           {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
@@ -171,17 +187,20 @@ export function RentPage() {
       {dues.isError ? <ErrorState message={dues.error.message} onRetry={dues.refetch} /> : null}
       {dues.data && !rentRows.length ? <EmptyState title="No rent dues" description={search || ofMonth || status ? 'Nothing matches. Clear the search or the filters.' : 'Create rent plans for your tenants, then use Generate monthly dues.'} /> : null}
       <DueList dues={rentRows} onOpen={setOpenDue} more={{ left: dues.left, loading: dues.isFetchingNextPage, onMore: dues.fetchNextPage }} />
-      <h2 className="mt-10 font-display text-2xl">Rent plans</h2>
+      {/* Every resident has a plan, so the list opens only when asked for. */}
+      <details className="group mt-8">
+        <summary className="mb-3 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-display text-xl text-ink-950 sm:text-2xl [&::-webkit-details-marker]:hidden">Rent plans ({visiblePlans.length})<ChevronDown size={20} aria-hidden="true" className="text-ink-500 transition-transform group-open:rotate-180" /></summary>
       <DataTable
         rows={visiblePlans}
         emptyTitle="No rent plans"
         columns={[
           { key: 'tenant', header: 'Tenant', render: (p) => nameOf(p.tenant) },
-          { key: 'monthlyRent', header: 'Monthly rent', render: (p) => formatINR(p.monthlyRent) },
+          { key: 'monthlyRent', header: 'Monthly rent', phone: 'value', render: (p) => formatINR(p.monthlyRent) },
           { key: 'dueDay', header: 'Due day' },
           { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
         ]}
       />
+      </details>
     </div>
   )
 }
@@ -350,6 +369,8 @@ export function RentDueDetailPage() {
   )
 }
 
+const PAID_BY = { UPI: 'UPI' }
+
 const lastMonths = (count) => {
   const [year, month] = todayIndia().split('-').map(Number)
   return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1 - i, 1)).toISOString().slice(0, 7))
@@ -395,11 +416,11 @@ export function PaymentListPage() {
         emptyTitle="No payments"
         emptyDescription={filtered ? 'Nothing matches. Clear the search or the filters.' : undefined}
         columns={[
-          { key: 'amount', header: 'Amount', render: (p) => <span className="tabular font-medium">{formatINR(p.amount)}</span> },
-          { key: 'tenant', header: 'Tenant', render: (p) => nameOf(p.tenant) },
-          { key: 'method', header: 'Method' },
+          { key: 'amount', header: 'Amount', phone: 'value', render: (p) => <span className="tabular font-medium">{formatINR(p.amount)}</span> },
+          { key: 'tenant', header: 'Tenant', phone: 'title', render: (p) => nameOf(p.tenant) },
+          { key: 'method', header: 'Method', phone: 'sub', render: (p) => PAID_BY[p.method] || words(p.method) },
           { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
-          { key: 'paymentDate', header: 'Date', render: (p) => formatDate(p.paymentDate) },
+          { key: 'paymentDate', header: 'Date', phone: 'sub', render: (p) => formatDate(p.paymentDate) },
         ]}
       />
       {query.total ? (
@@ -470,7 +491,7 @@ function DailyExpenses({ propertyId, category }) {
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
       {data ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <StatCard label="Spent today" value={formatINR(data.today.total)} hint={`${data.today.count} ${data.today.count === 1 ? 'entry' : 'entries'} · ${formatDate(data.today.date)}`} />
             <StatCard label={`Spent in ${monthLabel(data.month)}`} value={formatINR(data.total)} hint={`${data.count} ${data.count === 1 ? 'entry' : 'entries'}`} />
           </div>
@@ -530,12 +551,12 @@ export function ExpenseListPage() {
         rowTo={(e) => `/expenses/${e._id}`}
         emptyTitle="No expenses"
         columns={[
-          { key: 'amount', header: 'Amount', render: (e) => formatINR(e.amount) },
-          { key: 'category', header: 'Category' },
-          { key: 'paidTo', header: 'Paid to', render: (e) => e.paidTo || '—' },
-          { key: 'property', header: 'Property', render: (e) => nameOf(e.property) },
+          { key: 'amount', header: 'Amount', phone: 'value', render: (e) => formatINR(e.amount) },
+          { key: 'category', header: 'Category', phone: 'title', render: (e) => words(e.category) },
+          { key: 'paidTo', header: 'Paid to', phone: 'fact', render: (e) => e.paidTo || '—' },
+          { key: 'property', header: 'Property', phone: 'sub', render: (e) => nameOf(e.property) },
           { key: 'addedBy', header: 'Added by', render: (e) => e.recordedBy?.name || '—' },
-          { key: 'expenseDate', header: 'Date', render: (e) => formatDate(e.expenseDate) },
+          { key: 'expenseDate', header: 'Date', phone: 'sub', render: (e) => formatDate(e.expenseDate) },
           { key: 'status', header: 'Status', render: (e) => <StatusBadge status={e.status} /> },
         ]}
       />}
@@ -579,7 +600,7 @@ export function ExpenseFormPage() {
       }}>
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-semibold text-ink-950">{step === 1 ? 'Step 1 of 2: What was it' : step === 2 ? 'Step 2 of 2: How and when' : 'Last check'}</p>
-          <div className="flex gap-1.5" aria-hidden="true">{[1, 2, 3].map((n) => <span key={n} className={`h-1.5 w-6 rounded-full ${n <= step ? 'bg-brand' : 'bg-ink-200'}`} />)}</div>
+          <div className="flex gap-1.5" aria-hidden="true">{[1, 2].map((n) => <span key={n} className={`h-1.5 w-6 rounded-full ${n <= step ? 'bg-brand' : 'bg-ink-200'}`} />)}</div>
         </div>
         {step === 1 ? (
           <div className="grid gap-4">

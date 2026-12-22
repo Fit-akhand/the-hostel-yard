@@ -78,8 +78,8 @@ export function RoomListPage() {
           </Link>
         }
         columns={[
-          { key: 'roomNumber', header: 'Room' },
-          { key: 'property', header: 'Property', render: (r) => nameOf(r.property) },
+          { key: 'roomNumber', header: 'Room', render: (r) => `Room ${r.roomNumber}` },
+          { key: 'property', header: 'Property', phone: 'sub', render: (r) => nameOf(r.property) },
           { key: 'floor', header: 'Floor' },
           { key: 'type', header: 'Type' },
           { key: 'capacity', header: 'Capacity' },

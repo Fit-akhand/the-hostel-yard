@@ -36,7 +36,7 @@ export function DocumentListPage() {
         description="Resident forms, ID checks and signed agreements. Open a tenant to start."
         actions={user?.role === ROLES.BUSINESS_OWNER ? <Link to="/document-templates"><Button variant="secondary"><PencilLine size={16} /> Edit wording</Button></Link> : null}
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Forms to check" value={s ? s.kyc.SUBMITTED || 0 : '—'} />
         <StatCard label="Verified residents" value={s ? s.kyc.VERIFIED || 0 : '—'} hint={s ? `${s.kyc.NOT_STARTED || 0} not started` : ''} />
         <StatCard label="You need to sign" value={s?.agreements.waitingForYou ?? '—'} />

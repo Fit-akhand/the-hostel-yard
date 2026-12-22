@@ -58,9 +58,9 @@ const ExpenseDetailPage = page(() => import('../pages/finance/ExpenseDetailPage'
 const AnnouncementDetailPage = page(() => import('../pages/ops/OpsPages'), 'AnnouncementDetailPage')
 const AnnouncementFormPage = page(() => import('../pages/ops/OpsPages'), 'AnnouncementFormPage')
 const AnnouncementListPage = page(() => import('../pages/ops/OpsPages'), 'AnnouncementListPage')
-const ComplaintDetailPage = page(() => import('../pages/ops/OpsPages'), 'ComplaintDetailPage')
-const ComplaintFormPage = page(() => import('../pages/ops/OpsPages'), 'ComplaintFormPage')
-const ComplaintListPage = page(() => import('../pages/ops/OpsPages'), 'ComplaintListPage')
+const ComplaintDetailPage = page(() => import('../pages/ops/ComplaintPages'), 'ComplaintDetailPage')
+const ComplaintFormPage = page(() => import('../pages/ops/ComplaintPages'), 'ComplaintFormPage')
+const ComplaintListPage = page(() => import('../pages/ops/ComplaintPages'), 'ComplaintListPage')
 const NotificationDetailPage = page(() => import('../pages/ops/OpsPages'), 'NotificationDetailPage')
 const NotificationPage = page(() => import('../pages/ops/OpsPages'), 'NotificationPage')
 const ManagerDetailPage = page(() => import('../pages/team/TeamPages'), 'ManagerDetailPage')
@@ -83,11 +83,15 @@ const PayslipPage = page(() => import('../pages/employees/PayrollPages'), 'Paysl
 const ReconcilePage = page(() => import('../pages/finance/ReconcilePage'), 'ReconcilePage')
 const ReceiptPage = page(() => import('../pages/finance/ReceiptPage'), 'ReceiptPage')
 const RentRulesPage = page(() => import('../pages/settings/RentRulesPage'), 'RentRulesPage')
+const CashPage = page(() => import('../pages/finance/CashPage'), 'CashPage')
 const DepositListPage = page(() => import('../pages/people/DepositPages'), 'DepositListPage')
 const SettlementPage = page(() => import('../pages/people/DepositPages'), 'SettlementPage')
 const NotificationSettingsPage = page(() => import('../pages/settings/NotificationSettingsPage'), 'NotificationSettingsPage')
 const TenantAnnouncementsPage = page(() => import('../pages/tenant/TenantPages'), 'TenantAnnouncementsPage')
-const TenantComplaintsPage = page(() => import('../pages/tenant/TenantPages'), 'TenantComplaintsPage')
+const TenantComplaintsPage = page(() => import('../pages/ops/ComplaintPages'), 'TenantComplaintsPage')
+const TenantComplaintPage = page(() => import('../pages/ops/ComplaintPages'), 'TenantComplaintPage')
+const ChecklistPage = page(() => import('../pages/people/ChecklistPage'), 'ChecklistPage')
+const ImportPage = page(() => import('../pages/people/ImportPage'), 'ImportPage')
 const TenantNotificationsPage = page(() => import('../pages/tenant/TenantPages'), 'TenantNotificationsPage')
 const TenantPaymentsPage = page(() => import('../pages/tenant/TenantPages'), 'TenantPaymentsPage')
 const TenantProfilePage = page(() => import('../pages/tenant/TenantPages'), 'TenantProfilePage')
@@ -192,6 +196,10 @@ export function AppRoutes() {
                 <Route path="/deposits" element={<DepositListPage />} />
                 <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
               </Route>
+              <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} />}>
+                <Route path="/cash" element={<CashPage />} />
+                <Route path="/cash/:userId" element={<CashPage />} />
+              </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
                 <Route path="/reconcile" element={<ReconcilePage />} />
               </Route>
@@ -234,6 +242,7 @@ export function AppRoutes() {
                 <Route path="/tenants/:tenantId" element={<TenantDetailPage />} />
                 <Route path="/tenants/:tenantId/edit" element={<TenantFormPage mode="edit" />} />
                 <Route path="/tenants/:tenantId/settlement" element={<SettlementPage />} />
+                <Route path="/tenants/:tenantId/checklist" element={<ChecklistPage />} />
                 <Route path="/tenants/:tenantId/onboarding" element={<OnboardingPage />} />
                 <Route path="/tenants/:tenantId/sign" element={<SignAgreementPage />} />
               </Route>
@@ -284,6 +293,7 @@ export function AppRoutes() {
               <Route path="/payment-settings" element={<PaymentSettingsPage />} />
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD]} />}>
                 <Route path="/prices" element={<PricesPage />} />
+                <Route path="/import" element={<ImportPage />} />
                 <Route path="/change-log" element={<ChangeLogPage />} />
                 <Route path="/deletion-requests" element={<DeletionRequestsPage />} />
                 <Route path="/maintenance-access" element={<MaintenancePage />} />
@@ -332,6 +342,7 @@ export function AppRoutes() {
               <Route path="/tenant/payments" element={<TenantPaymentsPage />} />
               <Route path="/tenant/receipts/:paymentId" element={<ReceiptPage />} />
               <Route path="/tenant/complaints" element={<TenantComplaintsPage />} />
+              <Route path="/tenant/complaints/:complaintId" element={<TenantComplaintPage />} />
               <Route path="/tenant/announcements" element={<TenantAnnouncementsPage />} />
               <Route path="/tenant/notifications" element={<TenantNotificationsPage />} />
               <Route path="/tenant/profile" element={<TenantProfilePage />} />

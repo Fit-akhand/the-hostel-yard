@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { CollectRent } from '../../components/money/CollectRent'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, CalendarClock, ClipboardCheck, IndianRupee, LogOut, MoreHorizontal, Pencil, Share2, Undo2 } from 'lucide-react'
+import { ArrowRightLeft, CalendarClock, ClipboardCheck, IndianRupee, LogOut, MessageCircle, MoreHorizontal, Pencil, Phone, Share2, Undo2 } from 'lucide-react'
 import { allocationApi, bedApi, complaintApi, paymentApi, propertyApi, rentApi, roomApi, tenantApi, enquiryApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -10,6 +11,7 @@ import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { monthLabel } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
@@ -28,7 +30,7 @@ function AddResidentButton({ user }) {
   const [open, setOpen] = useState(false)
   const options = [
     ...(can(user, PERMISSIONS.MANAGE_BOOKINGS) ? [{ to: '/bookings/new', title: 'Someone new', hint: 'They have decided to take a bed. Make a booking, then move them in.' }] : []),
-    ...(user?.role === ROLES.BUSINESS_OWNER ? [{ to: '/rooms', title: 'Someone who already lives here', hint: 'Open Rooms, tap a vacant bed and press “Add resident”.' }] : []),
+    ...(user?.role === ROLES.BUSINESS_OWNER ? [{ to: '/rooms', title: 'Someone who already lives here', hint: 'Open Rooms, tap a vacant bed and press “Add resident”.' }, { to: '/import', title: 'Many people from Excel', hint: 'Fill in one sheet with everyone who already lives here.' }] : []),
   ]
   if (!options.length) return null
   if (options.length === 1) return <Link to={options[0].to}><Button>Add resident</Button></Link>
@@ -71,8 +73,8 @@ export function TenantListPage() {
         description="New residents are added from Bookings, when they move in."
         actions={<AddResidentButton user={user} />}
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Input placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="mb-4 grid grid-cols-[1fr_8.5rem] gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <Input type="search" placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select value={status} aria-label="Show tenants by status" onChange={(e) => setStatus(e.target.value)}>
           {Object.entries({ ACTIVE: 'Active', NOTICE_PERIOD: 'On notice', LEFT: 'Left', ALL: 'All' }).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
@@ -259,6 +261,7 @@ export function TenantDetailPage() {
   const [shiftOpen, setShiftOpen] = useState(false)
   const [rentOpen, setRentOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
+  const [collecting, setCollecting] = useState(false)
   const [noticeDate, setNoticeDate] = useState('')
   const [moveDate, setMoveDate] = useState(toInputDate(new Date()))
   const tenant = useQuery({ queryKey: ['tenant', tenantId], queryFn: () => tenantApi.get(tenantId) })
@@ -314,6 +317,9 @@ export function TenantDetailPage() {
     },
     onError: (e) => toast.error(e.message),
   })
+
+  const digits = String(t?.phone || '').replace(/\D/g, '')
+  const owes = asArray(dues.data).some((d) => !['PAID', 'CANCELLED'].includes(d.status) && d.amount > d.paidAmount)
 
   if (tenant.isError) return <p className="text-danger">{tenant.error.message}</p>
 
@@ -413,6 +419,16 @@ export function TenantDetailPage() {
           </span>
         ) : null}
       </div>
+      {/* What is done most with a resident, one tap away. */}
+      {t ? (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {owes && can(user, PERMISSIONS.COLLECT_RENT) ? <Button className="w-full sm:w-auto" onClick={() => setCollecting(true)}><IndianRupee size={16} /> Collect rent</Button> : null}
+          {digits.length >= 10 ? <a href={`tel:${t.phone}`} className="flex-1 sm:flex-none"><Button variant="secondary" className="w-full"><Phone size={15} /> Call</Button></a> : null}
+          {digits.length >= 10 ? <a href={`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`} target="_blank" rel="noreferrer" className="flex-1 sm:flex-none"><Button variant="secondary" className="w-full"><MessageCircle size={15} /> WhatsApp</Button></a> : null}
+          <Link to={`/tenants/${t._id}/checklist`} className="flex-1 sm:flex-none"><Button variant="secondary" className="w-full"><ClipboardCheck size={15} /> Room list</Button></Link>
+        </div>
+      ) : null}
+      {collecting ? <CollectRent open find={t.phone} property={t.property?._id || t.property} onClose={() => { setCollecting(false); qc.invalidateQueries({ queryKey: ['rent-dues', tenantId] }); qc.invalidateQueries({ queryKey: ['payments', { tenantId }] }) }} /> : null}
       <Tabs
         value={tab}
         onChange={setTab}
@@ -434,7 +450,7 @@ export function TenantDetailPage() {
             rowTo={(a) => `/allocations/${a._id}`}
             emptyTitle="No allocations"
             columns={[
-              { key: 'room', header: 'Room', render: (a) => a.room?.roomNumber },
+              { key: 'room', header: 'Room', render: (a) => (a.room?.roomNumber ? `Room ${a.room.roomNumber}` : '—') },
               { key: 'bed', header: 'Bed', render: (a) => a.bed?.bedNumber },
               { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
               { key: 'startDate', header: 'Start', render: (a) => formatDate(a.startDate) },
@@ -447,11 +463,11 @@ export function TenantDetailPage() {
             rows={dues.data || []}
             emptyTitle="No rent dues"
             columns={[
-              { key: 'billingMonth', header: 'Month' },
-              { key: 'amount', header: 'Amount', render: (d) => formatINR(d.amount) },
+              { key: 'billingMonth', header: 'Month', render: (d) => monthLabel(d.billingMonth) },
+              { key: 'amount', header: 'Amount', phone: 'value', render: (d) => formatINR(d.amount) },
               { key: 'paidAmount', header: 'Paid', render: (d) => formatINR(d.paidAmount) },
               { key: 'status', header: 'Status', render: (d) => <StatusBadge status={d.status} /> },
-              { key: 'dueDate', header: 'Due', render: (d) => formatDate(d.dueDate) },
+              { key: 'dueDate', header: 'Due', phone: 'fact', render: (d) => formatDate(d.dueDate) },
             ]}
           />
         ) : null}
@@ -587,9 +603,9 @@ export function AllocationListPage() {
         emptyDescription="Allocate a tenant to an available bed to occupy inventory."
         columns={[
           { key: 'tenant', header: 'Tenant', render: (a) => nameOf(a.tenant) },
-          { key: 'property', header: 'Property', render: (a) => nameOf(a.property) },
-          { key: 'room', header: 'Room', render: (a) => a.room?.roomNumber },
-          { key: 'bed', header: 'Bed', render: (a) => a.bed?.bedNumber },
+          { key: 'property', header: 'Property', phone: 'line', render: (a) => nameOf(a.property) },
+          { key: 'room', header: 'Room', phone: 'sub', render: (a) => (a.room?.roomNumber ? `Room ${a.room.roomNumber}` : null) },
+          { key: 'bed', header: 'Bed', phone: 'sub', render: (a) => (a.bed?.bedNumber ? `Bed ${a.bed.bedNumber}` : null) },
           { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
           { key: 'startDate', header: 'Start', render: (a) => formatDate(a.startDate) },
         ]}

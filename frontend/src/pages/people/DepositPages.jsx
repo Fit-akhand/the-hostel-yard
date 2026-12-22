@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { depositApi } from '../../services/apis'
+import { checklistApi, depositApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
@@ -113,6 +113,19 @@ export function SettlementPage() {
   const [settledOn, setSettledOn] = useState(todayText())
   const [keepSecurity, setKeepSecurity] = useState(false)
 
+  // What the move-out list says is to be taken for the room, filled in once. It can still be removed here.
+  const checklist = useQuery({ queryKey: ['checklist', tenantId], queryFn: () => checklistApi.get(tenantId) })
+  const filled = useRef(false)
+  useEffect(() => {
+    const list = checklist.data?.checklist
+    if (filled.current || !list?.moveOutDone.at) return
+    filled.current = true
+    const cuts = list.items.filter((i) => i.moveOut.cut).map((i) => ({ reason: `${i.name}: ${i.moveOut.note || (i.moveOut.condition || '').toLowerCase()}`.slice(0, 200), amount: i.moveOut.cut }))
+    // A settlement takes up to 20 lines.
+    const lines = cuts.length > 15 ? [{ reason: `Room list: ${cuts.length} items`, amount: list.cuts }] : cuts
+    if (lines.length) setDeductions((now) => [...lines, ...now])
+  }, [checklist.data])
+
   const preview = useQuery({
     queryKey: ['settlement-preview', tenantId, JSON.stringify(deductions), keepSecurity],
     queryFn: () => depositApi.preview(tenantId, deductions, keepSecurity),
@@ -162,6 +175,7 @@ export function SettlementPage() {
 
         <div>
           <p className="mb-2 text-sm font-medium text-ink-950">Other deductions (damages, lost keys…)</p>
+          {checklist.data?.checklist && !checklist.data.checklist.moveOutDone.at ? <p className="mb-2 text-sm text-ink-600">The move-out list is not finished. <Link to={`/tenants/${tenantId}/checklist`} className="text-brand underline">Open the room list</Link></p> : null}
           <div className="grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
             <Input placeholder="Reason" value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} />
             <Input type="number" min="1" placeholder="₹" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} />
@@ -212,8 +226,8 @@ export function DepositListPage() {
         emptyDescription="Open a tenant and use the Deposit tab to record one."
         columns={[
           { key: 'tenant', header: 'Tenant', render: (d) => d.tenant?.name },
-          { key: 'property', header: 'Property', render: (d) => d.property?.name },
-          { key: 'amount', header: 'Deposit', render: (d) => formatINR(d.amount) },
+          { key: 'property', header: 'Property', phone: 'sub', render: (d) => d.property?.name },
+          { key: 'amount', header: 'Deposit', phone: 'value', render: (d) => formatINR(d.amount) },
           { key: 'receivedOn', header: 'Received', render: (d) => formatDate(d.receivedOn) },
           { key: 'status', header: 'Status', render: (d) => <Badge tone={d.status === 'HELD' ? 'warning' : 'success'}>{d.status === 'HELD' ? 'Held' : `Refunded ${formatINR(d.settlement?.refundAmount || 0)}`}</Badge> },
         ]}

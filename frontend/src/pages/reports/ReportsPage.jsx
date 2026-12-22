@@ -122,7 +122,7 @@ function People({ name, rows, columns, filter }) {
           <ul className="grid gap-2 md:hidden">
             {list.slice(0, shown).map((r) => (
               <li key={r.tenantId} className="rounded-xl border border-line p-3">
-                <Link to={`/tenants/${r.tenantId}`} className="font-semibold text-ink-950">{r.name}</Link>
+                <Link to={`/tenants/${r.tenantId}`} className="-my-2.5 inline-block py-2.5 font-semibold text-ink-950">{r.name}</Link>
                 <p className="text-xs text-ink-600">{[r.place, r.property, r.phone].filter(Boolean).join(' · ')}</p>
                 <dl className="mt-2 grid grid-cols-2 gap-2">{columns.map(([key, label, render]) => <div key={key}><dt className="text-[11px] uppercase text-ink-500">{label}</dt><dd className="text-sm">{render ? render(r) : r[key]}</dd></div>)}</dl>
               </li>

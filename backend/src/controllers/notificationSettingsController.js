@@ -69,7 +69,7 @@ export const runRemindersNow = async (req, res, next) => {
 export const getMessageLogs = async (req, res, next) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 50, 200)
-    const logs = await MessageLog.find({ organization: req.user.organization })
+    const logs = await MessageLog.find({ organization: req.user.organization, ...(req.query.failed === 'true' ? { status: { $ne: 'SENT' } } : {}) })
       .sort({ createdAt: -1 }).limit(limit)
       .populate('tenant', 'name').select('-dedupeKey').lean()
     ok(res, { logs })

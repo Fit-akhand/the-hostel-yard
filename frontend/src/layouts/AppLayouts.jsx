@@ -1,9 +1,12 @@
 import { LoginVisual } from '../components/auth/LoginVisual'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { MaintenanceBanner } from '../components/ui/MaintenanceBanner'
-import { GlobalSearch } from '../components/ui/GlobalSearch'
+import { GlobalSearch, PhoneSearch } from '../components/ui/GlobalSearch'
+import { CollectRent } from '../components/money/CollectRent'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackCloses } from '../hooks/useBackCloses'
+import { useScrollMemory } from '../hooks/useScrollMemory'
 import { useThemeStore } from '../store/themeStore'
 import {
   Link,
@@ -14,10 +17,15 @@ import {
 } from 'react-router-dom'
 
 import {
+  ArrowLeft,
+  BadgeCheck,
+  Banknote,
   BarChart3,
   Bell,
+  BellRing,
   BedDouble,
   Building2,
+  CalendarCheck,
   CalendarDays,
   ChevronDown,
   CircleDollarSign,
@@ -26,6 +34,9 @@ import {
   FileText,
   Globe,
   Headphones,
+  History,
+  IndianRupee,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -36,12 +47,18 @@ import {
   Receipt,
   Search,
   Settings2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Tag,
+  Trash2,
   UserCheck,
   UserCog,
   UserRound,
   Users,
   UtensilsCrossed,
+  Wallet,
   WalletCards,
+  Wrench,
   X,
 } from 'lucide-react'
 
@@ -145,8 +162,8 @@ function Brand({ compact = false, dark = false }) {
 function navClass(active) {
   return [
     'group relative flex items-center gap-3',
-    'rounded-xl px-3 py-2',
-    'text-[13px] font-semibold',
+    'rounded-xl px-3 py-3 lg:py-2',
+    'text-[15px] font-semibold lg:text-[13px]',
     'transition-all duration-150 ease-out active:scale-[0.98]',
     active
       ? 'bg-gradient-to-r from-brand-soft via-brand-soft/65 to-transparent text-brand'
@@ -168,6 +185,21 @@ function NavIcon({ item }) {
   }
 
   if (label.includes('dashboard')) return <LayoutDashboard {...props} />
+  if (label === 'cash') return <Banknote {...props} />
+  if (label.includes('matching')) return <Landmark {...props} />
+  if (label.includes('deposit')) return <ShieldCheck {...props} />
+  if (label.includes('reservation')) return <CalendarDays {...props} />
+  if (label.includes('attendance')) return <CalendarCheck {...props} />
+  if (label.includes('payroll')) return <Wallet {...props} />
+  if (label.includes('employee')) return <Users {...props} />
+  if (label.includes('price')) return <Tag {...props} />
+  if (label.includes('reminder')) return <BellRing {...props} />
+  if (label.includes('rent rules')) return <SlidersHorizontal {...props} />
+  if (label.includes('organization')) return <Building2 {...props} />
+  if (label.includes('change log')) return <History {...props} />
+  if (label.includes('deletion')) return <Trash2 {...props} />
+  if (label.includes('maintenance')) return <Wrench {...props} />
+  if (label.includes('my stay')) return <BedDouble {...props} />
   if (label.includes('guest')) return <UserCheck {...props} />
   if (label.includes('public')) return <Globe {...props} />
   if (label.includes('enquir')) return <PhoneCall {...props} />
@@ -391,7 +423,7 @@ function NavGroup({ group, children }) {
 
   return (
     <div className="mt-2 border-t border-line/60 pt-2">
-      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-ink-400 transition-colors hover:text-ink-950">
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-ink-500 lg:py-1.5 lg:text-[10px] lg:tracking-[0.15em] lg:text-ink-400 transition-colors hover:text-ink-950">
         {group.label}
         <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180 transition-transform duration-150' : 'transition-transform duration-150'} />
       </button>
@@ -493,15 +525,72 @@ function BottomBar({ items, onMore, onQuick }) {
   )
 }
 
-// The four places used most, among those this person may open.
+// The places used most, among those this person may open. The first three fit beside + and Menu.
 const STAFF_TABS = [
   { to: '/dashboard', label: 'Home', Icon: LayoutDashboard },
-  { to: '/bookings', label: 'Bookings', Icon: CalendarDays },
+  { to: '/rent', label: 'Rent', Icon: CircleDollarSign },
   { to: '/tenants', label: 'Tenants', Icon: Users },
+  { to: '/bookings', label: 'Bookings', Icon: CalendarDays },
   { to: '/rooms', label: 'Rooms', Icon: BedDouble },
   { to: '/payments', label: 'Payments', Icon: CreditCard },
   { to: '/complaints', label: 'Issues', Icon: MessageSquareWarning },
 ]
+// Everything done during the day, two taps from any page.
+function QuickSheet({ user, counts, onClose, onCollect }) {
+  const may = (permission) => canAccessNavItem(user, { permission })
+  const items = [
+    may(PERMISSIONS.COLLECT_RENT) && { label: 'Collect rent', Icon: IndianRupee, onClick: onCollect },
+    may(PERMISSIONS.ADD_EXPENSES) && { label: 'Add expense', Icon: Receipt, to: '/expenses/new' },
+    may(PERMISSIONS.VERIFY_PAYMENTS) && { label: 'Verify payments', Icon: BadgeCheck, to: '/payments', count: counts['/payments'] },
+    may(PERMISSIONS.MANAGE_BOOKINGS) && { label: 'New booking', Icon: CalendarDays, to: '/bookings/new' },
+    may(PERMISSIONS.MANAGE_BOOKINGS) && { label: 'Add enquiry', Icon: PhoneCall, to: '/enquiries?add=1' },
+    may(PERMISSIONS.VIEW_ROOMS) && { label: 'Rooms & beds', Icon: BedDouble, to: '/rooms' },
+    may(PERMISSIONS.MANAGE_COMPLAINTS) && { label: 'New complaint', Icon: MessageSquareWarning, to: '/complaints/new' },
+    may(PERMISSIONS.VIEW_STAFF) && { label: 'Attendance', Icon: CalendarCheck, to: '/attendance' },
+    may(PERMISSIONS.SEND_ANNOUNCEMENT) && { label: 'Announce', Icon: Megaphone, to: '/announcements/new' },
+  ].filter(Boolean)
+  const shape = 'relative flex min-h-[88px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-card p-2 text-center transition active:scale-95'
+  return (
+    <Modal open title="Quick actions" onClose={onClose}>
+      <ul className="grid grid-cols-3 gap-2.5">
+        {items.map(({ label, Icon, to, onClick, count }) => {
+          const body = (
+            <>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon size={20} aria-hidden="true" /></span>
+              <span className="text-[13px] font-semibold leading-tight text-ink-950">{label}</span>
+              {count ? <span className="absolute right-2 top-2 rounded-full bg-brand px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{count}</span> : null}
+            </>
+          )
+          return <li key={label}>{to ? <Link to={to} onClick={onClose} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
+        })}
+      </ul>
+    </Modal>
+  )
+}
+
+// On a phone every page except the tabs has a way back: the page before it, or the list it belongs to.
+const LIST_OF = { beds: '/rooms', receipts: '/payments' }
+function BackButton({ roots }) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  if (roots.includes(pathname)) return null
+  const parts = pathname.split('/').filter(Boolean)
+  const staff = parts[0] !== 'tenant'
+  const up = staff
+    ? parts.length > 1 ? LIST_OF[parts[0]] || `/${parts[0]}` : '/dashboard'
+    : parts.length > 2 ? (parts[1] === 'receipts' ? '/tenant/payments' : `/tenant/${parts[1]}`) : '/tenant'
+  return (
+    <button
+      type="button"
+      aria-label="Back"
+      onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(up, { replace: true }))}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card text-ink-700 transition active:scale-95 lg:hidden"
+    >
+      <ArrowLeft size={20} strokeWidth={1.8} />
+    </button>
+  )
+}
+
 const TENANT_TABS = [
   { to: '/tenant', label: 'Home', Icon: LayoutDashboard },
   { to: '/tenant/payments', label: 'Pay', Icon: CreditCard },
@@ -630,6 +719,7 @@ function Sidebar({
             </div>
           </Link>
 
+          <ThemeToggle className="md:hidden" />
           <button
             type="button"
             title="Sign out"
@@ -638,7 +728,7 @@ function Sidebar({
               await logout()
               navigate('/login')
             }}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-500 transition hover:bg-card hover:text-danger active:scale-95"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-500 transition hover:bg-card hover:text-danger active:scale-95"
           >
             <LogOut size={16} strokeWidth={1.8} />
           </button>
@@ -661,7 +751,10 @@ export function DashboardLayout() {
 
   const [open, setOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
-  useScrollLock(open || quickOpen)
+  const [collecting, setCollecting] = useState(false)
+  useScrollLock(open)
+  useBackCloses(open, () => setOpen(false))
+  useScrollMemory()
 
   const currentPropertyId = usePropertyStore(
     (s) => s.currentPropertyId
@@ -751,6 +844,10 @@ export function DashboardLayout() {
     }))
     .filter((group) => group.items.length)
 
+  const tabs = STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)
+  // Lists and figures can be of one property; a single record or a form cannot.
+  const switcher = properties.length > 1 && location.pathname.split('/').filter(Boolean).length === 1
+
   const crumbs = location.pathname
     .split('/')
     .filter(Boolean)
@@ -803,7 +900,7 @@ export function DashboardLayout() {
             onClick={() => setOpen(false)}
           />
 
-          <div className="safe-top animate-drawer-in relative h-full w-[285px] overscroll-contain border-r border-line bg-card shadow-2xl">
+          <div className="safe-top animate-drawer-in relative h-full w-[min(330px,88vw)] overscroll-contain border-r border-line bg-card shadow-2xl">
             <Sidebar
               counts={counts}
               user={user}
@@ -838,14 +935,15 @@ export function DashboardLayout() {
         {/* Header */}
         <header className="safe-top sticky top-0 z-20 border-b border-line bg-card/85 glass-strong">
           <div className="flex h-14 items-center gap-2.5 px-3.5 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
+            <BackButton roots={tabs.map((tab) => tab.to)} />
             <button
               type="button"
               className={[
-                'flex h-10 w-10 shrink-0 items-center justify-center',
+                'hidden h-10 w-10 shrink-0 items-center justify-center',
                 'rounded-xl border border-line',
                 'bg-card text-ink-600',
                 'transition hover:bg-ink-50 hover:text-ink-950',
-                'lg:hidden',
+                'md:flex lg:hidden',
               ].join(' ')}
               onClick={() => setOpen(true)}
               aria-label="Open menu"
@@ -854,15 +952,27 @@ export function DashboardLayout() {
             </button>
 
             {/* Logo on mobile/tablet (same as tenant view) */}
-            <Link to="/dashboard" className="shrink-0 lg:hidden" aria-label="The Hostel Yard home">
+            <Link to="/dashboard" className={switcher ? 'hidden shrink-0 md:block lg:hidden' : 'shrink-0 lg:hidden'} aria-label="The Hostel Yard home">
               <FullLogo className="h-7 w-auto sm:h-9" />
             </Link>
+            {/* On a phone the property is chosen here, so it is always clear whose figures are on screen. */}
+            {switcher ? (
+              <div className="relative min-w-0 flex-1 md:hidden">
+                <Building2 size={16} strokeWidth={1.8} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-[1] -translate-y-1/2 text-brand" />
+                <select value={currentPropertyId} onChange={(e) => setCurrentPropertyId(e.target.value)} aria-label="Property shown" className="h-10 w-full appearance-none truncate rounded-xl border border-line bg-card pl-9 pr-8 text-[15px] font-semibold text-ink-950 outline-none focus:border-brand">
+                  <option value="">All properties</option>
+                  {properties.map((property) => <option key={property._id || property.id} value={property._id || property.id}>{property.name}</option>)}
+                </select>
+                <ChevronDown size={15} strokeWidth={1.8} aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-500" />
+              </div>
+            ) : null}
 
             {/* Search */}
             <GlobalSearch />
 
-            <div className="ml-auto flex items-center gap-3">
-              <ThemeToggle />
+            <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
+              <PhoneSearch className="md:hidden" />
+              <ThemeToggle className="max-md:hidden" />
               <NotificationButton
                 to="/notifications"
                 count={unreadQuery.data}
@@ -936,41 +1046,13 @@ export function DashboardLayout() {
       </div>
 
       <BottomBar
-        items={STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)}
+        items={tabs}
         onQuick={() => setQuickOpen(true)}
         onMore={() => setOpen(true)}
       />
 
-      {quickOpen ? (
-        <Modal open title="Quick actions" onClose={() => setQuickOpen(false)}>
-          <div className="grid grid-cols-2 gap-3">
-            {canAccessNavItem(user, { to: '/expenses/new', permission: PERMISSIONS.ADD_EXPENSES }) ? (
-              <Link to="/expenses/new" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><Receipt size={20} /></span>
-                <span className="text-sm font-semibold text-ink-950">Add expense</span>
-              </Link>
-            ) : null}
-            {canAccessNavItem(user, { to: '/rent', permission: PERMISSIONS.VIEW_DUES }) ? (
-              <Link to="/rent" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><CircleDollarSign size={20} /></span>
-                <span className="text-sm font-semibold text-ink-950">Rent &amp; dues</span>
-              </Link>
-            ) : null}
-            {canAccessNavItem(user, { to: '/bookings/new', permission: PERMISSIONS.MANAGE_BOOKINGS }) ? (
-              <Link to="/bookings/new" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={20} /></span>
-                <span className="text-sm font-semibold text-ink-950">New booking</span>
-              </Link>
-            ) : null}
-            {canAccessNavItem(user, { to: '/rooms', permission: PERMISSIONS.VIEW_ROOMS }) ? (
-              <Link to="/rooms" onClick={() => setQuickOpen(false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 transition active:scale-95 hover:border-brand/40">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><BedDouble size={20} /></span>
-                <span className="text-sm font-semibold text-ink-950">Room map</span>
-              </Link>
-            ) : null}
-          </div>
-        </Modal>
-      ) : null}
+      {quickOpen ? <QuickSheet user={user} counts={counts} onClose={() => setQuickOpen(false)} onCollect={() => { setQuickOpen(false); setCollecting(true) }} /> : null}
+      <CollectRent open={collecting} onClose={() => setCollecting(false)} />
     </div>
   )
 }
@@ -986,8 +1068,9 @@ export function TenantLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [quickOpen, setQuickOpen] = useState(false)
-  useScrollLock(open || quickOpen)
+  useScrollLock(open)
+  useBackCloses(open, () => setOpen(false))
+  useScrollMemory()
 
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'unread'],
@@ -1024,7 +1107,7 @@ export function TenantLayout() {
             onClick={() => setOpen(false)}
           />
 
-          <div className="safe-top animate-drawer-in relative h-full w-[285px] overscroll-contain border-r border-line bg-card shadow-2xl">
+          <div className="safe-top animate-drawer-in relative h-full w-[min(330px,88vw)] overscroll-contain border-r border-line bg-card shadow-2xl">
             <Sidebar
               user={user}
               groups={[]}
@@ -1050,14 +1133,15 @@ export function TenantLayout() {
         <header className="safe-top sticky top-0 z-20 border-b border-line bg-card/85 glass-strong">
           <div className="flex h-14 items-center gap-2.5 px-3.5 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
+              <BackButton roots={TENANT_TABS.map((tab) => tab.to)} />
               <button
                 type="button"
                 className={[
-                  'flex h-10 w-10 items-center justify-center',
+                  'hidden h-10 w-10 items-center justify-center',
                   'rounded-xl border border-line',
                   'bg-card text-ink-600',
                   'transition hover:bg-ink-50 hover:text-ink-950',
-                  'lg:hidden',
+                  'md:flex lg:hidden',
                 ].join(' ')}
                 onClick={() => setOpen(!open)}
                 aria-label={
@@ -1075,7 +1159,7 @@ export function TenantLayout() {
             </div>
 
             <div className="ml-auto flex items-center gap-3">
-              <ThemeToggle />
+              <ThemeToggle className="max-md:hidden" />
               <NotificationButton to="/tenant/notifications" count={unreadQuery.data} />
               <div className="hidden h-8 w-px bg-line sm:block" />
               <Link to="/tenant/profile" className="hidden items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-ink-50 sm:flex">

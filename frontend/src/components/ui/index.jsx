@@ -117,7 +117,7 @@ export function Input({ className, ...props }) {
     const hasValue = Boolean(props.value)
     return (
       <div className={cx('relative w-full', className)}>
-        <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+        <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 z-[1] -translate-y-1/2 text-ink-400" />
         <input
           {...props}
           className={cx(look, 'pl-10', hasValue && props.onChange ? 'pr-10' : '')}
@@ -347,7 +347,8 @@ export function PageHeader({
   breadcrumb,
 }) {
   return (
-    <div className="mb-5 flex flex-col gap-3.5 sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
+    // On a phone a single button sits beside the title, so the page itself starts higher up.
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 sm:mb-7 sm:flex-nowrap sm:items-end sm:gap-5">
       <div className="min-w-0">
         {breadcrumb ? (
           <div className="mb-2 text-xs font-medium text-ink-400">
@@ -360,17 +361,28 @@ export function PageHeader({
         </h1>
 
         {description ? (
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-ink-600">
+          <p className="mt-1 hidden max-w-2xl text-sm leading-6 text-ink-600 sm:block">
             {description}
           </p>
         ) : null}
       </div>
 
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0">
           {actions}
         </div>
       ) : null}
+
+      {description ? <p className="w-full text-[13px] leading-5 text-ink-600 sm:hidden">{description}</p> : null}
+    </div>
+  )
+}
+
+// The save button of a long page. On a phone it stays above the bottom menu, so it is always in reach.
+export function SaveBar({ children }) {
+  return (
+    <div className="glass-strong sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 mt-4 rounded-2xl border border-line bg-card p-2 shadow-[0_8px_30px_rgba(15,23,42,0.16)] sm:hidden [&>button]:w-full">
+      {children}
     </div>
   )
 }
@@ -379,7 +391,7 @@ export function StatCard({ label, value, hint }) {
   return (
     <Card
       className={cx(
-        'group p-4 sm:p-5',
+        'group p-3.5 sm:p-5',
         transition,
         'hover:-translate-y-0.5 hover:border-brand/30',
         'hover:shadow-[0_12px_28px_rgba(18,26,47,.09)]'

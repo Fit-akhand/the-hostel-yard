@@ -13,6 +13,7 @@ import { protect } from '../middlewares/authMiddleware.js'
 import { z } from 'zod'
 import { handle, idParam, objectId } from '../utils/http.js'
 import { duesByMonth, getDue, listDuesPage } from '../services/moneyListService.js'
+import { AT_ONCE, listToRemind, sendReminders } from '../services/rentReminderService.js'
 import { saveTenantRentPlan } from '../services/rentPlanEditService.js'
 
 import {
@@ -91,6 +92,17 @@ const pageQuery = {
   page: z.coerce.number().int().min(1).max(100000).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 }
+
+// Reminders sent by hand.
+router.get('/reminders', protect, validateQuery(z.object({ propertyId: objectId.optional() })), handle(
+  (req) => listToRemind({ user: req.user, ...req.validatedQuery })
+))
+router.post(
+  '/reminders',
+  protect,
+  validate(z.object({ tenantIds: z.array(objectId).min(1, 'Choose who to remind.').max(AT_ONCE) }).strict()),
+  handle((req) => sendReminders({ user: req.user, tenantIds: req.body.tenantIds }), { message: 'Reminders sent.' })
+)
 
 router.get('/dues/months', protect, validateQuery(z.object({ propertyId: objectId.optional(), upto: month })), handle(
   (req) => duesByMonth({ user: req.user, ...req.validatedQuery })

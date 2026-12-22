@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { privatePhoto } from './privatePhoto.js'
 
 const complaintSchema = new mongoose.Schema(
   {
@@ -122,6 +123,28 @@ const complaintSchema = new mongoose.Schema(
       trim: true,
       maxlength: 1000,
       default: null,
+    },
+
+    // When it should be fixed by, from its priority (see utils/complaintRules.js).
+    dueBy: { type: Date, default: null },
+
+    // When the resident said it is fixed, and how many times they said it was not.
+    confirmedAt: { type: Date, default: null },
+    reopened: { type: Number, default: 0 },
+
+    // Everything that happened, oldest first: messages, photos and changes.
+    events: {
+      type: [{
+        kind: { type: String, enum: ['RAISED', 'MESSAGE', 'STATUS', 'ASSIGNED', 'CONFIRMED', 'NOT_FIXED'], required: true },
+        text: { type: String, trim: true, maxlength: 1000, default: '' },
+        status: { type: String, default: null },
+        photo: { type: privatePhoto, default: undefined },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        byName: { type: String, default: '' },
+        fromResident: { type: Boolean, default: false },
+        at: { type: Date, default: Date.now },
+      }],
+      default: [],
     },
   },
   {

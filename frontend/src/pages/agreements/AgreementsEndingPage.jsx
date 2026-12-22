@@ -24,7 +24,7 @@ export function AgreementsEndingPage() {
     <div>
       <PageHeader title="Agreements ending" description="Residents whose agreement ends soon, or has ended without being renewed." />
       <ExtensionRequestList propertyId={propertyId} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
         <StatCard label="Ending next month" value={counts.nextMonth ?? '—'} />
         <StatCard label="Ending this month" value={counts.thisMonth ?? '—'} />
         <StatCard label="Already ended" value={counts.ended ?? '—'} />

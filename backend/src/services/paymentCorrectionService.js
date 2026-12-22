@@ -33,7 +33,7 @@ const apply = async ({ user, paymentId, reason, change }) => {
       if (payment.status === 'REJECTED') throw createError('This payment was already removed or rejected.', 409)
       // Money paid online, taken from an advance or moved from a deposit has its own record, which would no longer agree.
       if (payment.method === 'ADVANCE') throw createError('This rent was paid from an advance, so it cannot be changed here.', 409)
-      if (payment.method === 'ONLINE' || payment.notes === DEPOSIT_NOTE) throw createError('This payment was adjusted or made online, so it cannot be changed here.', 409)
+      if (payment.method === 'ONLINE' || payment.notes?.startsWith(DEPOSIT_NOTE)) throw createError('This payment was adjusted or made online, so it cannot be changed here.', 409)
       const due = await RentDue.findOne({ _id: payment.rentDue, organization: user.organization }).session(session)
       if (!due) throw createError('The rent month of this payment was not found.', 404)
 

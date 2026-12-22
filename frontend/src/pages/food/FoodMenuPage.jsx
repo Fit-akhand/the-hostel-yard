@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Eye, Pencil, Printer } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { foodMenuApi, propertyApi } from '../../services/apis'
-import { Button, Card, EmptyState, ErrorState, Field, PageHeader, Select, TableSkeleton } from '../../components/ui'
+import { Button, Card, EmptyState, ErrorState, Field, PageHeader, SaveBar, Select, TableSkeleton } from '../../components/ui'
 import { MenuPoster } from '../../components/food/MenuPoster'
+import { MealCount } from '../../components/food/MealCount'
 import { printArea } from '../../utils/print'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
@@ -45,7 +46,7 @@ export function FoodMenuPage() {
       note: form.note,
       notifyTenants: notify,
     }),
-    onSuccess: () => { toast.success('Food menu saved.'); setNotify(false); qc.invalidateQueries({ queryKey: ['food-menu', propertyId] }) },
+    onSuccess: () => { toast.success('Food menu saved.'); setNotify(false); qc.invalidateQueries({ queryKey: ['food-menu', propertyId] }); qc.invalidateQueries({ queryKey: ['meal-count'] }) },
     onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
   })
 
@@ -67,12 +68,12 @@ export function FoodMenuPage() {
         description="A weekly menu for each property. Residents see it in their app."
         actions={
           <>
-            <Button variant="secondary" disabled={!form} onClick={() => { setEditing(false); setTimeout(printArea, 100) }}><Printer size={16} /> Print or save</Button>
+            <Button variant="secondary" className="max-sm:hidden" disabled={!form} onClick={() => { setEditing(false); setTimeout(printArea, 100) }}><Printer size={16} /> Print or save</Button>
             {editable ? (
               <>
                 <Button variant="secondary" disabled={!form} onClick={useStandard}>Use standard weekly menu</Button>
                 <Button variant="secondary" disabled={!form} onClick={() => setEditing((v) => !v)}>{editing ? <><Eye size={16} /> Preview</> : <><Pencil size={16} /> Edit text</>}</Button>
-                <Button loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
+                <Button className="max-sm:hidden" loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
               </>
             ) : null}
           </>
@@ -100,6 +101,8 @@ export function FoodMenuPage() {
         {query.data?.updatedAt ? <p className="text-xs text-ink-500">Last changed {formatDateTime(query.data.updatedAt)}</p> : null}
       </Card>
 
+      {propertyId ? <MealCount propertyId={propertyId} propertyName={list.find((p) => p._id === propertyId)?.name} /> : null}
+
       {query.isLoading ? <div className="mt-5"><TableSkeleton rows={4} /></div> : null}
       {query.isError ? <div className="mt-5"><ErrorState message={query.error.message} onRetry={query.refetch} /></div> : null}
 
@@ -121,11 +124,12 @@ export function FoodMenuPage() {
           {editable ? (
             <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> Tell residents in the app that the menu changed</label>
-              <Button loading={save.isPending} disabled={!form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
+              <Button className="max-sm:hidden" loading={save.isPending} disabled={!form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
             </Card>
           ) : null}
         </div>
       ) : null}
+      {form && editable ? <SaveBar><Button size="lg" loading={save.isPending} disabled={!form.meals.length} onClick={() => save.mutate()}>Save menu</Button></SaveBar> : null}
     </div>
   )
 }

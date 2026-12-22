@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BedDouble, MessageCircle, Phone } from 'lucide-react'
+import { BedDouble, ChevronRight, MessageCircle, Phone } from 'lucide-react'
 import { kycApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, StatusBadge, TableSkeleton } from '../../components/ui'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
@@ -72,8 +72,35 @@ function TenantCard({ tenant: t }) {
   )
 }
 
+// On a phone: one line per resident, with who, where, what they owe and a call button.
+function TenantRow({ tenant: t, showProperty }) {
+  const place = t.stay ? `Room ${t.stay.roomNumber ?? '—'} · Bed ${t.stay.bedNumber ?? '—'}` : t.status === 'LEFT' ? 'Left' : 'No bed given'
+  return (
+    <li className="flex items-center border-b border-line/70 last:border-b-0">
+      <Link to={`/tenants/${t._id}`} aria-label={`Open ${t.name}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 active:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-none">
+        <ResidentAvatar tenantId={t._id} name={t.name} pictureAt={t.profilePictureAt} className="h-11 w-11 rounded-full text-sm" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold text-ink-950">{t.name}</span>
+          <span className="block truncate text-[13px] text-ink-600">{place}{t.status === 'NOTICE_PERIOD' ? <span className="font-medium text-warning"> · leaving{t.expectedMoveOutDate ? ` ${formatDate(t.expectedMoveOutDate)}` : ''}</span> : null}</span>
+          {showProperty ? <span className="block truncate text-xs text-ink-500">{nameOf(t.property)}</span> : null}
+        </span>
+        {t.pending !== undefined ? (
+          <span className="shrink-0 text-right text-[13px]">
+            {t.pending.amount
+              ? <><span className={`tabular block text-[15px] font-bold ${t.pending.overdue ? 'text-danger' : 'text-warning'}`}>{formatINR(t.pending.amount)}</span><span className="text-ink-600">{t.pending.overdue ? 'overdue' : 'due'}</span></>
+              : <span className="font-medium text-success">Paid up</span>}
+          </span>
+        ) : <ChevronRight size={16} className="shrink-0 text-ink-400" aria-hidden="true" />}
+      </Link>
+      {String(t.phone || '').replace(/\D/g, '').length >= 10 ? <a href={`tel:${t.phone}`} aria-label={`Call ${t.name}`} className="m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand active:scale-95"><Phone size={17} aria-hidden="true" /></a> : <span className="w-3" />}
+    </li>
+  )
+}
+
 export function TenantCards({ query, rows, emptyAction }) {
   const [shown, setShown] = useState(PAGE)
+  // Room numbers repeat between properties, so the property is named when the list mixes them.
+  const mixed = new Set(rows.map((t) => nameOf(t.property))).size > 1
   if (query.isLoading) return <TableSkeleton rows={6} />
   if (query.isError) return <ErrorState message={query.error.message} onRetry={query.refetch} />
   if (!rows.length) return <EmptyState title="No tenants found" description="Residents appear here when they move in from a booking." action={emptyAction} />
@@ -81,7 +108,8 @@ export function TenantCards({ query, rows, emptyAction }) {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-ink-600" role="status">{rows.length} tenant{rows.length === 1 ? '' : 's'}</p>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-4">
+      <ul className="overflow-hidden rounded-2xl border border-line bg-card sm:hidden">{rows.slice(0, shown).map((t) => <TenantRow key={t._id} tenant={t} showProperty={mixed} />)}</ul>
+      <ul className="hidden grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-4 sm:grid">
         {rows.slice(0, shown).map((t) => <li key={t._id} className="grid"><TenantCard tenant={t} /></li>)}
       </ul>
       {rows.length > shown ? <div className="flex justify-center"><Button variant="secondary" onClick={() => setShown((n) => n + PAGE)}>Show more ({rows.length - shown} left)</Button></div> : null}

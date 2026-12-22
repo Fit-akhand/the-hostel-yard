@@ -30,10 +30,8 @@ const monthsBetween = (from, to) => {
   return out
 }
 
-// Puts a person who already lives in the property on a bed, with the rent cycle they are on, their security and the
-// months of rent that are due. Rent they have already paid is entered afterwards, month by month, with the normal
-// "Collect rent" screen, so receipts, photos and checks work the same way as everywhere else.
-export const addExistingResident = async ({ user, data }) => {
+// Everything that can be wrong, without saving anything. The Excel import shows these before it saves.
+export const checkExistingResident = async ({ user, data }) => {
   const bed = await Bed.findOne({ _id: data.bedId, organization: user.organization })
   if (!bed) throw createError('Bed not found.', 404)
   const propertyId = bed.property
@@ -49,6 +47,7 @@ export const addExistingResident = async ({ user, data }) => {
   if (billsFrom < data.moveInDate.slice(0, 7)) throw createError('Rent cannot be counted from before the date of shifting.', 400)
   if (monthsBetween(billsFrom, thisMonth).length > 24) throw createError('That is more than two years of rent. Choose a later month.', 400)
   if (data.security && data.security.receivedOn > today) throw createError('The security cannot be received in the future.', 400)
+  if (data.security?.agreed && data.security.agreed < data.security.amount) throw createError('The full security cannot be less than what was received.', 400)
 
   const room = await Room.findById(bed.room).select('status roomNumber')
   if (room?.status !== 'ACTIVE') throw createError('That room is not in use.', 400)
@@ -59,6 +58,15 @@ export const addExistingResident = async ({ user, data }) => {
   const phone = localPhone(data.phone)
   const same = await Tenant.findOne({ organization: user.organization, phone: { $in: [phone, `+91${phone}`] }, status: { $ne: 'LEFT' } }).select('name')
   if (same) throw createError(`${same.name} is already a resident with this mobile number.`, 409)
+
+  return { bed, room, propertyId, name, phone, months: monthsBetween(billsFrom, thisMonth) }
+}
+
+// Puts a person who already lives in the property on a bed, with the rent cycle they are on, their security and the
+// months of rent that are due. Rent they have already paid is entered afterwards, month by month, with the normal
+// "Collect rent" screen, so receipts, photos and checks work the same way as everywhere else.
+export const addExistingResident = async ({ user, data }) => {
+  const { bed, room, propertyId, name, phone, months } = await checkExistingResident({ user, data })
 
   // With an agreement, every detail the agreement needs must be filled in. Without one, none are asked.
   let kyc, agreementFields = {}
@@ -91,7 +99,7 @@ export const addExistingResident = async ({ user, data }) => {
     undo.push(() => RentPlan.deleteOne({ _id: plan._id }))
 
     const bills = []
-    for (const billingMonth of monthsBetween(billsFrom, thisMonth)) {
+    for (const billingMonth of months) {
       const [year, month] = billingMonth.split('-').map(Number)
       const bill = { amount: data.monthlyRent, paidAmount: 0, dueDate: new Date(Date.UTC(year, month - 1, dueDay)) }
       bills.push(await RentDue.create({ ...owner, tenant: tenant._id, allocation: allocation._id, rentPlan: plan._id, billingMonth, ...bill, status: statusFor(bill), notes: 'Added with the resident' }))
@@ -100,7 +108,6 @@ export const addExistingResident = async ({ user, data }) => {
 
     let deposit = null
     if (data.security) {
-      if (data.security.agreed && data.security.agreed < data.security.amount) throw createError('The full security cannot be less than what was received.', 400)
       const receipt = { amount: data.security.amount, method: data.security.method, reference: data.security.reference || null, receivedOn: data.security.receivedOn, recordedBy: user._id, recordedByName: user.name, note: 'Security received before this app' }
       deposit = await Deposit.create({ ...owner, tenant: tenant._id, amount: data.security.amount, agreedAmount: data.security.agreed || data.security.amount, receivedOn: data.security.receivedOn, method: data.security.method, receipts: [receipt], recordedBy: user._id })
       undo.push(() => Deposit.deleteOne({ _id: deposit._id }))

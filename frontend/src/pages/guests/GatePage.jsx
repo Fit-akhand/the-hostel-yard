@@ -177,7 +177,7 @@ export function GatePage() {
           </>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
         <StatCard label="Inside now" value={counts.inside ?? '—'} />
         <StatCard label="Expected today" value={counts.expected ?? '—'} hint="Approved, not yet arrived" />
         <StatCard label="Waiting for approval" value={counts.waiting ?? '—'} />

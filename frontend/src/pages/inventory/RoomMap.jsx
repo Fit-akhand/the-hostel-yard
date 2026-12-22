@@ -227,21 +227,21 @@ export function RoomMap({ propertyId }) {
 
   return (
     <div className="grid gap-5">
-      {addable.length ? <div className="flex justify-end"><Button onClick={() => setAdding({ type: 'FLOOR' })}><Plus size={16} /> Add floor</Button></div> : null}
+      {addable.length ? <div className="flex justify-end max-sm:order-last"><Button onClick={() => setAdding({ type: 'FLOOR' })}><Plus size={16} /> Add floor</Button></div> : null}
       <Card className="grid gap-3 p-4">
         <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap" role="group" aria-label="Show beds by status">
-          <button type="button" aria-pressed={!only} onClick={() => setOnly(null)} className={cx('shrink-0 rounded-full border px-3 py-1.5 text-sm transition active:scale-95', !only ? 'border-ink-950 bg-ink-950 font-semibold text-paper' : 'border-line text-ink-600')}>All {plural(total, 'bed')}</button>
+          <button type="button" aria-pressed={!only} onClick={() => setOnly(null)} className={cx('shrink-0 rounded-full border px-3 py-1.5 text-sm transition active:scale-95 max-sm:min-h-10', !only ? 'border-ink-950 bg-ink-950 font-semibold text-paper' : 'border-line text-ink-600')}>All {plural(total, 'bed')}</button>
           {Object.entries(BED_STATES).map(([state, meta]) => (
-            <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? null : state)} className={cx('flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition active:scale-95', only === state ? 'border-ink-950 bg-ink-950 font-semibold text-paper' : 'border-line text-ink-700')}>
+            <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? null : state)} className={cx('flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition active:scale-95 max-sm:min-h-10', only === state ? 'border-ink-950 bg-ink-950 font-semibold text-paper' : 'border-line text-ink-700')}>
               <span className={cx('h-3.5 w-2.5 rounded-[3px]', meta.pill)} />{meta.label} {counts[state] || 0}
             </button>
           ))}
         </div>
         {allFloors.length > 1 ? (
           <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap" role="group" aria-label="Filter by floor">
-            <button type="button" aria-pressed={floorFilter === null} onClick={() => setFloorFilter(null)} className={cx('shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95', floorFilter === null ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-600')}>All floors</button>
+            <button type="button" aria-pressed={floorFilter === null} onClick={() => setFloorFilter(null)} className={cx('shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 max-sm:min-h-10 max-sm:min-w-11', floorFilter === null ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-600')}>All floors</button>
             {allFloors.map((f) => (
-              <button key={f} type="button" aria-pressed={floorFilter === f} onClick={() => setFloorFilter(floorFilter === f ? null : f)} className={cx('shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95', floorFilter === f ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-600')}>{floorName(f)}</button>
+              <button key={f} type="button" aria-pressed={floorFilter === f} onClick={() => setFloorFilter(floorFilter === f ? null : f)} className={cx('shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 max-sm:min-h-10 max-sm:min-w-11', floorFilter === f ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-600')}>{floorName(f)}</button>
             ))}
           </div>
         ) : null}

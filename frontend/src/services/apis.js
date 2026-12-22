@@ -75,6 +75,8 @@ export const allocationApi = {
   shift: (body) => mutate('post', '/allocations/shift', body, 'allocation'),
   // Someone who already lives in the property: bed, rent cycle, rent, security and the rent that is due.
   addExisting: (body) => mutate('post', '/allocations/existing', body),
+  checkImport: (body) => apiClient.post('/allocations/import/check', body, { timeout: 120000 }).then((r) => pickData(unwrap(r))),
+  saveImport: (body) => apiClient.post('/allocations/import', body, { timeout: 120000 }).then((r) => pickData(unwrap(r))),
 }
 
 export const bookingApi = {
@@ -126,6 +128,8 @@ export const rentApi = {
   generateMonthly: (body) => mutate('post', '/rent/dues/generate', body),
   dues: (params) => getList('/rent/dues', params, 'dues'),
   duesPage: (params) => get('/rent/dues', params),
+  toRemind: (params) => get('/rent/reminders', params),
+  remind: (tenantIds) => mutate('post', '/rent/reminders', { tenantIds }),
   dueMonths: (params) => get('/rent/dues/months', params),
   due: (id) => get(`/rent/dues/${id}`, undefined, 'due'),
   paymentInfo: (dueId) => get(`/rent/dues/${dueId}/payment-info`, undefined, 'paymentInfo'),
@@ -194,6 +198,20 @@ export const expenseApi = {
   void: (id, body) => mutate('post', `/expenses/${id}/void`, body, 'expense'),
 }
 
+// The things in a resident's room. `stage` is moveIn or moveOut.
+export const checklistApi = {
+  get: (tenantId) => get(`/checklists/${tenantId}`),
+  mine: () => get('/checklists/me'),
+  answer: (body) => mutate('post', '/checklists/me/answer', body),
+  save: (tenantId, stage, body) => mutate('put', `/checklists/${tenantId}/${stage === 'moveIn' ? 'move-in' : 'move-out'}`, body),
+  photoUrl: (tenantId, stage, itemId) => `${apiClient.defaults.baseURL}/checklists/${tenantId}/${stage}/${itemId}/photo`,
+  addPhoto: (tenantId, stage, itemId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post(`/checklists/${tenantId}/${stage}/${itemId}/photo`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
+}
+
 export const complaintApi = {
   assignees: (id) => get(`/complaints/${id}/assignees`),
   list: async (params) => {
@@ -221,6 +239,15 @@ export const complaintApi = {
     return payload.complaint || payload.data?.complaint
   },
   remove: (id) => apiClient.delete(`/complaints/${id}`).then(unwrap),
+  answer: (id, body) => mutate('post', `/complaints/${id}/answer`, body, 'complaint'),
+  message: (id, text) => mutate('post', `/complaints/${id}/messages`, { text }, 'complaint'),
+  photoUrl: (id, eventId) => `${apiClient.defaults.baseURL}/complaints/${id}/photo/${eventId}`,
+  addPhoto: (id, file, text) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (text) form.append('text', text)
+    return apiClient.post(`/complaints/${id}/photo`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r), 'complaint'))
+  },
 }
 
 export const announcementApi = {
@@ -320,7 +347,7 @@ export const notificationSettingsApi = {
   update: (body) => mutate('put', '/notification-settings', body),
   test: (body) => mutate('post', '/notification-settings/test', body),
   runNow: () => mutate('post', '/notification-settings/run-now', {}),
-  logs: (limit = 50) => getList('/notification-settings/logs', { limit }, 'logs'),
+  logs: (params) => getList('/notification-settings/logs', { limit: 50, ...params }, 'logs'),
 }
 
 export const employeeApi = {
@@ -362,6 +389,16 @@ export const gatewayApi = {
 export const financeSettingsApi = {
   get: () => get('/finance-settings', undefined, 'settings'),
   update: (body) => mutate('put', '/finance-settings', body, 'settings'),
+}
+
+// The cash each manager holds.
+export const cashApi = {
+  list: () => get('/cash'),
+  book: (userId) => get(`/cash/${userId}`),
+  start: (userId, body) => mutate('put', `/cash/${userId}/start`, body),
+  handOver: (body) => mutate('post', '/cash/handovers', body),
+  answer: (id, body) => mutate('post', `/cash/handovers/${id}/answer`, body),
+  cancel: (id) => mutate('post', `/cash/handovers/${id}/cancel`, {}),
 }
 
 export const depositApi = {
@@ -420,6 +457,7 @@ export const templateApi = {
 export const foodMenuApi = {
   get: (propertyId) => get(`/food-menu/${propertyId}`),
   save: (propertyId, body) => mutate('put', `/food-menu/${propertyId}`, body),
+  count: (propertyId, day) => get(`/food-menu/${propertyId}/count`, { day }),
 }
 
 export const enquiryApi = {
@@ -467,6 +505,8 @@ export const residentApi = {
   askSecurityAdjust: (body) => mutate('post', '/me/security-adjust', body),
   withdrawSecurityAdjust: (id) => mutate('post', `/me/security-adjust/${id}/withdraw`, {}),
   foodMenu: () => get('/me/food-menu'),
+  meals: () => get('/me/meals'),
+  saveMeals: (body) => mutate('put', '/me/meals', body),
 }
 
 // Resident form and documents: the same calls for the tenant portal (/me) and for a private link

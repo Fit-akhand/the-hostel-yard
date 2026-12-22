@@ -39,7 +39,7 @@ function Loading() {
   )
 }
 
-function Alerts({ data, rentTo, salaries }) {
+function Alerts({ data, rentTo, salaries, className }) {
   const due = salaries && (salaries.toPay || salaries.notCalculated) ? salaries : null
   const items = [
     due && {
@@ -56,7 +56,7 @@ function Alerts({ data, rentTo, salaries }) {
   ].filter(Boolean)
 
   return (
-    <Panel title="Needs attention">
+    <Panel title="Needs attention" className={className}>
       {items.length ? <ul>{items.map(({ title, ...item }) => <Line key={title} title={title} {...item} />)}</ul> : <Empty>Nothing is waiting. All clear.</Empty>}
     </Panel>
   )
@@ -158,6 +158,9 @@ export function DashboardPage() {
   const headline = owner ? row('collection', 'dues', 'expenses', 'net') : row('today', 'collection', 'monthDues', 'dues', 'expenses', 'tenants', 'notice', 'bookings')
   const counts = owner ? row('properties', 'rooms', 'occupied', 'vacant', 'tenants', 'staff') : row('rooms', 'vacant', 'complaints', 'staff')
 
+  // The dark card on a phone already carries these figures.
+  const onHero = collection && dues ? [stat.collection, stat.dues, net ? stat.net : stat.today] : []
+
   const may = (permission) => can(user, permission)
   // The things done every day with money, one tap away.
   const daily = [
@@ -199,22 +202,23 @@ export function DashboardPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">Collection · {name}</p>
-              <p className="mt-1 font-display text-3xl font-semibold tracking-tight tabular">{formatINR(collection.total)}</p>
+              <Link to="/payments" className="mt-1 block font-display text-3xl font-semibold tracking-tight tabular">{formatINR(collection.total)}</Link>
+              <p className="mt-0.5 text-xs text-white/60">Rent {formatINR(collection.rent)} · security {formatINR(collection.security)}</p>
             </div>
             {may(PERMISSIONS.COLLECT_RENT) ? (
-              <button type="button" onClick={() => setCollecting(true)} className="shrink-0 rounded-full bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-95">
-                + Collect
+              <button type="button" onClick={() => setCollecting(true)} className="min-h-11 shrink-0 rounded-full bg-brand px-4 text-sm font-semibold text-white shadow-sm transition active:scale-95">
+                Collect rent
               </button>
             ) : null}
           </div>
           <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-xs">
-            <div>
+            <Link to={rentTo} className="-my-1.5 block py-1.5">
               <p className="text-white/55">Pending dues</p>
               <p className="mt-0.5 font-semibold text-rose-300 tabular">{formatINR(dues.total)}</p>
-            </div>
+            </Link>
             <div>
               <p className="text-white/55">{net ? 'Net income' : 'Today'}</p>
-              <p className="mt-0.5 font-semibold text-emerald-300 tabular">{formatINR(net ? net.total : collection.today)}</p>
+              <p className={cx('mt-0.5 font-semibold tabular', net?.total < 0 ? 'text-rose-300' : 'text-emerald-300')}>{formatINR(net ? net.total : collection.today)}</p>
             </div>
             {beds ? (
               <div>
@@ -227,7 +231,21 @@ export function DashboardPage() {
       ) : null}
 
       {daily.length ? (
-        <Panel title="Daily accounts">
+        <>
+        {/* On a phone every action is in sight at once; nothing to slide. */}
+        <ul className="grid grid-cols-4 gap-x-1 gap-y-3 sm:hidden" aria-label="Daily accounts">
+          {daily.map(({ label, icon, tone, to, onClick }) => {
+            const body = (
+              <>
+                <IconCircle icon={icon} tone={tone} className="!h-12 !w-12 !rounded-2xl" />
+                <span className="text-xs font-semibold leading-tight text-ink-800">{label}</span>
+              </>
+            )
+            const shape = 'flex w-full flex-col items-center gap-1.5 rounded-xl py-1 text-center transition active:scale-95'
+            return <li key={label}>{to ? <Link to={to} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
+          })}
+        </ul>
+        <Panel title="Daily accounts" className="max-sm:hidden">
           {/* One row that slides sideways and goes round in a circle: after the last action the first comes again. */}
           <LoopRow label="Daily accounts" count={daily.length}>
             {(copy) => daily.map(({ label, icon, tone, to, onClick, hint }) => {
@@ -243,11 +261,14 @@ export function DashboardPage() {
             })}
           </LoopRow>
         </Panel>
+        </>
       ) : null}
+      {/* What is waiting comes before the figures on a phone. */}
+      <Alerts data={data} rentTo={rentTo} salaries={salariesDue.data} className="sm:hidden" />
       <CollectRent open={collecting} onClose={() => setCollecting(false)} />
       <AdvanceQuick open={advancing} onClose={() => setAdvancing(false)} />
 
-      {headline.length ? <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{headline.map((s) => <Stat key={s.label} {...s} />)}</div> : null}
+      {headline.length ? <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{headline.map((s) => (onHero.includes(s) ? <div key={s.label} className="hidden sm:block"><Stat {...s} /></div> : <Stat key={s.label} {...s} />))}</div> : null}
       {counts.length ? <div className={cx('grid grid-cols-2 gap-3', owner ? 'md:grid-cols-3 2xl:grid-cols-6' : 'xl:grid-cols-4')}>{counts.map((s) => <Stat key={s.label} {...s} />)}</div> : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -284,8 +305,9 @@ export function DashboardPage() {
           </Panel>
         ) : null}
         <div className="grid grid-cols-1 content-start gap-4 lg:col-span-2 xl:col-span-4">
-          <Alerts data={data} rentTo={rentTo} salaries={salariesDue.data} />
-          <QuickActions items={actions} />
+          <Alerts data={data} rentTo={rentTo} salaries={salariesDue.data} className="max-sm:hidden" />
+          {/* The + button holds these on a phone. */}
+          <QuickActions items={actions} className="max-sm:hidden" />
         </div>
       </div>
 

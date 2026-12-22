@@ -11,6 +11,8 @@ import { kycUpload } from '../middlewares/kycUpload.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { myPicture, myPictureInfo, removeMyPicture, saveMyPicture } from '../services/profilePictureService.js'
 import { getMenuForResident } from '../services/foodMenuService.js'
+import { myMeals, saveMyMeals } from '../services/mealCountService.js'
+import { MENU_MEALS } from '../models/FoodMenu.js'
 import { tenantForUser } from '../services/access.js'
 import { residentDocsRouter } from './residentDocsRouter.js'
 import { cancelMine, decideMine, inviteGuest, listMyPasses } from '../services/guestPassService.js'
@@ -40,6 +42,14 @@ router.post(
 router.post('/notice/withdraw', handle((req) => withdrawMyNotice(req.user), { message: 'Your notice has been withdrawn.' }))
 
 router.get('/food-menu', handle((req) => getMenuForResident(req.user)))
+
+// Meals the resident will not eat, from tomorrow on.
+router.get('/meals', handle((req) => myMeals(req.user)))
+router.put(
+  '/meals',
+  validate(z.object({ day: z.iso.date('Choose a day.'), skip: z.array(z.enum(MENU_MEALS)).max(4) }).strict()),
+  handle((req) => saveMyMeals(req.user, req.body), { message: 'Saved.' })
+)
 
 // The resident's own profile picture.
 router.get('/photo/info', handle((req) => myPictureInfo(req.user)))

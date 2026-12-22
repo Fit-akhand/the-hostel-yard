@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { attendanceApi, employeeApi, payrollApi, propertyApi } from '../../services/apis'
-import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
+import { Badge, Button, Card, Field, Input, PageHeader, SaveBar, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
@@ -47,7 +47,7 @@ export function EmployeeListPage() {
     <div>
       <PageHeader
         title="Employees"
-        description="Cooks, guards, cleaners and everyone else on your payroll. They do not need to sign in. To let someone use the app, invite them under Staff."
+        description="Cooks, guards, cleaners and everyone else on your payroll. They do not need to sign in. To let someone use the app, invite them under Managers."
         actions={showPay ? <Link to="/employees/new"><Button>Add employee</Button></Link> : null}
       />
       <div className="mb-4 max-w-xs">
@@ -65,9 +65,9 @@ export function EmployeeListPage() {
         emptyDescription={showPay ? 'Add your first employee to start tracking attendance and salary.' : 'Ask the owner to add employees, or to let you add them.'}
         columns={[
           { key: 'name', header: 'Name' },
-          { key: 'designation', header: 'Role' },
-          { key: 'property', header: 'Property', render: (e) => e.property?.name },
-          ...(showPay ? [{ key: 'salary', header: 'Pay', render: payLabel }] : []),
+          { key: 'designation', header: 'Role', phone: 'sub' },
+          { key: 'property', header: 'Property', phone: 'sub', render: (e) => e.property?.name },
+          ...(showPay ? [{ key: 'salary', header: 'Pay', phone: 'line', render: payLabel }] : []),
           { key: 'joinDate', header: 'Joined', render: (e) => formatDate(e.joinDate) },
           { key: 'status', header: 'Status', render: (e) => <Badge tone={e.status === 'ACTIVE' ? 'success' : 'neutral'}>{e.status === 'ACTIVE' ? 'Working' : 'Left'}</Badge> },
         ]}
@@ -248,11 +248,11 @@ export function EmployeeDetailPage() {
             emptyTitle="Nothing yet"
             columns={[
               { key: 'date', header: 'Date', render: (a) => formatDate(a.date) },
-              { key: 'type', header: 'Type', render: (a) => <Badge tone={a.type === 'BONUS' ? 'success' : a.type === 'ADVANCE' ? 'warning' : 'danger'}>{a.type}</Badge> },
-              { key: 'amount', header: 'Amount', render: (a) => formatINR(a.amount) },
-              { key: 'reason', header: 'Reason', render: (a) => a.reason || '—' },
-              { key: 'status', header: 'Status', render: (a) => (a.status === 'APPLIED' ? 'Settled' : a.type === 'ADVANCE' && a.recoveredAmount ? `${formatINR(a.recoveredAmount)} recovered` : 'Pending') },
-              { key: 'x', header: '', render: (a) => (a.status === 'OPEN' && !a.recoveredAmount ? <button type="button" className="text-xs text-danger hover:underline" onClick={() => removeAdj.mutate(a._id)}>Remove</button> : null) },
+              { key: 'type', header: 'Type', phone: 'badge', render: (a) => <Badge tone={a.type === 'BONUS' ? 'success' : a.type === 'ADVANCE' ? 'warning' : 'danger'}>{a.type}</Badge> },
+              { key: 'amount', header: 'Amount', phone: 'value', render: (a) => formatINR(a.amount) },
+              { key: 'reason', header: 'Reason', phone: 'line', render: (a) => a.reason || '—' },
+              { key: 'status', header: 'Status', phone: 'line', render: (a) => (a.status === 'APPLIED' ? 'Settled' : a.type === 'ADVANCE' && a.recoveredAmount ? `${formatINR(a.recoveredAmount)} recovered` : 'Pending') },
+              { key: 'x', header: '', render: (a) => (a.status === 'OPEN' && !a.recoveredAmount ? <button type="button" className="min-h-9 text-sm font-medium text-danger hover:underline" onClick={() => removeAdj.mutate(a._id)}>Remove</button> : null) },
             ]}
           />
         </Card>
@@ -342,17 +342,17 @@ export function AttendancePage() {
     <div>
       <PageHeader title="Attendance" description="Mark who came today. Days left blank count as present for monthly salaries." actions={(
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" loading={downloading} onClick={downloadMonth}>Download {monthLabel(date.slice(0, 7))} (CSV)</Button>
-          <Button loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button>
+          <Button variant="secondary" loading={downloading} onClick={downloadMonth}>Download <span className="max-sm:hidden">{monthLabel(date.slice(0, 7))} (CSV)</span></Button>
+          <Button className="max-sm:hidden" loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button>
         </div>
       )} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
         <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
           <option value="">All properties</option>
           {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </Select>
         <Input type="date" value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
-        <Button variant="secondary" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, marks[r.employeeId] === 'WEEKLY_OFF' ? 'WEEKLY_OFF' : 'PRESENT'])))}>Mark everyone present</Button>
+        <Button variant="secondary" className="col-span-2 sm:col-span-1" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, marks[r.employeeId] === 'WEEKLY_OFF' ? 'WEEKLY_OFF' : 'PRESENT'])))}>Mark everyone present</Button>
       </div>
       {rows.length ? (
         <p className="mb-3 text-sm text-ink-600">
@@ -368,7 +368,7 @@ export function AttendancePage() {
               <p className="font-medium text-ink-950">{r.name}</p>
               <p className="text-xs text-ink-600">{r.designation}{!propertyId && r.propertyName ? ` · ${r.propertyName}` : ''}{offToday(r) ? ' · weekly off today' : ''}</p>
             </div>
-            <div className="flex gap-1.5" role="group" aria-label={`Attendance for ${r.name}`}>
+            <div className="flex w-full gap-1.5 sm:w-auto" role="group" aria-label={`Attendance for ${r.name}`}>
               {MARKS.map(([s, short, label]) => (
                 <button
                   key={s}
@@ -376,7 +376,7 @@ export function AttendancePage() {
                   title={label}
                   aria-pressed={marks[r.employeeId] === s}
                   onClick={() => setMarks({ ...marks, [r.employeeId]: marks[r.employeeId] === s ? null : s })}
-                  className={`h-9 w-9 rounded-lg border text-sm font-semibold transition ${marks[r.employeeId] === s ? `${STATUS_TONE[s]} border-current` : 'border-line text-ink-400 hover:border-ink-300'}`}
+                  className={`h-11 flex-1 rounded-lg border text-sm sm:h-9 sm:w-9 sm:flex-none font-semibold transition ${marks[r.employeeId] === s ? `${STATUS_TONE[s]} border-current` : 'border-line text-ink-400 hover:border-ink-300'}`}
                 >
                   {short}
                 </button>
@@ -385,7 +385,8 @@ export function AttendancePage() {
           </div>
         ))}
       </Card>
-      <p className="mt-3 text-xs text-ink-600">P present · A absent · H half day · L paid leave · W weekly off. Click a button again to clear it.</p>
+      <p className="mt-3 text-xs text-ink-600">P present · A absent · H half day · L paid leave · W weekly off. Tap a button again to clear it.</p>
+      <SaveBar><Button size="lg" loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button></SaveBar>
     </div>
   )
 }

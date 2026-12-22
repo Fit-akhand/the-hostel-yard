@@ -9,15 +9,19 @@ import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentP
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { announcementApi, complaintApi, gatewayApi, notificationApi, paymentApi, rentApi, residentApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { announcementApi, gatewayApi, notificationApi, paymentApi, rentApi, residentApi } from '../../services/apis'
+import { Button, Card, Field, Input, PageHeader, Select, StatusBadge } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { MoveOutCard, SecurityAdjustCard } from './MoveOutCard'
 import { DeleteAccountCard } from '../../components/people/DeleteAccountCard'
 import { asArray } from '../../utils/collections'
+import { monthLabel } from '../../utils/dates'
+import { MyChecklist } from '../../components/people/ChecklistView'
 import { useEffect, useState } from 'react'
+
+const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'Advance' }
 
 export function TenantStayPage() {
   // The resident's own record: the general allocation list is for staff only.
@@ -36,6 +40,7 @@ export function TenantStayPage() {
         <Card className="p-10 text-center text-sm text-ink-600">{tenancy.isLoading ? 'Loading…' : tenancy.isError ? tenancy.error.message : 'No bed is allocated to you yet.'}</Card>
       )}
       <div className="mt-4 grid gap-4">
+        <MyChecklist />
         <MyExtension />
         <MoveOutCard />
         <SecurityAdjustCard />
@@ -55,8 +60,8 @@ export function TenantRentPage() {
         rows={dues.data || []}
         emptyTitle="No rent dues"
         columns={[
-          { key: 'billingMonth', header: 'Month' },
-          { key: 'amount', header: 'Amount', render: (d) => <span>{formatINR(d.amount)}{d.lateFee ? <span className="block text-xs text-warning">incl. late fee {formatINR(d.lateFee)}</span> : null}</span> },
+          { key: 'billingMonth', header: 'Month', render: (d) => monthLabel(d.billingMonth) },
+          { key: 'amount', header: 'Amount', phone: 'value', render: (d) => <span>{formatINR(d.amount)}{d.lateFee ? <span className="block text-xs text-warning">incl. late fee {formatINR(d.lateFee)}</span> : null}</span> },
           { key: 'paidAmount', header: 'Paid', render: (d) => formatINR(d.paidAmount) },
           { key: 'status', header: 'Status', render: (d) => <StatusBadge status={d.status} /> },
           { key: 'dueDate', header: 'Due', render: (d) => formatDate(d.dueDate) },
@@ -172,14 +177,14 @@ export function TenantPaymentsPage() {
   return (
     <div>
       <PageHeader title="Payments" description="Pay your rent online or with any UPI app, then see it here." />
-      <Card className="mb-6 grid gap-4 p-6">
+      <Card className="mb-6 grid gap-4 p-4 sm:p-6">
         <h2 className="font-display text-xl">Pay rent</h2>
         {!openDues.length && !dues.isLoading ? <p className="text-sm text-ink-600">You have no rent to pay right now. 🎉</p> : null}
         <Field label="Which rent?">
           <Select value={form.rentDueId} onChange={(e) => setForm({ ...form, rentDueId: e.target.value })}>
             <option value="">Select</option>
             {openDues.map((d) => (
-              <option key={d._id} value={d._id}>{d.billingMonth} · {formatINR(d.amount - d.paidAmount)} due{d.lateFee ? ` (incl. late fee ${formatINR(d.lateFee)})` : ''}</option>
+              <option key={d._id} value={d._id}>{monthLabel(d.billingMonth)} · {formatINR(d.amount - d.paidAmount)} due{d.lateFee ? ` (incl. late fee ${formatINR(d.lateFee)})` : ''}</option>
             ))}
           </Select>
         </Field>
@@ -196,8 +201,10 @@ export function TenantPaymentsPage() {
 
             <div className="rounded-xl border border-line p-4">
               <p className="font-medium">Pay with a UPI app</p>
+              {/* On the phone that pays, a tap opens the app: a QR on its own screen cannot be scanned, so that comes second. */}
+              {canQr ? <p className="mt-1 text-sm text-ink-600 md:hidden">Tap your app. {formatINR(remaining)} is already filled in.</p> : null}
               {canQr ? (
-                <div className="mt-3 flex flex-wrap items-center gap-4">
+                <div className="mt-3 flex-wrap items-center gap-4 max-md:hidden md:flex">
                   <div className="rounded-xl bg-white p-3"><QRCodeSVG value={link} size={132} /></div>
                   <div className="min-w-0 text-sm">
                     <p className="text-ink-600">Scan with any UPI app</p>
@@ -207,13 +214,23 @@ export function TenantPaymentsPage() {
                 </div>
               ) : null}
               {canQr ? (
-                <div className="mt-4 grid grid-cols-2 gap-2 md:hidden">
+                <div className="mt-3 grid grid-cols-2 gap-2 md:hidden">
                   {APP_LINKS.map(([label, scheme]) => (
-                    <a key={label} href={`${scheme}${upiQuery(details)}`} className="rounded-xl border border-line px-3 py-2.5 text-center text-sm font-semibold text-ink-950 transition hover:border-brand hover:text-brand">
+                    <a key={label} href={`${scheme}${upiQuery(details)}`} className="flex min-h-12 items-center justify-center rounded-xl border border-line px-3 text-center text-sm font-semibold text-ink-950 transition hover:border-brand hover:text-brand">
                       {label}
                     </a>
                   ))}
                 </div>
+              ) : null}
+              {canQr ? (
+                <details className="mt-3 text-sm md:hidden">
+                  <summary className="min-h-10 cursor-pointer py-2 font-medium text-brand">Show the QR code and UPI ID</summary>
+                  <div className="mt-1 grid justify-items-center gap-2 text-center">
+                    <div className="rounded-xl bg-white p-3"><QRCodeSVG value={link} size={168} /></div>
+                    <p className="break-all text-ink-600">UPI ID: <strong className="text-ink-950">{ps.upiId}</strong></p>
+                    <p className="text-ink-600">Scan it from another phone, or save a screenshot and open it in your UPI app.</p>
+                  </div>
+                </details>
               ) : null}
               {!canQr ? <p className="mt-2 text-sm text-ink-600">{ps.paymentInstructions || 'Ask the owner for their UPI details.'}</p> : null}
               {!canQr && ps.qrImageUrl ? <img src={ps.qrImageUrl} alt="Payment QR code" className="mx-auto mt-3 w-48 rounded-xl bg-white p-2" /> : null}
@@ -259,45 +276,11 @@ export function TenantPaymentsPage() {
         emptyTitle="No payment history"
         columns={[
           { key: 'amount', header: 'Amount', render: (p) => formatINR(p.amount) },
-          { key: 'method', header: 'Method' },
+          { key: 'method', header: 'Method', phone: 'sub', render: (p) => METHOD[p.method] || p.method },
           { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
-          { key: 'paymentDate', header: 'Date', render: (p) => formatDate(p.paymentDate) },
-          { key: 'receipt', header: '', render: (p) => (p.status === 'VERIFIED' ? <Link to={`/tenant/receipts/${p._id}`} className="text-sm text-brand hover:underline">Receipt</Link> : null) },
-          { key: 'photo', header: '', render: (p) => (p.hasProof ? <PrivateFileLink href={paymentApi.proofUrl(p._id)} className="text-sm text-brand hover:underline">Photo</PrivateFileLink> : null) },
-        ]}
-      />
-    </div>
-  )
-}
-
-export function TenantComplaintsPage() {
-  const query = useQuery({ queryKey: ['complaints'], queryFn: () => complaintApi.list() })
-  const [form, setForm] = useState({ title: '', description: '', category: 'MAINTENANCE', priority: 'MEDIUM' })
-  const create = useMutation({
-    mutationFn: () => complaintApi.create(form),
-    onSuccess: () => { toast.success('Complaint submitted.'); query.refetch() },
-    onError: (e) => toast.error(e.message),
-  })
-  return (
-    <div>
-      <PageHeader title="Complaints" />
-      <Card className="mb-6 grid gap-3 p-6">
-        <Field label="Title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-        <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-        <Field label="Category">
-          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-            {['ELECTRICAL','PLUMBING','CLEANING','FURNITURE','AC','WIFI','SECURITY','MAINTENANCE','OTHER'].map((c) => <option key={c}>{c}</option>)}
-          </Select>
-        </Field>
-        <Button onClick={() => create.mutate()} loading={create.isPending}>Submit</Button>
-      </Card>
-      <DataTable
-        rows={query.data || []}
-        emptyTitle="No complaints"
-        columns={[
-          { key: 'title', header: 'Title' },
-          { key: 'status', header: 'Status', render: (c) => <StatusBadge status={c.status} /> },
-          { key: 'createdAt', header: 'Created', render: (c) => formatDate(c.createdAt) },
+          { key: 'paymentDate', header: 'Date', phone: 'sub', render: (p) => formatDate(p.paymentDate) },
+          { key: 'receipt', header: '', render: (p) => (p.status === 'VERIFIED' ? <Link to={`/tenant/receipts/${p._id}`} className="inline-flex min-h-9 items-center text-sm font-medium text-brand hover:underline">Receipt</Link> : null) },
+          { key: 'photo', header: '', render: (p) => (p.hasProof ? <PrivateFileLink href={paymentApi.proofUrl(p._id)} className="inline-flex min-h-9 items-center text-sm font-medium text-brand hover:underline">Photo</PrivateFileLink> : null) },
         ]}
       />
     </div>

@@ -106,17 +106,6 @@ export const updateComplaintSchema = z
     category: categorySchema.optional(),
 
     priority: prioritySchema.optional(),
-
-    status: statusSchema.optional(),
-
-    assignedTo: objectIdSchema.nullable().optional(),
-
-    resolutionNotes: z
-      .string()
-      .trim()
-      .max(1000)
-      .nullable()
-      .optional(),
   })
   .refine(
     (data) => Object.keys(data).length > 0,
@@ -163,3 +152,13 @@ export const changeComplaintStatusSchema = z.object({
     .nullable()
     .optional(),
 })
+
+export const complaintMessageSchema = z.object({
+  text: z.string().trim().min(1, 'Write a message.').max(1000),
+}).strict()
+
+// The resident's answer once the team says it is fixed.
+export const complaintAnswerSchema = z.object({
+  fixed: z.boolean(),
+  text: z.string().trim().max(1000).optional(),
+}).strict().refine((data) => data.fixed || (data.text || '').length >= 3, { path: ['text'], message: 'Write what is still wrong.' })

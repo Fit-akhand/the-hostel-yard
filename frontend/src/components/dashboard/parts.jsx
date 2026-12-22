@@ -27,10 +27,10 @@ export const greeting = (hour = new Date().getHours()) => (hour < 12 ? 'Good mor
 
 export function Greeting({ name, subtitle, children }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
       <div className="min-w-0">
-        <h1 className="font-display text-2xl font-bold text-ink-950 sm:text-[26px]">{greeting()}, {name}! <span aria-hidden="true">👋</span></h1>
-        <p className="mt-1 text-sm text-ink-600">{subtitle}</p>
+        <h1 className="font-display text-xl font-bold text-ink-950 sm:text-[26px]">{greeting()}, {name}! <span aria-hidden="true">👋</span></h1>
+        <p className="mt-0.5 text-sm text-ink-600 sm:mt-1">{subtitle}</p>
       </div>
       {children}
     </div>
@@ -78,7 +78,7 @@ export function Panel({ title, to, linkLabel = 'View all', action, className, ch
     <Card className={cx('flex min-w-0 flex-col p-4 sm:p-5', className)}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-base font-bold text-ink-950">{title}</h2>
-        {action || (to ? <Link to={to} className="inline-flex shrink-0 items-center gap-1 py-1 text-xs font-semibold text-brand hover:underline">{linkLabel} <ArrowRight size={13} aria-hidden="true" /></Link> : null)}
+        {action || (to ? <Link to={to} className="-my-2 inline-flex min-h-10 shrink-0 items-center gap-1 text-[13px] font-semibold text-brand hover:underline sm:my-0 sm:min-h-0 sm:py-1 sm:text-xs">{linkLabel} <ArrowRight size={13} aria-hidden="true" /></Link> : null)}
       </div>
       {children}
     </Card>

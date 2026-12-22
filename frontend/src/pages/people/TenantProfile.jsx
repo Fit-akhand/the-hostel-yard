@@ -5,6 +5,7 @@ import { DocumentThumbs } from '../../components/docs/DocumentThumbs'
 import { PrivateImage } from '../../components/docs/PrivateFile'
 import { Badge, Button, Card, StatCard, StatusBadge } from '../../components/ui'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
+import { monthLabel } from '../../utils/dates'
 import { asArray } from '../../utils/collections'
 import { dayWord } from '../../components/people/RentPlanModal'
 import { AdvanceCard } from '../../components/money/AdvanceCard'
@@ -15,7 +16,7 @@ const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v)
 const Field = ({ label, children }) => (
   <div>
     <p className="text-xs uppercase tracking-[0.14em] text-ink-400">{label}</p>
-    <div className="mt-1 text-sm text-ink-950">{children}</div>
+    <div className="mt-1 break-words text-sm text-ink-950">{children}</div>
   </div>
 )
 
@@ -57,7 +58,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
 
   return (
     <div className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Rent owed" value={formatINR(outstanding)} hint={outstanding ? `${open.length} unpaid month${open.length === 1 ? '' : 's'}${overdue ? `, ${overdue} overdue` : ''}` : 'All paid up'} />
         <StatCard label="Monthly rent" value={plan ? formatINR(plan.monthlyRent) : '—'} hint={plan ? `Cycle starts on the ${dayWord(plan.dueDay)}` : 'No rent plan yet'} />
         <StatCard label="Security deposit" value={dep ? formatINR(dep.amount) : '—'} hint={dep ? (dep.status === 'HELD' ? 'Held' : `Settled, refunded ${formatINR(dep.settlement?.refundAmount || 0)}`) : 'Not recorded'} />
@@ -72,7 +73,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Personal details">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:gap-4">
             <Field label="Full name">{t.name}</Field>
             <Field label="Gender">{dash(t.gender)}</Field>
             <Field label="Phone">
@@ -99,7 +100,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
           title="Stay"
           action={!active && t.status !== 'LEFT' ? <Link to={`/allocations/new?tenantId=${t._id}&propertyId=${t.property?._id || t.property}`}><Button size="sm">Allocate a bed</Button></Link> : null}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:gap-4">
             <Field label="Property">{nameOf(t.property)}</Field>
             <Field label="Room and bed">{active ? `Room ${active.room?.roomNumber} · Bed ${active.bed?.bedNumber}` : <span className="text-ink-600">Not in a bed right now</span>}</Field>
             <Field label="Room type">{dash(active?.room?.type)}</Field>
@@ -118,16 +119,16 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
       <AdvanceCard tenant={t} />
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Rent" action={<button type="button" onClick={() => onTab('rent')} className="text-sm text-brand hover:underline">All rent</button>}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Next unpaid rent">{nextDue ? `${nextDue.billingMonth} · ${formatINR(nextDue.amount - nextDue.paidAmount)} (due ${formatDate(nextDue.dueDate)})` : 'Nothing unpaid'}</Field>
+        <Section title="Rent" action={<button type="button" onClick={() => onTab('rent')} className="-my-2 min-h-10 shrink-0 text-sm font-medium text-brand hover:underline">All rent</button>}>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:gap-4">
+            <Field label="Next unpaid rent">{nextDue ? `${monthLabel(nextDue.billingMonth)} · ${formatINR(nextDue.amount - nextDue.paidAmount)} (due ${formatDate(nextDue.dueDate)})` : 'Nothing unpaid'}</Field>
             <Field label="Late fees">{nextDue?.lateFee ? formatINR(open.reduce((s, d) => s + (d.lateFee || 0), 0)) : '—'}</Field>
             <Field label="Last payment">{lastPaid ? `${formatINR(lastPaid.amount)} on ${formatDate(lastPaid.paymentDate)}` : '—'}</Field>
             <Field label="Total paid so far">{formatINR(verified.reduce((s, p) => s + p.amount, 0))}</Field>
           </div>
         </Section>
 
-        <Section title="Complaints" action={<button type="button" onClick={() => onTab('complaints')} className="text-sm text-brand hover:underline">All complaints</button>}>
+        <Section title="Complaints" action={<button type="button" onClick={() => onTab('complaints')} className="-my-2 min-h-10 shrink-0 text-sm font-medium text-brand hover:underline">All complaints</button>}>
           {openComplaints.length ? (
             <ul className="divide-y divide-line text-sm">
               {openComplaints.slice(0, 4).map((c) => (
@@ -141,7 +142,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
         </Section>
       </div>
 
-      <Section title="Recent payments" action={<button type="button" onClick={() => onTab('payments')} className="text-sm text-brand hover:underline">All payments</button>}>
+      <Section title="Recent payments" action={<button type="button" onClick={() => onTab('payments')} className="-my-2 min-h-10 shrink-0 text-sm font-medium text-brand hover:underline">All payments</button>}>
         {payments.length ? (
           <ul className="divide-y divide-line text-sm">
             {[...payments].sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate)).slice(0, 5).map((p) => (

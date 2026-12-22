@@ -49,13 +49,16 @@ function Cell({ day, meal, value, editable, onChange }) {
 
 function Time({ meal, timings, editable, onTime }) {
   if (editable) {
-    return <input value={timings?.[meal.id] || ''} maxLength={40} aria-label={`${meal.label} time`} placeholder="Add time" onChange={(e) => onTime(meal.id, e.target.value)} className="mt-1 w-full rounded-md border border-white/40 bg-white/10 px-2 py-1 text-center text-xs font-medium text-white placeholder:text-white/70" />
+    return <input value={timings?.[meal.id] || ''} maxLength={40} aria-label={`${meal.label} time`} placeholder="Add time" onChange={(e) => onTime(meal.id, e.target.value)} className="mt-1 w-full rounded-md border border-white/40 bg-white/10 px-2 py-1 text-center text-xs font-medium max-md:min-h-10 text-white placeholder:text-white/70" />
   }
   return timings?.[meal.id] ? <span className="mt-0.5 block text-[11px] font-medium normal-case tracking-normal text-white/80">{timings[meal.id]}</span> : null
 }
 
 export function MenuPoster({ meals, grid, timings, note, today, propertyName, editable = false, onChange, onTime, onNote }) {
   const shown = MEALS.filter((m) => (meals?.length ? meals.includes(m.id) : true))
+  // On a phone the days run one under the other, so today's food comes first and the rest of the week follows.
+  const start = editable ? 0 : Math.max(0, DAYS.findIndex((d) => d.id === today))
+  const phoneDays = [...DAYS.slice(start), ...DAYS.slice(0, start)]
   const value = (day, meal) => grid[`${day.id}:${meal.id}`] || ''
 
   return (
@@ -105,7 +108,7 @@ export function MenuPoster({ meals, grid, timings, note, today, propertyName, ed
             {shown.map((meal) => <label key={meal.id} className="grid grid-cols-[90px_1fr] items-center gap-2 text-xs font-bold uppercase text-white">{meal.label}<Time meal={meal} timings={timings} editable onTime={onTime} /></label>)}
           </div>
         ) : null}
-        {DAYS.map((day) => (
+        {phoneDays.map((day) => (
           <section key={day.id} className={cx('overflow-hidden rounded-xl border border-[#c99a7a]', day.id === today && 'ring-2 ring-[#b4521f]')}>
             <h3 className="flex items-center gap-2 bg-[#7a3e1d] px-3 py-2 text-sm font-bold text-white"><CalendarDays size={16} aria-hidden="true" />{day.label}{day.id === today ? <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[10px] uppercase text-[#7a3e1d]">Today</span> : null}</h3>
             <dl className={cx('divide-y divide-[#e3c9b6]', day.id === today && 'bg-[#fdead8]')}>

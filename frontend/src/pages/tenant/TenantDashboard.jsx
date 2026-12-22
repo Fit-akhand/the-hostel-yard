@@ -126,13 +126,16 @@ export function TenantDashboardPage() {
             <p className="text-xs text-white/60">{nextDue?.overdue ? 'Overdue rent' : dues.total ? 'Total pending' : 'Monthly rent'}</p>
             <p className="mt-0.5 text-lg font-bold tabular">{formatINR(dues.total || rent?.monthly || 0)}</p>
           </div>
-          <Link to={payTo} className="shrink-0 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-95">
+          <Link to={payTo} className="shrink-0 rounded-full bg-brand inline-flex min-h-11 items-center px-5 text-sm font-semibold text-white shadow-sm transition active:scale-95">
             {dues.total ? 'Pay now' : 'View rent'}
           </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {/* Phone order: what to pay, the everyday buttons, today's food, then the details. */}
+      <QuickActions items={actions} className="sm:hidden" />
+
+      <div className="grid grid-cols-2 gap-3 max-sm:order-2 xl:grid-cols-4 [&>*:nth-child(-n+2)]:max-sm:hidden">
         <Stat icon={CalendarClock} tone="red" label={nextDue?.overdue ? 'Rent overdue' : 'Next rent due'} value={nextDue ? formatINR(nextDue.amount) : rent ? formatINR(rent.monthly) : '—'} colorValue={Boolean(nextDue)}
           hint={nextDue ? `Due on ${formatDate(nextDue.dueDate)}` : 'Nothing due now'} footer={rent ? `Rent day: ${ordinal(rent.dueDay)} of every month` : null} to={payTo} />
         <Stat icon={AlertCircle} tone={dues.total ? 'red' : 'green'} label="Total dues" value={formatINR(dues.total)} colorValue hint={dues.count ? `${dues.count} month${dues.count === 1 ? '' : 's'} pending` : 'You are all paid up'} footer="View dues" to="/tenant/rent" />
@@ -141,9 +144,9 @@ export function TenantDashboardPage() {
           footer={deposit ? (deposit.settled ? 'Settled' : deposit.received < deposit.agreed ? `${formatINR(deposit.agreed - deposit.received)} still to pay` : 'Paid') : null} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 max-sm:order-4 xl:grid-cols-12">
         <Card className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:flex-wrap xl:col-span-8">
-          <div className="flex min-h-36 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-red-500/15 via-orange-500/10 to-blue-500/15 text-center md:w-[180px] md:shrink-0">
+          <div className="hidden min-h-36 flex-col items-center justify-center sm:flex rounded-2xl bg-gradient-to-br from-red-500/15 via-orange-500/10 to-blue-500/15 text-center md:w-[180px] md:shrink-0">
             <BedDouble size={48} strokeWidth={1.5} className="text-brand" aria-hidden="true" />
             <p className="mt-2 text-3xl font-bold text-ink-950">{stay?.roomNumber || '—'}</p>
             <p className="text-sm text-ink-700">{stay ? `Bed ${stay.bedNumber}` : 'No bed yet'}</p>
@@ -166,13 +169,13 @@ export function TenantDashboardPage() {
               <div className="flex justify-between gap-2"><dt className="text-ink-600">Agreement ends</dt><dd className="font-semibold text-ink-950">{agreement.end ? formatDate(agreement.end) : 'Not set'}</dd></div>
             </dl>
             <Link to="/tenant/documents" className="mt-auto"><Button variant="secondary" size="sm" className="w-full">View agreement</Button></Link>
-            {agreement.end ? <Link to="/tenant/stay" className="text-center text-sm font-semibold text-brand hover:underline">Ask to extend</Link> : null}
+            {agreement.end ? <Link to="/tenant/stay" className="py-2 text-center text-sm font-semibold text-brand hover:underline">Ask to extend</Link> : null}
           </div>
         </Card>
-        <QuickActions items={actions} className="xl:col-span-4" />
+        <QuickActions items={actions} className="max-sm:hidden xl:col-span-4" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 max-sm:order-3 lg:grid-cols-2 xl:grid-cols-12">
         <Panel title="Payment history" to="/tenant/payments" className="xl:col-span-4">
           {data.payments.length ? (
             <ul>

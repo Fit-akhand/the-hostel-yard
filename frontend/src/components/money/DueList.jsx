@@ -8,7 +8,7 @@ import { monthLabel } from '../../utils/dates'
 
 const STEP = 40
 
-function Row({ due, open, onToggle }) {
+function Row({ due, open, onToggle, showProperty }) {
   const box = useRef(null)
   const balance = Math.max(0, due.amount - due.paidAmount)
   // Brings the tapped name to the top of what is visible, so the details below it can be read at once.
@@ -20,7 +20,8 @@ function Row({ due, open, onToggle }) {
         <ResidentAvatar tenantId={due.tenantId} name={due.name} pictureAt={due.profilePictureAt} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold text-ink-950">{due.name}</span>
-          <span className="block truncate text-xs text-ink-500">{[monthLabel(due.billingMonth), due.place || due.property].filter(Boolean).join(' · ')}</span>
+          <span className="block text-[13px] leading-snug text-ink-600">{due.place || due.property}</span>
+          <span className="block text-xs text-ink-500">{[monthLabel(due.billingMonth), showProperty && due.place ? due.property : null].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="grid justify-items-end gap-1">
           <span className="font-semibold text-ink-950">{formatINR(balance || due.amount)}</span>
@@ -44,10 +45,13 @@ export function DueList({ dues, all = dues, resetKey, more, onOpen }) {
   const wanted = new Set(dues.map((d) => d.rentDueId))
   const rows = all.filter((d) => wanted.has(d.rentDueId) || d.rentDueId === open)
 
+  // Room numbers repeat between properties, so the property is named when the list mixes them.
+  const mixed = new Set(all.map((d) => d.property)).size > 1
+
   return (
     <div className="grid grid-cols-1 gap-2">
       <ul className="grid grid-cols-1 gap-2">
-        {(more ? rows : rows.slice(0, shown)).map((due) => <Row key={due.rentDueId} due={due} open={open === due.rentDueId} onToggle={() => setOpen(open === due.rentDueId ? null : due.rentDueId)} />)}
+        {(more ? rows : rows.slice(0, shown)).map((due) => <Row key={due.rentDueId} due={due} showProperty={mixed} open={open === due.rentDueId} onToggle={() => setOpen(open === due.rentDueId ? null : due.rentDueId)} />)}
       </ul>
       {more?.left ? <Button type="button" variant="secondary" loading={more.loading} onClick={more.onMore}>Show more ({more.left} left)</Button> : null}
       {!more && rows.length > shown ? <Button type="button" variant="secondary" onClick={() => setShown((n) => n + STEP)}>Show more ({rows.length - shown} left)</Button> : null}

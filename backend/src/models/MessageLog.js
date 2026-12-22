@@ -16,6 +16,9 @@ const messageLogSchema = new mongoose.Schema(
     status: { type: String, enum: ['SENT', 'FAILED', 'SKIPPED'], required: true },
     providerId: { type: String, default: null },
     error: { type: String, default: null },
+    // What the phone company or WhatsApp reported afterwards; null until a report comes in.
+    delivery: { type: String, enum: ['DELIVERED', 'READ', 'FAILED', null], default: null },
+    deliveryAt: { type: Date, default: null },
 
     // "<event>:<channel>" - a second send with the same key is ignored.
     dedupeKey: { type: String, default: null },
@@ -24,6 +27,7 @@ const messageLogSchema = new mongoose.Schema(
 )
 
 messageLogSchema.index({ organization: 1, createdAt: -1 })
+messageLogSchema.index({ providerId: 1 }, { partialFilterExpression: { providerId: { $type: 'string' } } })
 messageLogSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } })
 
 export default mongoose.model('MessageLog', messageLogSchema)

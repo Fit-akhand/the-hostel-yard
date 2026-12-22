@@ -77,11 +77,11 @@ function Take({ due, balance, waiting, others = [] }) {
           </Select>
         </Field>
       ) : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 items-end gap-3">
         <Field label="Amount received (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" max={owedTotal} value={form.amount} onChange={set('amount')} required /></Field>
         <Field label="How" required><Select value={form.method} onChange={set('method')}><option value="CASH">Cash</option><option value="UPI">UPI</option></Select></Field>
-        {form.method === 'UPI' ? <Field label="UPI reference (UTR)" required><Input value={form.reference} onChange={set('reference')} required minLength={6} maxLength={100} autoComplete="off" /></Field> : null}
-        <Field label="Received on" required><Input type="date" max={todayIndia()} value={form.date} onChange={set('date')} required /></Field>
+        {form.method === 'UPI' ? <div className="col-span-2 sm:col-span-1"><Field label="UPI reference (UTR)" required><Input value={form.reference} onChange={set('reference')} required minLength={6} maxLength={100} autoComplete="off" /></Field></div> : null}
+        <div className="col-span-2 sm:col-span-1"><Field label="Received on" required><Input type="date" max={todayIndia()} value={form.date} onChange={set('date')} required /></Field></div>
       </div>
       {many ? (
         <p className="rounded-xl bg-ink-50 p-3 text-sm text-ink-800">
@@ -95,9 +95,9 @@ function Take({ due, balance, waiting, others = [] }) {
       <PhotoPicker file={photo} onChange={setPhoto} />
       {form.method === 'UPI' ? <UpiPhoto expected={balance} onFile={setPhoto} onRead={(r) => setForm((f) => ({ ...f, amount: r.amount ? String(r.amount) : f.amount, reference: r.utr || f.reference }))} /> : null}
       {due.canVerify ? (
-        <label className="flex items-start gap-2 text-sm text-ink-800"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--color-brand)]" checked={verify} onChange={(e) => setVerify(e.target.checked)} />{form.method === 'UPI' ? 'I have seen this money in the bank. Verify it now.' : 'I have the cash. Verify it now.'}</label>
+        <label className="flex min-h-10 items-center gap-2.5 text-sm text-ink-800"><input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--color-brand)]" checked={verify} onChange={(e) => setVerify(e.target.checked)} />{form.method === 'UPI' ? 'I have seen this money in the bank. Verify it now.' : 'I have the cash. Verify it now.'}</label>
       ) : <p className="text-sm text-ink-600">The owner or a manager will verify this payment.</p>}
-      <div className="flex justify-end"><Button type="submit" loading={save.isPending}>Save payment</Button></div>
+      <div className="flex justify-end"><Button type="submit" size="lg" className="w-full sm:w-auto" loading={save.isPending}>Save payment</Button></div>
     </form>
   )
 }
@@ -155,6 +155,14 @@ export function PayPanel({ due }) {
   const bills = useQuery({ queryKey: ['rent-dues', { tenantId: due.tenantId }], queryFn: () => rentApi.dues({ tenantId: due.tenantId }), enabled: Boolean(due.tenantId) && due.canCollect })
   const unpaid = asArray(bills.data).filter((b) => ['PENDING', 'PARTIAL', 'OVERDUE'].includes(b.status) && b.amount - b.paidAmount > 0).sort((a, b) => a.billingMonth.localeCompare(b.billingMonth))
 
+  // Taking the money comes first. Payments already entered come above it only when one is waiting to be checked.
+  const entered = list.length ? (
+    <div>
+      <h3 className="font-semibold text-ink-950">Payments entered</h3>
+      <ul className="divide-y divide-line">{list.map((p) => <PaymentRow key={p._id} payment={p} canAddPhoto={due.canCollect} />)}</ul>
+    </div>
+  ) : null
+
   return (
     <div className="grid grid-cols-1 gap-4">
       <dl className="grid grid-cols-3 gap-2 text-center">
@@ -166,15 +174,11 @@ export function PayPanel({ due }) {
         {[due.property, due.place].filter(Boolean).join(' · ')}{due.phone ? <> · <a href={`tel:${due.phone}`} className="underline">{due.phone}</a></> : null} · {monthLabel(due.billingMonth)}{due.dueDate ? `, due ${formatDate(due.dueDate)}` : ''}
       </p>
       {payments.isError ? <p className="text-sm text-danger" role="alert">{payments.error.message}</p> : null}
-      {list.length ? (
-        <div>
-          <h3 className="font-semibold text-ink-950">Payments entered</h3>
-          <ul className="divide-y divide-line">{list.map((p) => <PaymentRow key={p._id} payment={p} canAddPhoto={due.canCollect} />)}</ul>
-        </div>
-      ) : null}
-      {balance && due.canCollect ? <DueTools due={due} balance={balance} /> : null}
+      {waiting ? entered : null}
       {balance && due.canCollect ? (payments.data ? <Take key={`${due.paidAmount}-${waiting}-${unpaid.length}`} due={due} balance={balance} waiting={waiting} others={unpaid} /> : <p className="text-sm text-ink-600">Loading…</p>) : null}
       {!balance ? <p className="rounded-xl bg-success-bg p-3 text-sm font-semibold text-success">This month is fully paid.</p> : null}
+      {waiting ? null : entered}
+      {balance && due.canCollect ? <DueTools due={due} balance={balance} /> : null}
     </div>
   )
 }

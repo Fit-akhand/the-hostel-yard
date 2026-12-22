@@ -54,6 +54,17 @@ export const shiftAllocationSchema =
 const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Enter a valid date.')
 const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Enter a valid month.')
 
+// Rows of an Excel sheet, as they were typed. Mistakes inside a row are answered per row, not here.
+const cell = z.union([z.string().max(200), z.number()]).nullable().optional()
+export const importResidentsSchema = z.object({
+  propertyId: objectId,
+  rows: z.array(z.object({
+    line: z.number().int().min(1).max(100000),
+    room: cell, bed: cell, name: cell, phone: cell, gender: cell, moveInDate: cell, monthlyRent: cell, cycle: cell, billsFrom: cell,
+    security: cell, securityAgreed: cell, securityOn: cell, securityMethod: cell,
+  }).strict()).min(1, 'The sheet has no residents.').max(300, 'Add up to 300 residents at a time.'),
+}).strict()
+
 // A person who already lives in the property: their bed, rent cycle, rent, security and the date they shifted in.
 export const addExistingResidentSchema = z.object({
   bedId: objectId,

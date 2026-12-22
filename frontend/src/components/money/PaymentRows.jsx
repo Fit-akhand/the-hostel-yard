@@ -23,7 +23,8 @@ const TONE = { VERIFIED: 'success', PENDING: 'warning', REJECTED: 'danger' }
 const WORD = { VERIFIED: 'Received', PENDING: 'To verify', REJECTED: 'Removed' }
 const METHOD = { CASH: 'Cash', UPI: 'UPI', ONLINE: 'Online', BANK_TRANSFER: 'Bank transfer', ADVANCE: 'From advance' }
 // These have their own record (online payment, advance, deposit), so they are not edited here.
-const editable = (p) => !['ONLINE', 'ADVANCE'].includes(p.method) && p.notes !== 'Adjusted from security deposit'
+const fromSecurity = (p) => Boolean(p.notes?.startsWith('Adjusted from security deposit'))
+const editable = (p) => !['ONLINE', 'ADVANCE'].includes(p.method) && !fromSecurity(p)
 
 function EditForm({ payment, onClose }) {
   const refresh = useRefreshMoney()
@@ -126,7 +127,7 @@ export function PaymentRow({ payment, canAddPhoto }) {
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-semibold text-ink-950">{formatINR(payment.amount)} <span className="text-sm font-normal text-ink-600">· {METHOD[payment.method] || payment.method} · {formatDate(payment.paymentDate)}</span></p>
+          <p className="font-semibold text-ink-950">{formatINR(payment.amount)} <span className="text-sm font-normal text-ink-600">· {fromSecurity(payment) ? 'From security' : METHOD[payment.method] || payment.method} · {formatDate(payment.paymentDate)}</span></p>
           {payment.transactionReference ? <p className="break-all text-xs text-ink-500">Reference {payment.transactionReference}</p> : null}
         </div>
         <Badge tone={TONE[payment.status]}>{WORD[payment.status] || payment.status}</Badge>

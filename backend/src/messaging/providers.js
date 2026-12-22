@@ -19,7 +19,7 @@ export const consoleProvider = {
 
 // --- Twilio (SMS and WhatsApp) through its REST API, no SDK needed ------------------------------
 export const twilioProvider = {
-  async send({ channel, to, body, template, freeText = false }) {
+  async send({ channel, to, body, template, freeText = false, reportTo = null }) {
     const sid = process.env.TWILIO_ACCOUNT_SID
     const token = process.env.TWILIO_AUTH_TOKEN
     const from = channel === 'WHATSAPP' ? process.env.TWILIO_WHATSAPP_FROM : process.env.TWILIO_SMS_FROM
@@ -51,6 +51,7 @@ export const twilioProvider = {
         To: `${prefix}${to}`,
         From: from.startsWith('whatsapp:') || channel !== 'WHATSAPP' ? from : `whatsapp:${from}`,
         ...content,
+        ...(reportTo ? { StatusCallback: reportTo } : {}),
       }),
     })
 

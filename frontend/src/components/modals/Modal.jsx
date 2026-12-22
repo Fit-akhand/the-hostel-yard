@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import { cx } from '../../utils/format'
 import { Button } from '../ui'
 import { useScrollLock } from '../../hooks/useScrollLock'
+import { useBackCloses } from '../../hooks/useBackCloses'
 
 export function Modal({ open, title, children, onClose, footer, wide }) {
   useScrollLock(open)
+  useBackCloses(open, onClose)
   useEffect(() => {
     if (!open) return undefined
 
@@ -37,7 +39,7 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
 
       <div
         className={cx(
-          'thy-sheet relative z-10 max-h-[90vh] w-full overflow-y-auto',
+          'thy-sheet relative z-10 max-h-[90dvh] w-full overflow-y-auto',
           'border border-line bg-paper/90 glass-strong pb-[env(safe-area-inset-bottom)]',
           'rounded-t-[24px] shadow-[0_20px_60px_rgba(11,16,32,0.18)]',
           'sm:rounded-[22px] sm:pb-0',

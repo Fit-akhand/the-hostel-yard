@@ -76,12 +76,12 @@ function CameraModal({ title, onClose, onPhoto }) {
   )
 }
 
-export function PhotoButton({ onPhoto, title = 'Take photo', label = 'Take photo', disabled }) {
+export function PhotoButton({ onPhoto, title = 'Take photo', label = 'Take photo', disabled, variant }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
-      <Button type="button" size="sm" disabled={disabled} onClick={() => setOpen(true)}><Camera size={15} /> {label}</Button>
+      <Button type="button" size="sm" variant={variant} disabled={disabled} onClick={() => setOpen(true)}><Camera size={15} /> {label}</Button>
       {open ? <CameraModal title={title} onClose={close} onPhoto={onPhoto} /> : null}
     </>
   )

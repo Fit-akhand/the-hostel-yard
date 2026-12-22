@@ -17,6 +17,7 @@ export const NAV_GROUPS = [
       { to: '/payments', label: 'Payments', permission: PERMISSIONS.VIEW_PAYMENTS },
       { to: '/expenses', label: 'Expenses', permission: PERMISSIONS.VIEW_EXPENSES },
       { to: '/reconcile', label: 'Bank matching', permission: PERMISSIONS.VERIFY_PAYMENTS },
+      { to: '/cash', label: 'Cash', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/deposits', label: 'Deposits', roles: [ROLES.BUSINESS_OWNER] },
     ],
   },

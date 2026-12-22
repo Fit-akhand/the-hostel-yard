@@ -21,8 +21,10 @@ import {
   endAllocationSchema,
   shiftAllocationSchema,
   addExistingResidentSchema,
+  importResidentsSchema,
 } from '../validators/allocationValidator.js'
 import { addExistingResident } from '../services/existingResidentService.js'
+import { checkImport, saveImport } from '../services/residentImportService.js'
 
 const router = express.Router()
 
@@ -54,6 +56,12 @@ router.post('/existing', protect, validate(addExistingResidentSchema), async (re
     next(error)
   }
 })
+
+// Many residents from Excel: look at the mistakes first, then save a few rows at a time.
+router.post('/import/check', protect, validate(importResidentsSchema), (req, res, next) =>
+  checkImport({ user: req.user, ...req.body }).then((data) => res.json({ success: true, data })).catch(next))
+router.post('/import', protect, validate(importResidentsSchema), (req, res, next) =>
+  saveImport({ user: req.user, ...req.body }).then((data) => res.json({ success: true, data })).catch(next))
 
 router.get(
   '/:allocationId',

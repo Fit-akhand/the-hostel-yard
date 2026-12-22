@@ -93,3 +93,76 @@ export const downloadXlsx = (name, sheets) => {
   link.click()
   URL.revokeObjectURL(url)
 }
+
+// ── Reading ──────────────────────────────────────────
+// Gives the rows of the first sheet, as text and numbers. Dates come as Excel keeps them: a count of days.
+
+const inflate = async (bytes) => {
+  if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open Excel files. Save the sheet as CSV and choose that.')
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())
+}
+
+const unzip = async (bytes) => {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let end = bytes.length - 22
+  while (end >= 0 && data.getUint32(end, true) !== 0x06054b50) end -= 1
+  if (end < 0) throw new Error('This is not an Excel (.xlsx) file.')
+  const files = new Map()
+  let at = data.getUint32(end + 16, true)
+  for (let n = data.getUint16(end + 10, true); n > 0; n -= 1) {
+    const nameLength = data.getUint16(at + 28, true)
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength))
+    const packed = data.getUint16(at + 10, true) !== 0
+    const size = data.getUint32(at + 20, true)
+    const local = data.getUint32(at + 42, true)
+    const start = local + 30 + data.getUint16(local + 26, true) + data.getUint16(local + 28, true)
+    files.set(name, async () => {
+      const part = bytes.subarray(start, start + size)
+      return new TextDecoder().decode(packed ? await inflate(part) : part)
+    })
+    at += 46 + nameLength + data.getUint16(at + 30, true) + data.getUint16(at + 32, true)
+  }
+  return files
+}
+
+const unescape = (text) => text
+  .replace(/&#x([\da-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+  .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+// The words of a cell. Hints on how to pronounce them (<rPh>) are left out.
+const words = (xml) => [...xml.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '').matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map((m) => unescape(m[1])).join('')
+const attribute = (tag, name) => tag.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`))?.[1]
+const columnIndex = (ref) => [...ref.replace(/\d/g, '')].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1
+
+export const readXlsx = async (buffer) => {
+  const files = await unzip(new Uint8Array(buffer))
+  const read = async (name) => (files.has(name) ? files.get(name)() : '')
+  const workbook = await read('xl/workbook.xml')
+  const relations = await read('xl/_rels/workbook.xml.rels')
+  const sheetId = attribute(workbook.match(/<(?:\w+:)?sheet\s[^>]*>/)?.[0] || '', '(?:\\w+:)?id')
+  const target = [...relations.matchAll(/<(?:\w+:)?Relationship\s[^>]*>/g)].map((m) => m[0]).find((tag) => attribute(tag, 'Id') === sheetId)
+  const path = attribute(target || '', 'Target')
+  const sheet = await read(path ? (path.startsWith('/') ? path.slice(1) : `xl/${path}`) : 'xl/worksheets/sheet1.xml')
+  if (!sheet) throw new Error('The first sheet of this Excel file could not be read.')
+  const shared = [...(await read('xl/sharedStrings.xml')).matchAll(/<(?:\w+:)?si(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?si>/g)].map((m) => words(m[1]))
+
+  const rows = []
+  for (const [, rowTag, body] of sheet.matchAll(/<(?:\w+:)?row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
+    const index = Number(attribute(rowTag || '', 'r') || rows.length + 1) - 1
+    if (index > 100000) break
+    const row = []
+    for (const [, cellTag, inside = ''] of (body || '').matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+      const ref = attribute(cellTag || '', 'r')
+      const type = attribute(cellTag || '', 't')
+      const value = inside.match(/<(?:\w+:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?v>/)?.[1]
+      const cell = type === 'inlineStr' ? words(inside)
+        : value === undefined ? ''
+          : type === 's' ? shared[Number(value)] ?? ''
+            : type === 'str' || type === 'd' ? unescape(value)
+              : type === 'e' || type === 'b' ? '' : Number(value)
+      row[ref ? columnIndex(ref) : row.length] = cell
+    }
+    rows[index] = Array.from(row, (cell) => cell ?? '')
+  }
+  return Array.from(rows, (row) => row || [])
+}

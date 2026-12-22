@@ -1,5 +1,6 @@
 import MessageLog from '../models/MessageLog.js'
 import NotificationSettings, { DEFAULT_SETTINGS } from '../models/NotificationSettings.js'
+import { reportUrl } from './deliveryReports.js'
 import { CHANNELS, sendOnChannel } from './messenger.js'
 import { TEMPLATES, TYPE_GROUP } from './templates.js'
 import { whatsappTemplate } from './whatsappTemplates.js'
@@ -41,7 +42,7 @@ export const deliver = async ({ organization, property = null, tenant = null, us
       const template = channel === 'WHATSAPP' ? whatsappTemplate({ type, vars: { ...vars, channel }, settings }) : null
       // The log shows what the person receives: the template's wording when one is used.
       const text = template?.text || body
-      const result = await sendOnChannel({ channel, to: address, subject: title, body: text, template, freeText: type === 'TEST' })
+      const result = await sendOnChannel({ channel, to: address, subject: title, body: text, template, freeText: type === 'TEST', reportTo: reportUrl() })
 
       try {
         await MessageLog.create({

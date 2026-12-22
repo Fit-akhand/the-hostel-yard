@@ -57,7 +57,7 @@ export const notifyComplaintStatus = (complaint) =>
     await deliver({
       organization: complaint.organization, property: complaint.property, tenant: tenant._id, type: 'COMPLAINT_STATUS_CHANGED',
       vars: { name: tenant.name.split(' ')[0], title: complaint.title, status: complaint.status },
-      to: { phone: tenant.phone, email: tenant.email }, dedupeKey: `complaint-status:${complaint._id}:${complaint.status}`,
+      to: { phone: tenant.phone, email: tenant.email }, dedupeKey: `complaint-status:${complaint._id}:${complaint.status}${complaint.reopened ? `:${complaint.reopened}` : ''}`,
     })
   })
 

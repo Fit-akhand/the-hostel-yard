@@ -44,21 +44,23 @@ function UtrCheck() {
 }
 
 // Take rent at the desk: search the name, tap it, and pay without leaving the list.
-export function CollectRent({ open, onClose }) {
-  const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [search, setSearch] = useState('')
+// Opened from a resident's page it already shows only that resident (`find`), in their property.
+export function CollectRent({ open, onClose, find = '', property }) {
+  const chosen = usePropertyStore((s) => s.currentPropertyId)
+  const propertyId = property || chosen
+  const [search, setSearch] = useState(find)
   const query = useQuery({ queryKey: ['collectable', propertyId], queryFn: () => paymentApi.collectable(propertyId ? { propertyId } : {}), enabled: open, refetchOnMount: 'always' })
   if (!open) return null
   const q = search.trim().toLowerCase()
   const dues = asArray(query.data?.dues)
     .map((d) => ({ ...d, status: d.overdue ? 'OVERDUE' : d.paidAmount ? 'PARTIAL' : 'PENDING', canCollect: true }))
     .filter((d) => !q || [d.name, d.phone, d.place, d.property].join(' ').toLowerCase().includes(q))
-  const close = () => { setSearch(''); onClose() }
+  const close = () => { setSearch(find); onClose() }
 
   return (
     <Modal open wide title="Collect rent" onClose={close}>
       <div className="grid grid-cols-1 gap-3">
-        <Input type="search" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search who is paying" />
+        <Input type="search" autoFocus={!find} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search who is paying" />
         {query.isLoading ? <p className="text-sm text-ink-600">Loading…</p> : null}
         {query.isError ? <p className="text-sm text-danger" role="alert">{query.error.message}</p> : null}
         {query.data && !dues.length ? <Empty>{q ? 'Nobody with pending rent matches.' : 'No rent is pending.'}</Empty> : null}

@@ -43,10 +43,13 @@ const downloadSalaries = (month, rows) => downloadCsv(`salaries-${month}`, [
 const whatsappTo = (phone) => { const d = String(phone || '').replace(/\D/g, ''); return d.length === 10 ? `91${d}` : d.length === 12 && d.startsWith('91') ? d : '' }
 const slipLink = (p) => `https://wa.me/${whatsappTo(p.employee?.phone)}?text=${encodeURIComponent(slipMessage(p))}`
 
+// Buttons on a phone, plain links in the wide table.
+const TAP = 'inline-flex min-h-10 items-center rounded-xl border border-line px-4 font-medium text-brand md:min-h-0 md:border-0 md:px-0 md:hover:underline'
+
 const Stat = ({ label, value, tone }) => (
-  <Card className="p-5">
-    <p className="text-xs uppercase tracking-[0.14em] text-ink-400">{label}</p>
-    <p className={`mt-1 font-display text-3xl ${tone || 'text-ink-950'}`}>{value}</p>
+  <Card className="p-3 sm:p-5">
+    <p className="text-xs text-ink-500 sm:uppercase sm:tracking-[0.14em]">{label}</p>
+    <p className={`tabular mt-1 font-display text-base font-semibold sm:text-3xl sm:font-normal ${tone || 'text-ink-950'}`}>{value}</p>
   </Card>
 )
 
@@ -94,7 +97,7 @@ export function PayrollPage() {
         )}
       />
       <div className="mb-4 max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-3 gap-2 sm:mb-5 sm:gap-4">
         <Stat label="Total salaries" value={formatINR(summary.totalNet || 0)} />
         <Stat label="Paid" value={formatINR(summary.paid || 0)} tone="text-success" />
         <Stat label="Still to pay" value={formatINR(summary.pending || 0)} tone={summary.pending ? 'text-warning' : undefined} />
@@ -110,15 +113,15 @@ export function PayrollPage() {
           { key: 'payableDays', header: 'Days', render: (p) => `${p.payableDays} / ${p.daysInMonth}` },
           { key: 'grossPay', header: 'Earned', render: (p) => formatINR(p.grossPay) },
           { key: 'adj', header: 'Adjustments', render: (p) => <span className="text-xs">{p.bonus ? `+${formatINR(p.bonus)} ` : ''}{p.deductions ? `-${formatINR(p.deductions)} ` : ''}{p.advanceRecovered ? `advance -${formatINR(p.advanceRecovered)}` : ''}{!p.bonus && !p.deductions && !p.advanceRecovered ? '—' : ''}</span> },
-          { key: 'netPay', header: 'Net pay', render: (p) => <strong>{formatINR(p.netPay)}</strong> },
+          { key: 'netPay', header: 'Net pay', phone: 'value', render: (p) => <strong>{formatINR(p.netPay)}</strong> },
           { key: 'status', header: 'Status', render: (p) => <Badge tone={p.status === 'PAID' ? 'success' : 'warning'}>{p.status === 'PAID' ? 'Paid' : 'To pay'}</Badge> },
           {
             key: 'actions', header: '',
             render: (p) => (
-              <div className="flex justify-end gap-3 text-sm">
-                <Link to={`/payroll/${p._id}`} className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Slip</Link>
-                {p.status === 'PAID' && whatsappTo(p.employee?.phone) ? <a href={slipLink(p)} target="_blank" rel="noreferrer" className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>WhatsApp</a> : null}
-                {p.status === 'DRAFT' ? <button type="button" className="font-semibold text-brand hover:underline" onClick={(e) => { e.stopPropagation(); setPayTarget(p) }}>Pay</button> : null}
+              <div className="flex items-center gap-2 text-sm md:justify-end md:gap-3">
+                <Link to={`/payroll/${p._id}`} className={TAP} onClick={(e) => e.stopPropagation()}>Slip</Link>
+                {p.status === 'PAID' && whatsappTo(p.employee?.phone) ? <a href={slipLink(p)} target="_blank" rel="noreferrer" className={TAP} onClick={(e) => e.stopPropagation()}>WhatsApp</a> : null}
+                {p.status === 'DRAFT' ? <button type="button" className={`${TAP} font-semibold`} onClick={(e) => { e.stopPropagation(); setPayTarget(p) }}>Pay</button> : null}
               </div>
             ),
           },

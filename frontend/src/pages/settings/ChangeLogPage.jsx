@@ -37,7 +37,7 @@ export function ChangeLogPage() {
       <PageHeader title="Change log" description="Who changed what, newest first. Only you can see this." />
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {[...Object.entries(AREAS), [PROBLEMS, 'Problems in the app']].map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setArea(key)} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${area === key ? 'border-brand-600 bg-brand-600 text-white' : 'border-line text-ink-600'}`}>{label}</button>
+          <button key={key} type="button" onClick={() => setArea(key)} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm max-sm:min-h-10 ${area === key ? 'border-brand-600 bg-brand-600 text-white' : 'border-line text-ink-600'}`}>{label}</button>
         ))}
       </div>
       {area === PROBLEMS ? <Problems /> : log.isLoading ? <TableSkeleton /> : log.isError ? <ErrorState message={log.error.message} onRetry={log.refetch} /> : !rows.length ? (

@@ -42,7 +42,7 @@ function ResidentSearch({ onPick }) {
     <div className="grid gap-2">
       <Field label="Which resident referred them?" required>
         <div className="relative">
-          <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+          <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 z-[1] -translate-y-1/2 text-ink-400" />
           <Input className="pl-10" type="search" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (shown.length === 1) onPick(shown[0]) } }} placeholder="Search by name, mobile number or property" maxLength={50} />
         </div>
       </Field>
