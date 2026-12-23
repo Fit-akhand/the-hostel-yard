@@ -20,12 +20,16 @@ receiptRouter.get('/:paymentId', protect, wrap(async (req, res) => {
   send(res, { receipt: await getReceipt({ user: req.user, paymentId: req.params.paymentId }) })
 }))
 
+// `amount` is what has come so far; 0 is allowed while the agreed security is still to come.
 const depositBody = z.object({
-  amount: z.number().int().min(1).max(10_000_000),
+  amount: z.number().int().min(0).max(10_000_000),
+  agreedAmount: z.number().int().min(1).max(10_000_000).optional().nullable(),
   receivedOn: dateText,
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).default('CASH'),
   notes: z.string().trim().max(300).optional().nullable(),
 }).strict()
+  .refine((d) => d.amount > 0 || d.agreedAmount, { path: ['amount'], message: 'Enter the security received, or the full security that is still to come.' })
+  .refine((d) => !d.agreedAmount || d.agreedAmount >= d.amount, { path: ['agreedAmount'], message: 'The full security cannot be less than what was received.' })
 const deductions = z.array(z.object({ reason: z.string().trim().min(2).max(200), amount: z.number().int().min(1).max(10_000_000) })).max(20)
 const settleBody = z.object({
   deductions: deductions.default([]),

@@ -202,7 +202,7 @@ export const collectDeposit = async ({ user, tenantId, data }) => {
   const receipt = { amount: data.amount, method: data.method, reference: data.reference || null, receivedOn: todayInIndia(), recordedBy: user._id, recordedByName: user.name }
   if (existing) {
     // Keep the history complete for deposits entered before receipts were listed.
-    if (!existing.receipts.length) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
+    if (!existing.receipts.length && held > 0) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
     existing.receipts.push(receipt)
     existing.amount = held + data.amount
     existing.method = data.method

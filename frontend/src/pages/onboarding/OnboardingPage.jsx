@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Circle, UserRound } from 'lucide-react'
 import { onboardingApi, paymentApi } from '../../services/apis'
@@ -34,7 +34,7 @@ function Money({ data, tenantId, onDone }) {
 
   return (
     <Card className="grid gap-5 p-5" >
-      <h2 id="money" className="font-display text-xl text-ink-950">Money</h2>
+      <h2 id="money" className="scroll-mt-24 font-display text-xl text-ink-950">Money</h2>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4">
         <div>
@@ -104,7 +104,12 @@ export function OnboardingPage() {
   const { tenantId } = useParams()
   const qc = useQueryClient()
   const query = useQuery({ queryKey: ['onboarding', tenantId], queryFn: () => onboardingApi.get(tenantId) })
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['onboarding', tenantId] }); qc.invalidateQueries({ queryKey: ['incomplete'] }) }
+  const refresh = () => { for (const key of [['onboarding', tenantId], ['incomplete'], ['deposit', tenantId], ['deposits'], ['tenants'], ['dashboard']]) qc.invalidateQueries({ queryKey: key }) }
+
+  // "Collect" on the Deposit tab opens this page at the money part.
+  const { hash } = useLocation()
+  const ready = Boolean(query.data)
+  useEffect(() => { if (ready && hash === '#money') document.getElementById('money')?.scrollIntoView() }, [ready, hash])
 
   if (query.isLoading) return <Skeleton className="h-96 w-full" />
   if (query.isError) return <ErrorState message={query.error.message} onRetry={query.refetch} />

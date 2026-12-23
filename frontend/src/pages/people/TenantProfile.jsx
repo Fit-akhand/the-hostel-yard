@@ -10,6 +10,7 @@ import { asArray } from '../../utils/collections'
 import { dayWord } from '../../components/people/RentPlanModal'
 import { AdvanceCard } from '../../components/money/AdvanceCard'
 import { TenantRenewal } from '../../components/agreements/ExtensionRequests'
+import { securityToCome } from '../../utils/security'
 
 const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v)
 
@@ -55,13 +56,14 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
   const openComplaints = complaints.filter((c) => !['RESOLVED', 'CLOSED', 'CANCELLED'].includes(c.status))
   const wa = whatsappNumber(t.phone)
   const dep = deposit.data
+  const security = t.status === 'LEFT' ? 0 : securityToCome(dep)
 
   return (
     <div className="grid gap-5">
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Rent owed" value={formatINR(outstanding)} hint={outstanding ? `${open.length} unpaid month${open.length === 1 ? '' : 's'}${overdue ? `, ${overdue} overdue` : ''}` : 'All paid up'} />
+        <StatCard label={security ? 'Total pending' : 'Rent owed'} value={formatINR(outstanding + security)} hint={security ? `Rent ${formatINR(outstanding)} + security ${formatINR(security)}${overdue ? `, ${overdue} month${overdue === 1 ? '' : 's'} overdue` : ''}` : outstanding ? `${open.length} unpaid month${open.length === 1 ? '' : 's'}${overdue ? `, ${overdue} overdue` : ''}` : 'All paid up'} />
         <StatCard label="Monthly rent" value={plan ? formatINR(plan.monthlyRent) : '—'} hint={plan ? `Cycle starts on the ${dayWord(plan.dueDay)}` : 'No rent plan yet'} />
-        <StatCard label="Security deposit" value={dep ? formatINR(dep.amount) : '—'} hint={dep ? (dep.status === 'HELD' ? 'Held' : `Settled, refunded ${formatINR(dep.settlement?.refundAmount || 0)}`) : 'Not recorded'} />
+        <StatCard label="Security deposit" value={dep ? formatINR(dep.amount) : '—'} hint={dep ? (security ? `${formatINR(security)} still to come` : dep.status === 'HELD' ? 'Held' : `Settled, refunded ${formatINR(dep.settlement?.refundAmount || 0)}`) : 'Not recorded'} />
         <StatCard label="Status" value={<StatusBadge status={t.status} />} hint={`Moved in ${formatDate(t.moveInDate)}`} />
       </div>
 

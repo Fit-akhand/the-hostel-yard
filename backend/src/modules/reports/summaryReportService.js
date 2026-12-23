@@ -21,6 +21,7 @@ import { PERMISSIONS } from '../../constants/permissions.js'
 import { accessiblePropertyIds, createError } from '../../services/access.js'
 import { currentMonth, monthRange } from '../../utils/moneyDates.js'
 import { addDays, todayInIndia } from '../../utils/passRules.js'
+import { securityToCome } from '../../utils/securityRules.js'
 
 const id = (value) => String(value?._id || value)
 const count = (rows, key) => rows.reduce((totals, row) => ({ ...totals, [row[key]]: (totals[row[key]] || 0) + 1 }), {})
@@ -228,13 +229,12 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   if (payIds.length) {
     const held = await Deposit.find({ ...scoped(payIds), status: 'HELD' }).select('property amount adjusted agreedAmount').lean()
     const left = (d) => Math.max(0, d.amount - (d.adjusted || 0))
-    const toCome = (d) => Math.max(0, (d.agreedAmount || d.amount) - d.amount)
     deposits = {
       residents: held.length,
       held: held.reduce((s, d) => s + left(d), 0),
       usedForRent: held.reduce((s, d) => s + (d.adjusted || 0), 0),
-      stillToReceive: held.reduce((s, d) => s + toCome(d), 0),
-      byProperty: [...new Set(held.map((d) => id(d.property)))].map((p) => ({ name: propertyName.get(p) || '—', held: held.filter((d) => id(d.property) === p).reduce((s, d) => s + left(d), 0), stillToReceive: held.filter((d) => id(d.property) === p).reduce((s, d) => s + toCome(d), 0) })).sort((a, b) => a.name.localeCompare(b.name)),
+      stillToReceive: held.reduce((s, d) => s + securityToCome(d), 0),
+      byProperty: [...new Set(held.map((d) => id(d.property)))].map((p) => ({ name: propertyName.get(p) || '—', held: held.filter((d) => id(d.property) === p).reduce((s, d) => s + left(d), 0), stillToReceive: held.filter((d) => id(d.property) === p).reduce((s, d) => s + securityToCome(d), 0) })).sort((a, b) => a.name.localeCompare(b.name)),
     }
   }
 

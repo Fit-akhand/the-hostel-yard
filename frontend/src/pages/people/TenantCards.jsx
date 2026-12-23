@@ -55,7 +55,8 @@ function TenantCard({ tenant: t }) {
         {t.stay !== undefined && t.status !== 'LEFT' ? <p className="flex items-center gap-2 text-sm font-semibold text-ink-950"><BedDouble size={16} className="text-brand" /> {room}</p> : null}
         <dl className="grid grid-cols-2 gap-3">
           {t.rent !== undefined ? <Detail label="Monthly rent">{t.rent ? <>{formatINR(t.rent.monthly)} <span className="text-xs text-ink-500">· day {t.rent.dueDay}</span></> : 'Not set'}</Detail> : null}
-          {t.pending !== undefined ? <Detail label="Pending">{t.pending.amount ? <strong className={t.pending.overdue ? 'text-danger' : 'text-warning'}>{formatINR(t.pending.amount)}{t.pending.overdue ? ' overdue' : ''}</strong> : <span className="text-success">Nothing due</span>}</Detail> : null}
+          {t.pending !== undefined ? <Detail label="Pending">{t.pending.amount ? <strong className={t.pending.overdue ? 'text-danger' : 'text-warning'}>{formatINR(t.pending.amount)}{t.pending.overdue && !t.pending.security ? ' overdue' : ''}</strong> : <span className="text-success">Nothing due</span>}</Detail> : null}
+          {t.pending?.security ? <p className="col-span-2 -mt-1 text-xs text-ink-600">Pending: {parts(t.pending)}</p> : null}
           {t.deposit !== undefined ? <Detail label="Deposit">{deposit}</Detail> : null}
           <Detail label="Moved in">{formatDate(t.moveInDate)}</Detail>
           {t.expectedMoveOutDate ? <Detail label={t.status === 'LEFT' ? 'Planned move-out' : 'Moving out'}>{formatDate(t.expectedMoveOutDate)}</Detail> : null}
@@ -72,6 +73,9 @@ function TenantCard({ tenant: t }) {
   )
 }
 
+// Shown under a pending amount that has security in it, so nobody takes it all for rent.
+const parts = (p) => (p.rent ? `Rent ${formatINR(p.rent)} + security ${formatINR(p.security)}` : 'Security')
+
 // On a phone: one line per resident, with who, where, what they owe and a call button.
 function TenantRow({ tenant: t, showProperty }) {
   const place = t.stay ? `Room ${t.stay.roomNumber ?? '—'} · Bed ${t.stay.bedNumber ?? '—'}` : t.status === 'LEFT' ? 'Left' : 'No bed given'
@@ -82,6 +86,7 @@ function TenantRow({ tenant: t, showProperty }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-ink-950">{t.name}</span>
           <span className="block truncate text-[13px] text-ink-600">{place}{t.status === 'NOTICE_PERIOD' ? <span className="font-medium text-warning"> · leaving{t.expectedMoveOutDate ? ` ${formatDate(t.expectedMoveOutDate)}` : ''}</span> : null}</span>
+          {t.pending?.security ? <span className="block text-xs text-ink-600">{parts(t.pending)}{t.pending.rent ? '' : ' to come'}</span> : null}
           {showProperty ? <span className="block truncate text-xs text-ink-500">{nameOf(t.property)}</span> : null}
         </span>
         {t.pending !== undefined ? (

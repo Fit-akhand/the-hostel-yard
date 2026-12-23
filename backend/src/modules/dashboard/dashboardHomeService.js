@@ -5,6 +5,7 @@ import Announcement from '../../models/Announcement.js'
 import Bed from '../../models/Bed.js'
 import Booking, { OPEN_BOOKING_STATUSES } from '../../models/Booking.js'
 import Complaint from '../../models/Complaint.js'
+import Deposit from '../../models/Deposit.js'
 import Employee from '../../models/Employee.js'
 import Enquiry from '../../models/Enquiry.js'
 import Expense from '../../models/Expense.js'
@@ -23,6 +24,7 @@ import { collectionForMonths } from '../../services/monthlyCollection.js'
 import { bedMapState } from '../../utils/bedMapRules.js'
 import { currentMonth, dayRange, monthRange } from '../../utils/moneyDates.js'
 import { addDays, todayInIndia } from '../../utils/passRules.js'
+import { securityToCome } from '../../utils/securityRules.js'
 
 const UNPAID = ['PENDING', 'PARTIAL', 'OVERDUE']
 const CLOSED_COMPLAINTS = ['RESOLVED', 'CLOSED', 'CANCELLED']
@@ -134,9 +136,18 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
       }
     : null
   const expenses = expenseIds.length ? { total: sum(costs), previous: sum(costsBefore), today: sum(costsToday) } : null
+  // Security still to come belongs to no month, so it is shown with the running month only, and only for
+  // properties where this user may see both the dues and the residents.
+  const securityIds = period.running ? dueIds.filter((p) => tenantIds.some((t) => id(t) === id(p))) : []
+  const securityOwed = (securityIds.length
+    ? await Deposit.find({ ...scoped(securityIds), status: 'HELD', $expr: { $gt: ['$agreedAmount', '$amount'] } }).select('property tenant amount agreedAmount status').populate('tenant', 'status').lean()
+    : []
+  ).filter((d) => d.tenant && d.tenant.status !== 'LEFT').map((d) => ({ tenant: id(d.tenant), property: id(d.property), left: securityToCome(d) }))
   const dues = dueIds.length
     ? {
+        // `total` is rent only. `security` is what is still to come on top of it.
         total: sum(owed, 'left'),
+        security: sum(securityOwed, 'left'),
         upTo: month,
         byMonth: owedByMonth,
         month: sum(owed.filter((d) => d.billingMonth === month), 'left'),
@@ -186,11 +197,17 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const byTenant = new Map()
   for (const due of owed) {
     const key = id(due.tenant)
-    const row = byTenant.get(key) || { tenant: key, property: id(due.property), amount: 0, since: due.dueDate, overdue: false }
+    const row = byTenant.get(key) || { tenant: key, property: id(due.property), amount: 0, security: 0, since: due.dueDate, overdue: false }
     row.amount += due.left
     row.overdue ||= due.overdue
     if (due.dueDate < row.since) row.since = due.dueDate
     byTenant.set(key, row)
+  }
+  for (const s of securityOwed) {
+    const row = byTenant.get(s.tenant) || { tenant: s.tenant, property: s.property, amount: 0, security: 0, since: null, overdue: false }
+    row.amount += s.left
+    row.security = s.left
+    byTenant.set(s.tenant, row)
   }
   const top = [...byTenant.values()].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.amount - a.amount).slice(0, 5)
 
@@ -241,7 +258,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     agreements: endings ? endings.counts : null,
     properties: propertyRows,
     recentCollections: recent.map((p) => ({ _id: p._id, amount: p.amount, method: p.method, date: p.paymentDate, property: propertyName.get(id(p.property)) || null, tenant: person(id(p.tenant)) })),
-    topDues: top.map((d) => ({ amount: d.amount, since: d.since, overdue: d.overdue, property: propertyName.get(d.property) || null, tenant: person(d.tenant) })),
+    topDues: top.map((d) => ({ amount: d.amount, security: d.security, since: d.since, overdue: d.overdue, property: propertyName.get(d.property) || null, tenant: person(d.tenant) })),
     announcement: announcement ? { title: announcement.title, message: announcement.message, date: announcement.publishedAt || announcement.createdAt } : null,
   }
 }

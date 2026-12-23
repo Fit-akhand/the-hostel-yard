@@ -9,6 +9,7 @@ import '../models/Bed.js'
 import '../models/Room.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { securityToCome } from '../utils/securityRules.js'
 import { accessiblePropertyIds, isOwner } from './access.js'
 import { KYC_VIEW_PERMISSIONS } from './kycService.js'
 import { getTenants } from './tenantService.js'
@@ -61,6 +62,9 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
       ? [...(t.kyc?.documents || [])].reverse().find((d) => d.kind === 'PHOTO' && d.mimeType?.startsWith('image/'))
       : null
     const held = deposit.get(id)
+    // Pending is unpaid rent plus security still to come, for people who still live here.
+    const rentDue = pending.get(id) || { amount: 0, overdue: false }
+    const security = t.status !== 'LEFT' && (isOwner(user) || seesDeposits.has(property)) ? securityToCome(held) : 0
 
     return {
       _id: t._id,
@@ -75,7 +79,7 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
       photoId: photo?._id || null,
       profilePictureAt: t.profilePictureAt || null,
       ...(seesRooms.has(property) ? { stay: here ? { roomNumber: here.room?.roomNumber || null, bedNumber: here.bed?.bedNumber || null, floor: here.room?.floor ?? null } : null } : {}),
-      ...(seesMoney.has(property) ? { rent: plan.get(id) ? { monthly: plan.get(id).monthlyRent, dueDay: plan.get(id).dueDay } : null, pending: pending.get(id) || { amount: 0, overdue: false } } : {}),
+      ...(seesMoney.has(property) ? { rent: plan.get(id) ? { monthly: plan.get(id).monthlyRent, dueDay: plan.get(id).dueDay } : null, pending: { amount: rentDue.amount + security, rent: rentDue.amount, security, overdue: rentDue.overdue } } : {}),
       ...(isOwner(user) || seesDeposits.has(property) ? { deposit: held ? { received: held.amount, agreed: held.agreedAmount || held.amount, settled: held.status === 'SETTLED' } : null } : {}),
     }
   })

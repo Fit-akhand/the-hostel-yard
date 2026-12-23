@@ -7,7 +7,8 @@ const depositSchema = new mongoose.Schema(
     property: { type: mongoose.Schema.Types.ObjectId, ref: 'Property', required: true, index: true },
     tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: true, unique: true },
 
-    amount: { type: Number, required: true, min: 1 },
+    // 0 while the agreed security has not come at all.
+    amount: { type: Number, required: true, min: 0 },
     // The deposit that was agreed, when it was collected in parts. `amount` is what has been received.
     agreedAmount: { type: Number, min: 0, default: null },
     receipts: [

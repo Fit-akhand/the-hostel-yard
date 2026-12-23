@@ -82,6 +82,43 @@ describe('long lists and accounts', { skip: !uri && 'set E2E_MONGO_URI to run' }
     await mongoose?.disconnect()
   })
 
+  it('counts security still to come as pending, next to the rent', async () => {
+    const [one, two] = await models.Tenant.find({ name: { $in: ['Resident 01', 'Resident 02'] } }).sort({ name: 1 })
+    const card = async (tenant, query = '') => (await ok('owner', 'GET', `/tenants/cards${query}`)).tenants.find((t) => t._id === String(tenant._id))
+    const home = (as, query = '') => ok(as, 'GET', `/dashboard/home${query}`)
+    const put = (tenant, body) => call('owner', 'PUT', `/deposits/tenant/${tenant._id}`, { receivedOn: '2026-12-01', method: 'CASH', ...body })
+    const before = await home('owner')
+    assert.deepEqual((await card(one)).pending, { amount: 1000, rent: 1000, security: 0, overdue: true })
+
+    assert.equal((await put(one, { amount: 0 })).status, 400, 'nothing received and nothing agreed')
+    assert.equal((await put(one, { amount: 500, agreedAmount: 400 })).status, 400)
+    assert.equal((await put(one, { amount: 0, agreedAmount: 3000 })).status, 200)
+    assert.equal((await put(two, { amount: 1500, agreedAmount: 2000 })).status, 200)
+    assert.deepEqual((await card(one)).pending, { amount: 4000, rent: 1000, security: 3000, overdue: true })
+
+    let now = await home('owner')
+    assert.deepEqual([now.dues.security - before.dues.security, now.dues.total, now.dues.overdue], [3500, before.dues.total, before.dues.overdue], 'the rent figures stay as they were')
+    assert.deepEqual([now.topDues[0].amount, now.topDues[0].security, now.topDues[0].tenant._id], [4000, 3000, String(one._id)])
+    assert.equal((await home('owner', '?month=2026-11')).dues.security, 0, 'it belongs to no earlier month')
+    // This manager sees dues but not residents, so the security stays hidden.
+    assert.equal((await home('manager')).dues.security, 0)
+
+    // Collected in parts: the first part of a security that had not come at all, then someone who paid only rent.
+    await ok('owner', 'POST', `/onboarding/${one._id}/deposit-payments`, { amount: 1000, method: 'CASH' })
+    const deposit = await models.Deposit.findOne({ tenant: one._id })
+    assert.deepEqual([deposit.amount, deposit.receipts.length], [1000, 1])
+    await models.RentDue.updateOne({ tenant: two._id, billingMonth: '2026-12' }, { status: 'PAID', paidAmount: 1000 })
+    assert.deepEqual((await card(two)).pending, { amount: 500, rent: 0, security: 500, overdue: false })
+
+    // Someone who left, or whose security is settled, owes none.
+    await models.Tenant.updateOne({ _id: two._id }, { status: 'LEFT' })
+    now = await home('owner')
+    assert.deepEqual([(await card(two, '?status=LEFT')).pending.security, now.dues.security], [0, 2000])
+    await models.Tenant.updateOne({ _id: two._id }, { status: 'ACTIVE' })
+    await models.RentDue.updateOne({ tenant: two._id, billingMonth: '2026-12' }, { status: 'OVERDUE', paidAmount: 0 })
+    await models.Deposit.deleteMany({ tenant: { $in: [one._id, two._id] } })
+  })
+
   it('gives rent and payments a page at a time, every row once', async () => {
     for (const [path, key, total] of [['/rent/dues', 'dues', 130], ['/payments', 'payments', 65]]) {
       const seen = []
