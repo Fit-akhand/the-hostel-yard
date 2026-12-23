@@ -40,6 +40,7 @@ import { handle, objectId } from '../utils/http.js'
 import { listPaymentsPage } from '../services/moneyListService.js'
 import { listCollectable } from '../services/collectionService.js'
 import { collectMany } from '../services/lumpPaymentService.js'
+import { readIdempotencyKey } from '../services/paymentOnce.js'
 import { adjustDue, adjustFromSecurity } from '../services/dueAdjustmentService.js'
 import { utrSummary } from '../services/utrService.js'
 import { listRecordedReferences } from '../services/recordedReferenceService.js'
@@ -77,7 +78,7 @@ const money = z.number().positive().max(10000000)
 router.post('/collect-many', protect, validate(z.object({
   tenantId: objectId, amount: money, method: z.enum(['CASH', 'UPI']), transactionReference: z.string().trim().max(100).optional().nullable(),
   paymentDate: z.coerce.date(), notes: z.string().trim().max(300).optional().nullable(), verify: z.boolean().optional(),
-}).strict()), handle((req) => collectMany({ user: req.user, ...req.body }), { status: 201, message: 'Payment saved.' }))
+}).strict()), handle((req) => collectMany({ user: req.user, ...req.body, idempotencyKey: readIdempotencyKey(req) }), { status: 201, message: 'Payment saved.' }))
 router.post('/dues/:dueId/adjust', protect, validate(z.object({ kind: z.enum(['DISCOUNT', 'ADJUSTMENT']), amount: z.number().refine((n) => n !== 0).refine((n) => Math.abs(n) <= 10000000), note: z.string().trim().min(3, 'Write a note saying why.').max(300) }).strict()), handle((req) => adjustDue({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Saved.' }))
 router.post('/dues/:dueId/from-security', protect, validate(z.object({ amount: money, note: z.string().trim().min(3, 'Write a note saying why.').max(300) }).strict()), handle((req) => adjustFromSecurity({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Security adjusted.' }))
 router.get('/recorded-references', protect, handle((req) => listRecordedReferences({ user: req.user })))

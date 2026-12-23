@@ -15,6 +15,23 @@ const getList = async (url, params, ...keys) =>
 const mutate = async (method, url, body, ...keys) =>
   pickData(unwrap(await apiClient[method](url, body)), ...flattenKeys(keys))
 
+// A payment that was sent but never answered (network gone, time ran out) may still have been saved. Sending the
+// same payment again uses the same key, so the server gives back the saved one and does not make a second.
+const unanswered = new Map()
+const newKey = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
+const sendPayment = async (url, body, ...keys) => {
+  const same = JSON.stringify([url, body])
+  if (!unanswered.has(same)) unanswered.set(same, newKey())
+  try {
+    const response = await apiClient.post(url, body, { headers: { 'Idempotency-Key': unanswered.get(same) } })
+    unanswered.delete(same)
+    return pickData(unwrap(response), ...flattenKeys(keys))
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500) unanswered.delete(same)
+    throw error
+  }
+}
+
 export const propertyApi = {
   list: () => getList('/properties', undefined, 'properties'),
   cards: () => getList('/properties/cards', undefined, 'properties'),
@@ -141,9 +158,9 @@ export const paymentApi = {
   list: (params) => getList('/payments', params, 'payments'),
   listPage: (params) => get('/payments', params),
   get: (id) => get(`/payments/${id}`, undefined, 'payment'),
-  create: (body) => mutate('post', '/payments', body, 'payment'),
+  create: (body) => sendPayment('/payments', body, 'payment'),
   verify: (id) => mutate('post', `/payments/${id}/verify`, {}, 'payment'),
-  collectMany: (body) => mutate('post', '/payments/collect-many', body),
+  collectMany: (body) => sendPayment('/payments/collect-many', body),
   adjustDue: (dueId, body) => mutate('post', `/payments/dues/${dueId}/adjust`, body),
   fromSecurity: (dueId, body) => mutate('post', `/payments/dues/${dueId}/from-security`, body),
   utr: (reference) => get('/payments/utr', { reference }),
@@ -157,7 +174,7 @@ export const paymentApi = {
     return apiClient.post(`/payments/${id}/proof`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
   },
   tenantSummary: () => get('/payments/tenant/summary', undefined, 'information'),
-  tenantCreate: (body) => mutate('post', '/payments/tenant', body, 'payment'),
+  tenantCreate: (body) => sendPayment('/payments/tenant', body, 'payment'),
   tenantHistory: async (params) => {
     const payload = unwrap(await apiClient.get('/payments/tenant/history', { params }))
     const data = payload.data || payload

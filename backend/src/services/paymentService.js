@@ -9,6 +9,7 @@ import User from '../models/User.js'
 import { notifyPaymentOutcome, notifyPaymentSubmitted } from './eventMessaging.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { applyAdvancesFor } from './advanceService.js'
+import { savePaymentOnce } from './paymentOnce.js'
 import { referenceUsedElsewhere } from './transactionReferences.js'
 import {
   createNotification,
@@ -290,9 +291,15 @@ const checkPaymentVerificationAccess = async ({
 // CREATE PAYMENT
 // --------------------------------------------------
 
-export const createPayment = async ({
+export const createPayment = ({ user, paymentData, idempotencyKey = null }) => savePaymentOnce({
+  user, key: idempotencyKey, paymentData, save: () => recordPayment({ user, paymentData, idempotencyKey }),
+})
+
+export const recordPayment = async ({
   user,
   paymentData,
+  idempotencyKey = null,
+  session = null,
 }) => {
   if (!user.organization) {
     const error = new Error(
@@ -367,7 +374,8 @@ export const createPayment = async ({
     throw createError('A payment with this transaction reference already exists.', 409)
   }
 
-  const payment = await Payment.create({
+  const [payment] = await Payment.create([{
+    ...(idempotencyKey ? { idempotencyKey } : {}),
     organization: rentDue.organization,
     property: rentDue.property,
     tenant: rentDue.tenant,
@@ -380,7 +388,7 @@ export const createPayment = async ({
     notes: paymentData.notes || null,
     recordedBy: user._id,
     status: 'PENDING',
-  })
+  }], { session })
 
   return payment
 }
@@ -467,9 +475,14 @@ const createPaymentReceivedNotifications = async ({
 // CREATE PAYMENT - TENANT
 // --------------------------------------------------
 
-export const createTenantPayment = async ({
+export const createTenantPayment = ({ user, paymentData, idempotencyKey = null }) => savePaymentOnce({
+  user, key: idempotencyKey, paymentData, save: () => recordTenantPayment({ user, paymentData, idempotencyKey }),
+})
+
+const recordTenantPayment = async ({
   user,
   paymentData,
+  idempotencyKey,
 }) => {
   // ------------------------------------------------
   // USER VALIDATION
@@ -636,6 +649,8 @@ export const createTenantPayment = async ({
 
   const payment =
   await Payment.create({
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+
     organization:
       rentDue.organization,
 
@@ -870,8 +885,8 @@ export const verifyPayment = async ({
     await mongoose.startSession()
 
   try {
-    session.startTransaction()
-
+    // MongoDB runs this again, with fresh figures, when two payments are verified at the same moment.
+    const verified = await session.withTransaction(async () => {
     const payment =
       await Payment.findOne({
         _id: paymentId,
@@ -1008,14 +1023,13 @@ try {
   throw error
 }
 
-    await session.commitTransaction()
-
-    await notifyPaymentOutcome(payment, 'VERIFIED')
-
     return payment
-  } catch (error) {
-    await session.abortTransaction()
-    throw error
+    })
+
+    // Messages go out only after the money is saved.
+    await notifyPaymentOutcome(verified, 'VERIFIED')
+
+    return verified
   } finally {
     await session.endSession()
   }
@@ -1039,13 +1053,13 @@ export const rejectPayment = async ({
     throw error
   }
 
-  const payment =
+  const found =
     await Payment.findOne({
       _id: paymentId,
       organization: user.organization,
     })
 
-  if (!payment) {
+  if (!found) {
     const error = new Error(
       'Payment not found.'
     )
@@ -1056,11 +1070,11 @@ export const rejectPayment = async ({
 
   await checkPaymentVerificationAccess({
     user,
-    propertyId: payment.property,
+    propertyId: found.property,
     permission: PERMISSIONS.REJECT_PAYMENTS,
   })
 
-  if (payment.status === 'VERIFIED') {
+  if (found.status === 'VERIFIED') {
     const error = new Error(
       'A verified payment cannot be rejected.'
     )
@@ -1069,7 +1083,7 @@ export const rejectPayment = async ({
     throw error
   }
 
-  if (payment.status === 'REJECTED') {
+  if (found.status === 'REJECTED') {
     const error = new Error(
       'Payment is already rejected.'
     )
@@ -1078,19 +1092,25 @@ export const rejectPayment = async ({
     throw error
   }
 
-  payment.status = 'REJECTED'
+  // Only while it is still waiting: someone may have verified it a moment ago, and its money is then counted.
+  const payment = await Payment.findOneAndUpdate(
+    { _id: found._id, status: 'PENDING' },
+    {
+      $set: {
+        status: 'REJECTED',
+        ...(notes !== undefined ? { rejectionReason: notes } : {}),
+        rejectedBy: user._id,
+        rejectedAt: new Date(),
+        verifiedBy: null,
+        verifiedAt: null,
+      },
+    },
+    { returnDocument: 'after' }
+  )
 
-  if (notes !== undefined) {
-    payment.rejectionReason = notes
+  if (!payment) {
+    throw createError('This payment was just verified or rejected. Reload and check it.', 409)
   }
-
-  payment.rejectedBy = user._id
-  payment.rejectedAt = new Date()
-
-  payment.verifiedBy = null
-  payment.verifiedAt = null
-
-  await payment.save()
 
 try {
   await createNotification({

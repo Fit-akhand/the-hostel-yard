@@ -8,6 +8,7 @@ import {
   rejectPayment as rejectPaymentService,
   getTenantPaymentHistory as getTenantPaymentHistoryService,
 } from '../services/paymentService.js'
+import { readIdempotencyKey } from '../services/paymentOnce.js'
 
 // --------------------------------------------------
 // CREATE PAYMENT
@@ -23,6 +24,7 @@ export const createPayment = async (
       await createPaymentService({
         user: req.user,
         paymentData: req.body,
+        idempotencyKey: readIdempotencyKey(req),
       })
 
     res.status(201).json({
@@ -167,6 +169,7 @@ export const createTenantPayment = async (
       await createTenantPaymentService({
         user: req.user,
         paymentData: req.body,
+        idempotencyKey: readIdempotencyKey(req),
       })
 
     res.status(201).json({

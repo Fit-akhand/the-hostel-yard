@@ -101,6 +101,12 @@ const paymentSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Sent by the form, the same on every retry, so one payment is never saved twice.
+    idempotencyKey: {
+      type: String,
+      select: false,
+    },
+
     paymentDate: {
       type: Date,
       required: true,
@@ -158,6 +164,11 @@ paymentSchema.index({
   property: 1,
   tenant: 1,
 })
+
+paymentSchema.index(
+  { organization: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }
+)
 
 paymentSchema.index({
   rentDue: 1,

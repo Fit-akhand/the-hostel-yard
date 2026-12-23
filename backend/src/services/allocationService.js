@@ -147,6 +147,7 @@ const createAllocationRecord = async ({
   const bed = await Bed.findOne({
     _id: bedId,
     organization: organizationId,
+    deletedAt: null,
   }).session(session)
 
   if (!bed) {
@@ -178,7 +179,7 @@ const createAllocationRecord = async ({
   if (bed.status !== 'AVAILABLE') {
     throw getError(
       `Bed is not available. Current status: ${bed.status}.`,
-      400
+      bed.status === 'OCCUPIED' ? 409 : 400
     )
   }
 
@@ -229,6 +230,20 @@ const createAllocationRecord = async ({
     )
   }
 
+  // Taken only if it is still free, so of two people pressing at once only one gets it.
+  const taken = await Bed.findOneAndUpdate(
+    { _id: bed._id, status: 'AVAILABLE' },
+    { $set: { status: 'OCCUPIED' } },
+    { session }
+  )
+
+  if (!taken) {
+    throw getError(
+      'That bed has just been taken. Pick another one.',
+      409
+    )
+  }
+
   const allocation =
     await Allocation.create(
       [
@@ -246,13 +261,18 @@ const createAllocationRecord = async ({
       { session }
     )
 
-  const createdAllocation = allocation[0]
+  return allocation[0]
+}
 
-  bed.status = 'OCCUPIED'
+// Everything in `work` is saved together or not at all. MongoDB runs it again if someone else changed the same bed.
+const inTransaction = async (work) => {
+  const session = await mongoose.startSession()
 
-  await bed.save({ session })
-
-  return createdAllocation
+  try {
+    return await session.withTransaction(() => work(session))
+  } finally {
+    await session.endSession()
+  }
 }
 
 export const createAllocation = async ({
@@ -296,13 +316,14 @@ export const createAllocation = async ({
     )
   }
 
-  return createAllocationRecord({
+  return inTransaction((session) => createAllocationRecord({
     organizationId: user.organization,
     tenantId,
     bedId,
     startDate,
     notes: notes || null,
-  })
+    session,
+  }))
 }
 
 export const getAllocations = async ({
@@ -532,16 +553,22 @@ export const endAllocation = async ({
     )
   }
 
-  allocation.status = 'ENDED'
-  allocation.endDate = endDate
+  return inTransaction(async (session) => {
+    const ended = await Allocation.findOneAndUpdate(
+      { _id: allocation._id, status: 'ACTIVE' },
+      { $set: { status: 'ENDED', endDate } },
+      { session, returnDocument: 'after' }
+    )
 
-  await allocation.save()
+    // Ended by someone else a moment ago: the bed may already have a new person, so it is left alone.
+    if (!ended) {
+      throw getError('Allocation has already ended.', 409)
+    }
 
-  bed.status = 'AVAILABLE'
+    await Bed.updateOne({ _id: bed._id }, { $set: { status: 'AVAILABLE' } }, { session })
 
-  await bed.save()
-
-  return allocation
+    return ended
+  })
 }
 
 // Moves a resident to another free bed in the same property. Only the bed changes: the monthly rent, deposit,

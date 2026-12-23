@@ -1344,7 +1344,7 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const farRoom = await Room.create({ organization: base.organization, property: elsewhere._id, roomNumber: '1', floor: 0, type: 'SINGLE', capacity: 1 })
     const farBed = await Bed.create({ organization: base.organization, property: elsewhere._id, room: farRoom._id, bedNumber: 'A' })
     assert.equal((await shift('owner', { bedId: String(bedA._id) })).status, 400, 'the bed they are on')
-    assert.equal((await shift('owner', { bedId: String(bedB._id) })).status, 400, 'someone else is on it')
+    assert.equal((await shift('owner', { bedId: String(bedB._id) })).status, 409, 'someone else is on it')
     assert.equal((await shift('owner', { bedId: String(farBed._id) })).status, 400, 'another property')
     assert.equal((await shift('owner', { date: day(3) })).status, 400, 'a future date')
     assert.equal((await shift('owner', { date: day(-30) })).status, 400, 'before they had the bed')

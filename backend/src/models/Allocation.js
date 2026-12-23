@@ -75,10 +75,24 @@ allocationSchema.index({
   status: 1,
 })
 
-allocationSchema.index({
-  organization: 1,
-  bed: 1,
-  status: 1,
+// The database itself refuses a second person on a bed, or a second bed for a person. Ended stays are not limited.
+allocationSchema.index(
+  { organization: 1, bed: 1 },
+  { unique: true, partialFilterExpression: { status: 'ACTIVE' }, name: 'uniq_active_bed_allocation' }
+)
+
+allocationSchema.index(
+  { organization: 1, tenant: 1 },
+  { unique: true, partialFilterExpression: { status: 'ACTIVE' }, name: 'uniq_active_tenant_allocation' }
+)
+
+// Says so in plain words, wherever the stay was being saved.
+allocationSchema.post('save', (error, doc, next) => {
+  if (error?.code !== 11000) return next(error)
+  next(Object.assign(
+    new Error(error.keyPattern?.bed ? 'This bed is already allocated.' : 'Tenant already has an active bed allocation.'),
+    { statusCode: 409 }
+  ))
 })
 
 allocationSchema.index({
