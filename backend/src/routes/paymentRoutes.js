@@ -88,7 +88,7 @@ router.get('/utr', protect, validateQuery(z.object({ reference: z.string().trim(
 // --------------------------------------------------
 
 router.get('/collectable', protect, validateQuery(z.object({ propertyId: objectId.optional() })), handle(
-  async (req) => ({ dues: await listCollectable({ user: req.user, ...req.validatedQuery }) })
+  (req) => listCollectable({ user: req.user, ...req.validatedQuery })
 ))
 
 // --------------------------------------------------

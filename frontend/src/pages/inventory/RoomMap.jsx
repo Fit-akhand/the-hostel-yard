@@ -72,7 +72,7 @@ function Tooltip({ tip }) {
         {room.beds.slice(0, 8).map((bed) => (
           <li key={bed._id} className="flex items-start gap-2">
             <span className={cx('mt-1 h-3 w-2.5 shrink-0 rounded-[3px]', BED_STATES[bed.state].pill)} />
-            <span className="min-w-0 text-ink-700"><strong className="text-ink-950">Bed {bed.bedNumber}</strong> · <span className={BED_STATES[bed.state].text}>{BED_STATES[bed.state].label}</span><span className="block truncate text-xs text-ink-500">{bedLine(bed)}{bed.pending ? ` · due ${formatINR(bed.pending)}` : ''}</span></span>
+            <span className="min-w-0 text-ink-700"><strong className="text-ink-950">Bed {bed.bedNumber}</strong> · <span className={BED_STATES[bed.state].text}>{BED_STATES[bed.state].label}</span><span className="block truncate text-xs text-ink-500">{bedLine(bed)}{bed.pending ? ` · rent due ${formatINR(bed.pending)}` : ''}</span></span>
           </li>
         ))}
       </ul>
@@ -159,7 +159,7 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onShift
             {bed.resident
               ? <p className="flex flex-wrap items-center gap-2 text-sm text-ink-700"><ResidentAvatar tenantId={bed.resident._id} name={bed.resident.name} pictureAt={bed.resident.profilePictureAt} className="h-8 w-8 rounded-full text-xs" /><Link to={`/tenants/${bed.resident._id}`} className="font-semibold text-ink-950 underline decoration-ink-300 underline-offset-4 hover:text-brand">{bed.resident.name}</Link>{bedLine(bed).slice(bed.resident.name.length)}</p>
               : <p className="text-sm text-ink-700">{bedLine(bed)}</p>}
-            {bed.resident ? <p className="text-sm text-ink-600">{bed.resident.phone} · since {formatDate(bed.resident.moveInDate)}{bed.monthlyRent != null ? ` · rent ${formatINR(bed.monthlyRent)}` : ''}{bed.pending != null ? (bed.pending ? <strong className="text-danger"> · due {formatINR(bed.pending)}</strong> : ' · nothing due') : ''}</p> : null}
+            {bed.resident ? <p className="text-sm text-ink-600">{bed.resident.phone} · since {formatDate(bed.resident.moveInDate)}{bed.monthlyRent != null ? ` · rent ${formatINR(bed.monthlyRent)}` : ''}{bed.pending != null ? (bed.pending ? <strong className="text-danger"> · rent due {formatINR(bed.pending)}</strong> : ' · no rent due') : ''}</p> : null}
             {bed.booking && bed.state === 'VACATING' ? <p className="text-sm text-info">Booked by {bed.booking.name} for {formatDate(bed.booking.moveInDate)}</p> : null}
             <div className="flex flex-wrap gap-2">
               {bed.resident ? <Link to={`/tenants/${bed.resident._id}`}><Button size="sm" variant="secondary">View resident</Button></Link> : null}

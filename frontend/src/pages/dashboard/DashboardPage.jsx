@@ -164,7 +164,7 @@ export function DashboardPage() {
   const may = (permission) => can(user, permission)
   // The things done every day with money, one tap away.
   const daily = [
-    may(PERMISSIONS.COLLECT_RENT) && { label: 'Collect rent', icon: IndianRupee, tone: 'green', onClick: () => setCollecting(true), hint: dues ? `${formatINR(dues.total)} pending` : 'Cash or UPI' },
+    may(PERMISSIONS.COLLECT_RENT) && { label: 'Collect rent', icon: IndianRupee, tone: 'green', onClick: () => setCollecting(true), hint: dues ? `${formatINR(dues.total + dues.security)} pending` : 'Cash or UPI' },
     // Advance rent is handled by the owner, and by a manager who verifies payments.
     (owner || (user?.role === ROLES.PROPERTY_MANAGER && may(PERMISSIONS.VERIFY_PAYMENTS))) && { label: 'Advance payment', icon: Wallet, tone: 'blue', onClick: () => setAdvancing(true), hint: 'For which month' },
     may(PERMISSIONS.ADD_EXPENSES) && { label: 'Add expense', icon: ReceiptText, tone: 'purple', to: '/expenses/new', hint: expenses ? `Today ${formatINR(expenses.today)}` : 'Record spending' },

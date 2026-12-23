@@ -5,7 +5,6 @@ import Announcement from '../../models/Announcement.js'
 import Bed from '../../models/Bed.js'
 import Booking, { OPEN_BOOKING_STATUSES } from '../../models/Booking.js'
 import Complaint from '../../models/Complaint.js'
-import Deposit from '../../models/Deposit.js'
 import Employee from '../../models/Employee.js'
 import Enquiry from '../../models/Enquiry.js'
 import Expense from '../../models/Expense.js'
@@ -21,10 +20,10 @@ import { accessiblePropertyIds, createError, isOwner } from '../../services/acce
 import { listEndingAgreements } from '../../services/agreementEndingService.js'
 import { heldBedIds } from '../../services/bookingHolds.js'
 import { collectionForMonths } from '../../services/monthlyCollection.js'
+import { listSecurityToCome } from '../../services/securityPendingService.js'
 import { bedMapState } from '../../utils/bedMapRules.js'
 import { currentMonth, dayRange, monthRange } from '../../utils/moneyDates.js'
 import { addDays, todayInIndia } from '../../utils/passRules.js'
-import { securityToCome } from '../../utils/securityRules.js'
 
 const UNPAID = ['PENDING', 'PARTIAL', 'OVERDUE']
 const CLOSED_COMPLAINTS = ['RESOLVED', 'CLOSED', 'CANCELLED']
@@ -136,13 +135,9 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
       }
     : null
   const expenses = expenseIds.length ? { total: sum(costs), previous: sum(costsBefore), today: sum(costsToday) } : null
-  // Security still to come belongs to no month, so it is shown with the running month only, and only for
-  // properties where this user may see both the dues and the residents.
-  const securityIds = period.running ? dueIds.filter((p) => tenantIds.some((t) => id(t) === id(p))) : []
-  const securityOwed = (securityIds.length
-    ? await Deposit.find({ ...scoped(securityIds), status: 'HELD', $expr: { $gt: ['$agreedAmount', '$amount'] } }).select('property tenant amount agreedAmount status').populate('tenant', 'status').lean()
-    : []
-  ).filter((d) => d.tenant && d.tenant.status !== 'LEFT').map((d) => ({ tenant: id(d.tenant), property: id(d.property), left: securityToCome(d) }))
+  // Security still to come belongs to no month, so it is shown with the running month only.
+  const securityOwed = (period.running && dueIds.length ? await listSecurityToCome({ user, propertyId }) : [])
+    .map((s) => ({ tenant: id(s.tenantId), property: id(s.propertyId), left: s.security }))
   const dues = dueIds.length
     ? {
         // `total` is rent only. `security` is what is still to come on top of it.

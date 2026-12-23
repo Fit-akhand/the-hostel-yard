@@ -2,15 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Badge, Button, StatusBadge } from '../ui'
 import { PayPanel } from './PayPanel'
+import { SecurityBox } from './SecurityBox'
 import { ResidentAvatar } from '../people/ResidentAvatar'
 import { formatINR, cx } from '../../utils/format'
 import { monthLabel } from '../../utils/dates'
 
 const STEP = 40
 
+// A row for someone whose security is still to come, with no rent month behind it.
+export const securityRow = (s, canCollect) => ({ ...s, rentDueId: `security-${s.tenantId}`, securityOnly: true, amount: 0, paidAmount: 0, canCollect })
+
 function Row({ due, open, onToggle, showProperty }) {
   const box = useRef(null)
   const balance = Math.max(0, due.amount - due.paidAmount)
+  const security = due.security || 0
   // Brings the tapped name to the top of what is visible, so the details below it can be read at once.
   useEffect(() => { if (open) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [open])
 
@@ -21,15 +26,16 @@ function Row({ due, open, onToggle, showProperty }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold text-ink-950">{due.name}</span>
           <span className="block text-[13px] leading-snug text-ink-600">{due.place || due.property}</span>
-          <span className="block text-xs text-ink-500">{[monthLabel(due.billingMonth), showProperty && due.place ? due.property : null].filter(Boolean).join(' · ')}</span>
+          <span className="block text-xs text-ink-500">{[due.securityOnly ? null : monthLabel(due.billingMonth), showProperty && due.place ? due.property : null].filter(Boolean).join(' · ')}</span>
+          {security && !due.securityOnly ? <span className="block text-xs text-ink-600">Rent {formatINR(balance)} + security {formatINR(security)}</span> : null}
         </span>
         <span className="grid justify-items-end gap-1">
-          <span className="font-semibold text-ink-950">{formatINR(balance || due.amount)}</span>
-          {due.waiting ? <Badge tone="warning">Waiting to verify</Badge> : <StatusBadge status={due.status} />}
+          <span className="font-semibold text-ink-950">{formatINR(balance + security || due.amount)}</span>
+          {due.waiting ? <Badge tone="warning">Waiting to verify</Badge> : security && !balance ? <Badge tone="warning">Security</Badge> : <StatusBadge status={due.status} />}
         </span>
         <ChevronDown size={18} aria-hidden="true" className={cx('shrink-0 text-ink-400 transition-transform', open && 'rotate-180')} />
       </button>
-      {open ? <div className="thy-open border-t border-line p-3 sm:p-4"><PayPanel due={due} /></div> : null}
+      {open ? <div className="thy-open border-t border-line p-3 sm:p-4">{due.securityOnly ? <SecurityBox key={due.security} due={due} open /> : <PayPanel due={due} />}</div> : null}
     </li>
   )
 }

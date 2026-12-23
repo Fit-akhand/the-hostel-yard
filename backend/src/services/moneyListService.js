@@ -10,7 +10,8 @@ import '../models/RentPlan.js'
 import '../models/Room.js'
 import '../models/User.js'
 import { PERMISSIONS } from '../constants/permissions.js'
-import { monthRange } from '../utils/moneyDates.js'
+import { currentMonth, monthRange } from '../utils/moneyDates.js'
+import { listSecurityToCome, securityByBill } from './securityPendingService.js'
 
 // Rent bills and payments grow every month, so the screens read them a page at a time. The search and the
 // totals are worked out here, over everything, never over the page that happens to be on the screen.
@@ -111,29 +112,34 @@ export const listDuesPage = async ({ user, propertyId, tenantId, status, month, 
   else if (upto) filter.status = { $in: UNPAID }
 
   const { rows, ...rest } = await paged({ Model: RentDue, filter, sort: { dueDate: -1, _id: -1 }, populate: duePopulate, page, limit })
-  return { ...rest, dues: await withPlace(rows) }
+  return { ...rest, dues: await withPlace(user, rows) }
 }
 
-const withPlace = async (rows) => {
-  const places = rows.length ? await placesFor({ tenant: { $in: rows.map((d) => d.tenant?._id).filter(Boolean) } }) : new Map()
-  return rows.map((due) => ({ ...due, place: places.get(String(due.tenant?._id)) || null }))
+// Where they sleep, and the security they still have to give (on one of their bills only).
+const withPlace = async (user, rows) => {
+  if (!rows.length) return []
+  const tenantIds = rows.map((d) => d.tenant?._id).filter(Boolean)
+  const [places, security] = await Promise.all([placesFor({ tenant: { $in: tenantIds } }), securityByBill({ user, tenantIds })])
+  return rows.map((due) => ({ ...due, place: places.get(String(due.tenant?._id)) || null, security: security.get(String(due._id)) || 0 }))
 }
 
 export const getDue = async ({ user, rentDueId }) => {
   const scope = await scopeFor(user, {}, DUES)
   const due = scope && (await duePopulate(RentDue.findOne({ ...scope, _id: rentDueId })).lean())
   if (!due) throw fail('Rent due not found.', 404)
-  return { due: (await withPlace([due]))[0] }
+  return { due: (await withPlace(user, [due]))[0] }
 }
 
 // Every month that has bills, and what is still unpaid in each, newest first.
 export const duesByMonth = async ({ user, propertyId, upto }) => {
   const scope = await scopeFor(user, { propertyId }, DUES)
-  if (!scope) return { months: [], owed: [] }
+  if (!scope) return { months: [], owed: [], security: [] }
   const unpaid = { ...scope, status: { $in: UNPAID }, ...(upto ? { billingMonth: { $lte: upto } } : {}) }
-  const [months, bills] = await Promise.all([
+  // Security belongs to no month, so it is left out when only earlier months are asked for.
+  const [months, bills, security] = await Promise.all([
     RentDue.distinct('billingMonth', scope),
     RentDue.find(unpaid).select('billingMonth tenant amount paidAmount').lean(),
+    !upto || upto >= currentMonth() ? listSecurityToCome({ user, propertyId }) : [],
   ])
   const owed = new Map()
   for (const bill of bills) {
@@ -147,6 +153,7 @@ export const duesByMonth = async ({ user, propertyId, upto }) => {
   const newest = (a, b) => b.localeCompare(a)
   return {
     months: months.sort(newest),
+    security,
     owed: [...owed.values()].sort((a, b) => newest(a.billingMonth, b.billingMonth))
       .map(({ billingMonth, amount, tenants }) => ({ billingMonth, amount, residents: tenants.size })),
   }

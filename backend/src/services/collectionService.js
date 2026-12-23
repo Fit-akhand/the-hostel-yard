@@ -10,6 +10,7 @@ import '../models/Tenant.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { accessiblePropertyIds, createError } from './access.js'
+import { listSecurityToCome, securityByBill } from './securityPendingService.js'
 
 const id = (value) => String(value?._id || value)
 
@@ -25,15 +26,17 @@ export const listCollectable = async ({ user, propertyId = null }) => {
     .populate('property', 'name')
     .sort({ dueDate: 1 })
     .lean()
-  const [waiting, stays] = await Promise.all([
+  const [waiting, stays, security, securityOwed] = await Promise.all([
     Payment.find({ organization: user.organization, rentDue: { $in: dues.map((d) => d._id) }, status: 'PENDING' }).select('rentDue amount').lean(),
     Allocation.find({ organization: user.organization, tenant: { $in: dues.map((d) => d.tenant?._id).filter(Boolean) }, status: 'ACTIVE' }).select('tenant room bed').populate('room', 'roomNumber').populate('bed', 'bedNumber').lean(),
+    securityByBill({ user, tenantIds: dues.map((d) => d.tenant?._id).filter(Boolean) }),
+    listSecurityToCome({ user, propertyId }),
   ])
   const waitingFor = waiting.reduce((map, p) => map.set(id(p.rentDue), (map.get(id(p.rentDue)) || 0) + p.amount), new Map())
   const place = new Map(stays.map((a) => [id(a.tenant), a.room && a.bed ? `Room ${a.room.roomNumber} · Bed ${a.bed.bedNumber}` : null]))
   const today = todayInIndia()
 
-  return dues
+  const rows = dues
     .filter((d) => d.tenant && d.amount - d.paidAmount > 0)
     .map((d) => ({
       rentDueId: d._id,
@@ -52,5 +55,10 @@ export const listCollectable = async ({ user, propertyId = null }) => {
       overdue: d.status === 'OVERDUE' || todayInIndia(d.dueDate) < today,
       waiting: waitingFor.get(id(d._id)) || 0,
       canVerify: verifies.has(id(d.property)),
+      security: security.get(id(d._id)) || 0,
     }))
+  // Residents whose rent is paid but whose security is not.
+  const inRent = new Set(rows.map((r) => id(r.tenantId)))
+  const collects = new Set(ids.map(id))
+  return { dues: rows, security: securityOwed.filter((s) => collects.has(id(s.propertyId)) && !inRent.has(id(s.tenantId))) }
 }

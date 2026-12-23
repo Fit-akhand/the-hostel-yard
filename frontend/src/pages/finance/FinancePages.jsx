@@ -14,7 +14,7 @@ import { monthLabel, todayIndia } from '../../utils/dates'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
-import { DueList } from '../../components/money/DueList'
+import { DueList, securityRow } from '../../components/money/DueList'
 import { RemindModal } from '../../components/money/RemindModal'
 import { PaymentRow } from '../../components/money/PaymentRows'
 import { toast } from '../../store/toastStore'
@@ -56,6 +56,9 @@ export function RentPage() {
   })
   const months = byMonth.data?.months || []
   const owedMonths = byMonth.data?.owed || []
+  const securityOwed = byMonth.data?.security || []
+  const securityTotal = securityOwed.reduce((s, r) => s + r.security, 0)
+  const [showSecurity, setShowSecurity] = useState(false)
   // The opened bill is read on its own too, so it stays on the screen when a payment moves it out of the chosen filter.
   const [openDue, setOpenDue] = useState(null)
   const opened = useQuery({ queryKey: ['rent-dues', 'one', openDue], queryFn: () => rentApi.due(openDue), enabled: Boolean(openDue) })
@@ -79,6 +82,7 @@ export function RentPage() {
       paidAmount: d.paidAmount,
       dueDate: d.dueDate,
       status: d.status,
+      security: d.security,
       canCollect: d.status !== 'CANCELLED' && can(user, PERMISSIONS.COLLECT_RENT),
       canVerify: can(user, PERMISSIONS.VERIFY_PAYMENTS),
     }))
@@ -164,11 +168,11 @@ export function RentPage() {
           {['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
-      {owedMonths.length ? (
+      {owedMonths.length || securityOwed.length ? (
         <Card className="mb-4 p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold text-ink-950">{upto ? `Dues till ${monthLabel(upto)}` : 'Dues month by month'}</h2>
-            <p className="font-display text-xl font-semibold text-danger">{formatINR(owedMonths.reduce((s, m) => s + m.amount, 0))}</p>
+            <p className="font-display text-xl font-semibold text-danger">{formatINR(owedMonths.reduce((s, m) => s + m.amount, 0) + securityTotal)}</p>
           </div>
           <ul className="mt-2 divide-y divide-line text-sm">
             {owedMonths.map((m) => (
@@ -179,6 +183,15 @@ export function RentPage() {
                 </button>
               </li>
             ))}
+            {securityOwed.length ? (
+              <li>
+                <button type="button" onClick={() => setShowSecurity((v) => !v)} aria-expanded={showSecurity} className="flex w-full items-center justify-between gap-3 py-2 text-left hover:text-brand">
+                  <span>Security still to come <span className="text-xs text-ink-500">· {securityOwed.length} resident{securityOwed.length === 1 ? '' : 's'}</span></span>
+                  <span className="flex items-center gap-1 font-semibold">{formatINR(securityTotal)}<ChevronDown size={16} aria-hidden="true" className={`text-ink-500 transition-transform ${showSecurity ? 'rotate-180' : ''}`} /></span>
+                </button>
+                {showSecurity ? <div className="pb-3"><DueList dues={securityOwed.map((s) => securityRow(s, can(user, PERMISSIONS.COLLECT_RENT)))} /></div> : null}
+              </li>
+            ) : null}
           </ul>
           {upto ? <button type="button" onClick={() => { setUrlParams({}); setOfMonth('') }} className="mt-2 text-sm text-brand hover:underline">Show all months</button> : null}
         </Card>

@@ -4,7 +4,7 @@ import { paymentApi } from '../../services/apis'
 import { Button, Input } from '../ui'
 import { Modal } from '../modals/Modal'
 import { Empty } from '../dashboard/parts'
-import { DueList } from './DueList'
+import { DueList, securityRow } from './DueList'
 import { usePropertyStore } from '../../store/propertyStore'
 import { asArray } from '../../utils/collections'
 import { formatINR } from '../../utils/format'
@@ -52,8 +52,11 @@ export function CollectRent({ open, onClose, find = '', property }) {
   const query = useQuery({ queryKey: ['collectable', propertyId], queryFn: () => paymentApi.collectable(propertyId ? { propertyId } : {}), enabled: open, refetchOnMount: 'always' })
   if (!open) return null
   const q = search.trim().toLowerCase()
-  const dues = asArray(query.data?.dues)
-    .map((d) => ({ ...d, status: d.overdue ? 'OVERDUE' : d.paidAmount ? 'PARTIAL' : 'PENDING', canCollect: true }))
+  const dues = [
+    ...asArray(query.data?.dues).map((d) => ({ ...d, status: d.overdue ? 'OVERDUE' : d.paidAmount ? 'PARTIAL' : 'PENDING', canCollect: true })),
+    // Rent paid, security still to come.
+    ...asArray(query.data?.security).map((s) => securityRow(s, true)),
+  ]
     .filter((d) => !q || [d.name, d.phone, d.place, d.property].join(' ').toLowerCase().includes(q))
   const close = () => { setSearch(find); onClose() }
 
@@ -63,7 +66,7 @@ export function CollectRent({ open, onClose, find = '', property }) {
         <Input type="search" autoFocus={!find} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or room…" aria-label="Search who is paying" />
         {query.isLoading ? <p className="text-sm text-ink-600">Loading…</p> : null}
         {query.isError ? <p className="text-sm text-danger" role="alert">{query.error.message}</p> : null}
-        {query.data && !dues.length ? <Empty>{q ? 'Nobody with pending rent matches.' : 'No rent is pending.'}</Empty> : null}
+        {query.data && !dues.length ? <Empty>{q ? 'Nobody with money pending matches.' : 'Nothing is pending.'}</Empty> : null}
         {dues.length ? <p className="text-xs text-ink-500">Tap a name to take the payment.</p> : null}
         <DueList dues={dues} resetKey={q} />
         <UtrCheck />

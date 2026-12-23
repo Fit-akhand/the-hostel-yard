@@ -100,6 +100,17 @@ describe('long lists and accounts', { skip: !uri && 'set E2E_MONGO_URI to run' }
     assert.deepEqual([now.dues.security - before.dues.security, now.dues.total, now.dues.overdue], [3500, before.dues.total, before.dues.overdue], 'the rent figures stay as they were')
     assert.deepEqual([now.topDues[0].amount, now.topDues[0].security, now.topDues[0].tenant._id], [4000, 3000, String(one._id)])
     assert.equal((await home('owner', '?month=2026-11')).dues.security, 0, 'it belongs to no earlier month')
+    // The Rent page and Collect rent show the same pending as the dashboard, on one bill of each resident.
+    const listed = (await ok('owner', 'GET', '/rent/dues?page=1&search=resident%2001')).dues
+    assert.deepEqual(listed.map((d) => d.security).sort(), [0, 3000])
+    assert.equal(listed.find((d) => d.security).billingMonth, '2026-12')
+    const months = await ok('owner', 'GET', '/rent/dues/months')
+    assert.equal(months.security.reduce((t, s) => t + s.security, 0), now.dues.security)
+    assert.deepEqual((await ok('owner', 'GET', '/rent/dues/months?upto=2026-11')).security, [])
+    assert.deepEqual((await ok('manager', 'GET', '/rent/dues/months')).security, [])
+    let desk = await ok('owner', 'GET', '/payments/collectable')
+    assert.equal(desk.dues.filter((d) => d.tenantId === String(one._id)).reduce((t, d) => t + d.balance + d.security, 0), 4000)
+    assert.deepEqual(desk.security, [])
     // This manager sees dues but not residents, so the security stays hidden.
     assert.equal((await home('manager')).dues.security, 0)
 
@@ -109,6 +120,8 @@ describe('long lists and accounts', { skip: !uri && 'set E2E_MONGO_URI to run' }
     assert.deepEqual([deposit.amount, deposit.receipts.length], [1000, 1])
     await models.RentDue.updateOne({ tenant: two._id, billingMonth: '2026-12' }, { status: 'PAID', paidAmount: 1000 })
     assert.deepEqual((await card(two)).pending, { amount: 500, rent: 0, security: 500, overdue: false })
+    desk = await ok('owner', 'GET', '/payments/collectable')
+    assert.deepEqual(desk.security.map((s) => [s.name, s.security]), [['Resident 02', 500]], 'rent paid, security still to come')
 
     // Someone who left, or whose security is settled, owes none.
     await models.Tenant.updateOne({ _id: two._id }, { status: 'LEFT' })
@@ -157,7 +170,7 @@ describe('long lists and accounts', { skip: !uri && 'set E2E_MONGO_URI to run' }
   })
 
   it('adds up unpaid rent month by month', async () => {
-    assert.deepEqual(await ok('owner', 'GET', '/rent/dues/months'), { months: ['2026-12', '2026-11'], owed: [{ billingMonth: '2026-12', amount: 65000, residents: 65 }] })
+    assert.deepEqual(await ok('owner', 'GET', '/rent/dues/months'), { months: ['2026-12', '2026-11'], owed: [{ billingMonth: '2026-12', amount: 65000, residents: 65 }], security: [] })
     assert.deepEqual((await ok('manager', 'GET', '/rent/dues/months')).owed, [{ billingMonth: '2026-12', amount: 60000, residents: 60 }])
     assert.deepEqual((await ok('owner', 'GET', '/rent/dues/months?upto=2026-11')).owed, [])
   })

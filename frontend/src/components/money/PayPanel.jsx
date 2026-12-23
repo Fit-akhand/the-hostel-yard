@@ -8,6 +8,7 @@ import { useIsManagement } from '../agreements/ExtensionRequests'
 import { UpiQr } from './PaymentSummary'
 import { UpiPhoto } from './UpiPhoto'
 import { attachPaymentPhoto, PhotoPicker } from './PaymentPhoto'
+import { SecurityBox } from './SecurityBox'
 import { PaymentRow, useRefreshMoney } from './PaymentRows'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
@@ -166,7 +167,7 @@ export function PayPanel({ due }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <dl className="grid grid-cols-3 gap-2 text-center">
-        {[['Rent', due.amount, 'text-ink-950'], ['Paid', due.paidAmount, 'text-success'], ['Pending', balance, balance ? 'text-danger' : 'text-success']].map(([label, value, tone]) => (
+        {[['Rent', due.amount, 'text-ink-950'], ['Paid', due.paidAmount, 'text-success'], [due.security ? 'Rent pending' : 'Pending', balance, balance ? 'text-danger' : 'text-success']].map(([label, value, tone]) => (
           <div key={label} className="rounded-xl bg-ink-50 p-2.5"><dt className="text-xs text-ink-500">{label}</dt><dd className={`text-lg font-bold ${tone}`}>{formatINR(value)}</dd></div>
         ))}
       </dl>
@@ -177,6 +178,7 @@ export function PayPanel({ due }) {
       {waiting ? entered : null}
       {balance && due.canCollect ? (payments.data ? <Take key={`${due.paidAmount}-${waiting}-${unpaid.length}`} due={due} balance={balance} waiting={waiting} others={unpaid} /> : <p className="text-sm text-ink-600">Loading…</p>) : null}
       {!balance ? <p className="rounded-xl bg-success-bg p-3 text-sm font-semibold text-success">This month is fully paid.</p> : null}
+      {due.security ? <SecurityBox key={due.security} due={due} /> : null}
       {waiting ? null : entered}
       {balance && due.canCollect ? <DueTools due={due} balance={balance} /> : null}
     </div>
