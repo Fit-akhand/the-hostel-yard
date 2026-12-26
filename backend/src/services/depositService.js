@@ -5,6 +5,7 @@ import Payment from '../models/Payment.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { inTransaction } from '../utils/transaction.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { recordChange } from './changeLogService.js'
 
@@ -53,7 +54,12 @@ export const saveDeposit = async ({ user, tenantId, data }) => {
   await assertAccess(user, tenant.property, true)
   const existing = await Deposit.findOne({ tenant: tenantId })
   if (existing?.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
-  if (existing) { Object.assign(existing, data); await existing.save(); return existing }
+  if (existing) {
+    // Not once it has been settled, even a moment ago.
+    const saved = await Deposit.findOneAndUpdate({ _id: existing._id, status: 'HELD' }, { $set: data }, { returnDocument: 'after', runValidators: true })
+    if (!saved) throw fail('This deposit has already been settled.', 409)
+    return saved
+  }
   return Deposit.create({ ...data, organization: user.organization, property: tenant.property, tenant: tenantId, recordedBy: user._id })
 }
 
@@ -88,8 +94,8 @@ export const buildSettlement = ({ depositAmount, dues, deductions = [], forfeit 
 // A resident who left without giving a month's notice does not get the security back, unless the management waives it.
 export const mustForfeit = (tenant, keepSecurity = false) => !keepSecurity && tenant.noticeGivenBy === 'TENANT' && (tenant.noticeShortDays || 0) > 0
 
-const openDues = (organization, tenantId) =>
-  RentDue.find({ organization, tenant: tenantId, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).sort({ dueDate: 1 })
+const openDues = (organization, tenantId, session = null) =>
+  RentDue.find({ organization, tenant: tenantId, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).sort({ dueDate: 1 }).session(session)
 
 export const previewSettlement = async ({ user, tenantId, deductions = [], keepSecurity = false }) => {
   const tenant = await loadTenant(user, tenantId)
@@ -106,24 +112,31 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
   await assertAccess(user, tenant.property, true)
   if (tenant.status === 'ACTIVE') throw fail('Start the notice period (or move the tenant out) before settling the deposit.', 409)
 
-  const deposit = await Deposit.findOne({ tenant: tenantId })
+  // The rent payments, the bills and the security are saved together, so settling twice at once cuts the rent once.
+  const { deposit, result } = await inTransaction((session) => settleInside({ session, user, tenant, deductions, refundMethod, settledOn, keepSecurity }))
+  await recordChange({ user, area: 'TENANT', property: tenant.property, action: `Settled the security: ₹${result.refundAmount} to refund, ₹${result.forfeited} forfeited, ₹${result.rentAdjusted} adjusted against rent.` }).catch(() => {})
+  return deposit
+}
+
+const settleInside = async ({ session, user, tenant, deductions, refundMethod, settledOn, keepSecurity }) => {
+  const deposit = await Deposit.findOne({ tenant: tenant._id }).session(session)
   if (!deposit) throw fail('No security deposit is recorded for this tenant.', 404)
   if (deposit.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
 
-  const dues = await openDues(user.organization, tenantId)
+  const dues = await openDues(user.organization, tenant._id, session)
   const result = buildSettlement({ depositAmount: deposit.amount - (deposit.adjusted || 0), dues, deductions, forfeit: mustForfeit(tenant, keepSecurity) })
 
   // Rent paid out of the deposit is recorded as a normal verified payment, so dues, receipts and reports stay right.
   for (const adj of result.adjustments) {
     const due = dues.find((d) => String(d._id) === String(adj.dueId))
-    await Payment.create({
+    await Payment.create([{
       organization: user.organization, property: tenant.property, tenant: tenant._id, rentDue: due._id, amount: adj.amount,
       method: 'CASH', status: 'VERIFIED', paymentDate: new Date(), notes: DEPOSIT_NOTE,
-      recordedBy: user._id, verifiedBy: user._id, verifiedAt: new Date(), receiptNumber: await nextReceiptNumber(user.organization),
-    })
+      recordedBy: user._id, verifiedBy: user._id, verifiedAt: new Date(), receiptNumber: await nextReceiptNumber(user.organization, session),
+    }], { session })
     due.paidAmount += adj.amount
     due.status = due.paidAmount >= due.amount ? 'PAID' : 'PARTIAL'
-    await due.save()
+    await due.save({ session })
   }
 
   deposit.status = 'SETTLED'
@@ -132,7 +145,6 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
     refundAmount: result.refundAmount, forfeited: result.forfeited, refundMethod: result.refundAmount > 0 ? refundMethod || 'CASH' : null,
     stillOwed: result.stillOwed, settledBy: user._id,
   }
-  await deposit.save()
-  await recordChange({ user, area: 'TENANT', property: tenant.property, action: `Settled the security: ₹${result.refundAmount} to refund, ₹${result.forfeited} forfeited, ₹${result.rentAdjusted} adjusted against rent.` }).catch(() => {})
-  return deposit
+  await deposit.save({ session })
+  return { deposit, result }
 }

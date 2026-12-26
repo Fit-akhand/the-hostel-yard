@@ -136,4 +136,81 @@ describe('the same thing pressed many times at once', { skip: !uri && 'set E2E_M
     assert.equal(tally(answers)[200], 1, JSON.stringify(answers))
     assert.equal((await call('POST', '/allocations', { tenantId: String(second._id), bedId: String(bed._id), startDate: '2026-12-21' })).status, 201)
   })
+
+  // One resident who is leaving, one unpaid month of 1000 and a security.
+  const leaving = async (security = 5000, status = 'NOTICE_PERIOD') => {
+    const tenant = await newTenant()
+    await M.Tenant.updateOne({ _id: tenant._id }, { status })
+    const bill = await newBill(tenant)
+    const deposit = await M.Deposit.create({ ...at(), tenant: tenant._id, amount: security, agreedAmount: 10000, receivedOn: '2026-11-01', receipts: [{ amount: security, method: 'CASH', receivedOn: '2026-11-01' }] })
+    return { tenant, bill, deposit }
+  }
+  const verified = (bill) => M.Payment.find({ rentDue: bill._id, status: 'VERIFIED' })
+  const total = (rows) => rows.reduce((t, r) => t + r.amount, 0)
+
+  it('settles a security once and cuts the rent once', async () => {
+    const { tenant, bill } = await leaving()
+    const answers = await together(10, () => call('POST', `/deposits/tenant/${tenant._id}/settle`, { deductions: [], refundMethod: 'CASH' }))
+    assert.equal(total(await verified(bill)), 1000)
+    assert.deepEqual(tally(answers), { 200: 1, 409: 9 })
+    assert.equal((await M.Deposit.findOne({ tenant: tenant._id })).settlement.refundAmount, 4000)
+  })
+
+  it('pays rent from the security once', async () => {
+    const { tenant, bill } = await leaving(5000, 'ACTIVE')
+    const answers = await together(10, () => call('POST', `/payments/dues/${bill._id}/from-security`, { amount: 300, note: 'Asked by the resident' }))
+    assert.deepEqual([total(await verified(bill)), (await M.RentDue.findById(bill._id)).paidAmount, (await M.Deposit.findOne({ tenant: tenant._id })).adjusted], [300, 300, 300])
+    assert.equal(tally(answers)[409], 9)
+  })
+
+  it('keeps every rupee when a payment is verified while the security pays the same month', async () => {
+    for (let round = 0; round < 10; round++) {
+      const { bill } = await leaving(5000, 'ACTIVE')
+      const id = (await call('POST', '/payments', pay(bill, 400))).data.payment._id
+      await Promise.all([call('POST', `/payments/${id}/verify`, {}), call('POST', `/payments/dues/${bill._id}/from-security`, { amount: 300, note: 'Asked by the resident' })])
+      assert.equal((await M.RentDue.findById(bill._id)).paidAmount, total(await verified(bill)))
+    }
+  })
+
+  it('gives a discount once', async () => {
+    const bill = await newBill(await newTenant())
+    await together(10, () => call('POST', `/payments/dues/${bill._id}/adjust`, { kind: 'DISCOUNT', amount: 100, note: 'Festival' }))
+    const after = await M.RentDue.findById(bill._id)
+    assert.deepEqual([after.amount, after.adjustments.length], [900, 1])
+  })
+
+  it('collects a part of the security once', async () => {
+    const { tenant } = await leaving(5000, 'ACTIVE')
+    const answers = await together(10, () => call('POST', `/onboarding/${tenant._id}/deposit-payments`, { amount: 1000, method: 'CASH' }))
+    const deposit = await M.Deposit.findOne({ tenant: tenant._id })
+    assert.deepEqual([deposit.amount, total(deposit.receipts)], [6000, 6000], JSON.stringify(tally(answers)))
+    assert.equal((await call('POST', `/onboarding/${tenant._id}/deposit-payments`, { amount: 1000, method: 'CASH' })).status, 409, 'the same again at once')
+    assert.equal((await call('POST', `/onboarding/${tenant._id}/deposit-payments`, { amount: 500, method: 'CASH' })).status, 201, 'other money')
+  })
+
+  it('records an online payment once, next to a cash payment for the same month', async () => {
+    const { recordGatewayPayment } = await import('../src/services/gatewayService.js')
+    for (let round = 0; round < 10; round++) {
+      const bill = await newBill(await newTenant())
+      const orderId = `order_${++n}`
+      await M.GatewayOrder.create({ ...at(), tenant: bill.tenant, rentDue: bill._id, orderId, amount: 600 })
+      const id = (await call('POST', '/payments', pay(bill, 400))).data.payment._id
+      await Promise.all([...Array.from({ length: 5 }, () => recordGatewayPayment({ orderId, paymentId: `pay_${orderId}` })), call('POST', `/payments/${id}/verify`, {})])
+      const due = await M.RentDue.findById(bill._id)
+      assert.deepEqual([due.paidAmount, due.status, total(await verified(bill))], [1000, 'PAID', 1000])
+    }
+  })
+
+  it('does not lose an online payment when saving it fails half way', async (t) => {
+    const { recordGatewayPayment } = await import('../src/services/gatewayService.js')
+    const bill = await newBill(await newTenant())
+    const orderId = `order_${++n}`
+    await M.GatewayOrder.create({ ...at(), tenant: bill.tenant, rentDue: bill._id, orderId, amount: 1000 })
+    const broken = t.mock.method(M.Payment, 'create', async () => { throw new Error('database went away') })
+    await assert.rejects(recordGatewayPayment({ orderId, paymentId: `pay_${orderId}` }))
+    broken.mock.restore()
+    // Razorpay reports it again.
+    await recordGatewayPayment({ orderId, paymentId: `pay_${orderId}` })
+    assert.equal((await M.RentDue.findById(bill._id)).paidAmount, 1000)
+  })
 })

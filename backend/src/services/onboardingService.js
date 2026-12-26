@@ -193,6 +193,12 @@ export const collectDeposit = async ({ user, tenantId, data }) => {
   ])
   if (existing?.status === 'SETTLED') throw createError('This deposit has already been settled.', 409)
 
+  // The same money entered twice in a hurry. A receipt's id holds the time it was saved.
+  const last = existing?.receipts.at(-1)
+  if (last && last.amount === data.amount && last.method === data.method && (last.reference || null) === (data.reference || null) && String(last.recordedBy) === String(user._id) && Date.now() - last._id.getTimestamp().getTime() < 60 * 1000) {
+    throw createError('This was just saved. Check the security before saving it again.', 409)
+  }
+
   const agreed = existing?.agreedAmount || booking?.depositAmount || 0
   const held = existing?.amount || 0
   if (agreed > 0 && held + data.amount > agreed) {
@@ -202,16 +208,18 @@ export const collectDeposit = async ({ user, tenantId, data }) => {
   const receipt = { amount: data.amount, method: data.method, reference: data.reference || null, receivedOn: todayInIndia(), recordedBy: user._id, recordedByName: user.name }
   if (existing) {
     // Keep the history complete for deposits entered before receipts were listed.
-    if (!existing.receipts.length && held > 0) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
-    existing.receipts.push(receipt)
-    existing.amount = held + data.amount
-    existing.method = data.method
-    existing.receivedOn = receipt.receivedOn
-    await existing.save()
-    return existing
+    const earlier = !existing.receipts.length && held > 0 ? [{ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy }] : []
+    // Only while it is still what was read above, so pressing twice at once adds the money once.
+    const saved = await Deposit.findOneAndUpdate(
+      { _id: existing._id, status: 'HELD', amount: held },
+      { $set: { amount: held + data.amount, method: data.method, receivedOn: receipt.receivedOn }, $push: { receipts: { $each: [...earlier, receipt] } } },
+      { returnDocument: 'after', runValidators: true }
+    )
+    if (!saved) throw createError('The security has just changed. Reload and check it before trying again.', 409)
+    return saved
   }
   return Deposit.create({
     organization: user.organization, property: tenant.property._id, tenant: tenant._id, amount: data.amount, agreedAmount: agreed || null,
     receivedOn: receipt.receivedOn, method: data.method, receipts: [receipt], recordedBy: user._id,
-  })
+  }).catch((error) => { throw error?.code === 11000 ? createError('The security has just been saved. Reload and check it before trying again.', 409) : error })
 }

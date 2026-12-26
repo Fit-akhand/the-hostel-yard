@@ -1,5 +1,7 @@
 import mongoose from 'mongoose'
 
+import { inTransaction } from '../utils/transaction.js'
+
 import Allocation from '../models/Allocation.js'
 import Tenant from '../models/Tenant.js'
 import Bed from '../models/Bed.js'
@@ -262,17 +264,6 @@ const createAllocationRecord = async ({
     )
 
   return allocation[0]
-}
-
-// Everything in `work` is saved together or not at all. MongoDB runs it again if someone else changed the same bed.
-const inTransaction = async (work) => {
-  const session = await mongoose.startSession()
-
-  try {
-    return await session.withTransaction(() => work(session))
-  } finally {
-    await session.endSession()
-  }
 }
 
 export const createAllocation = async ({
