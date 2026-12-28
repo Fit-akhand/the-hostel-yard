@@ -5,10 +5,11 @@ import { TOKEN_VERSION } from '../utils/token.js'
 import { sessionIsLive } from '../services/sessionService.js'
 import { asMaintenance } from '../services/maintenanceService.js'
 import { rateLimit } from './rateLimit.js'
+import { accountantMayOpen } from '../utils/accountRules.js'
 
 // The shared demo is a play area: guests may add, edit and delete made-up data. Only things that reach the
 // outside world (sign-in details, messages, uploads, payment gateway, ID checks, jobs) stay closed.
-const DEMO_CLOSED = /^\/api\/(auth(?!\/logout)|managers|staff|notification-settings|finance-settings|gateway|jobs|id-check|documents|document-templates|agreements|public|reservations|deletion-requests)(\/|$)|\/(kyc|photo|proof|deletion-request)(\/|$)/
+const DEMO_CLOSED = /^\/api\/(auth(?!\/logout)|managers|accountants|staff|notification-settings|finance-settings|gateway|jobs|id-check|documents|document-templates|agreements|public|reservations|deletion-requests)(\/|$)|\/(kyc|photo|proof|bill|deletion-request)(\/|$)/
 const demoWriteLimit = rateLimit({ name: 'demo-write', windowMs: 15 * 60 * 1000, max: 150, message: 'Too many changes from this device in the demo. Please wait a few minutes.' })
 
 export const protect = async (req, res, next) => {
@@ -64,6 +65,14 @@ export const protect = async (req, res, next) => {
       if (!view) return
       req.user = view
       return next()
+    }
+
+    // The accountant's sign-in works only for the accounts screens. Everything else is closed here, in one place.
+    if (user.role === 'ACCOUNTANT' && !accountantMayOpen(req.originalUrl)) {
+      return res.status(403).json({
+        success: false,
+        message: 'This part of the app is not open to the accountant.',
+      })
     }
 
     // Shared demo guests can play with the made-up data, but not with things that reach the outside world.

@@ -2,6 +2,16 @@ import { PERMISSIONS, ROLES } from './permissions'
 
 export const NAV_GROUPS = [
   {
+    id: 'accounts',
+    label: 'Accounts',
+    items: [
+      { to: '/accounts', label: 'Accounts home', roles: [ROLES.ACCOUNTANT], end: true },
+      { to: '/accounts/expenses', label: 'Expenses', roles: [ROLES.ACCOUNTANT] },
+      { to: '/accounts/cash', label: 'Cash', roles: [ROLES.ACCOUNTANT] },
+      { to: '/account-questions', label: 'Questions', roles: [ROLES.ACCOUNTANT] },
+    ],
+  },
+  {
     id: 'overview',
     label: 'Overview',
     items: [
@@ -19,6 +29,8 @@ export const NAV_GROUPS = [
       { to: '/reconcile', label: 'Bank matching', permission: PERMISSIONS.VERIFY_PAYMENTS },
       { to: '/cash', label: 'Cash', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/deposits', label: 'Deposits', roles: [ROLES.BUSINESS_OWNER] },
+      { to: '/accounts', label: 'Accounts check', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
+      { to: '/account-questions', label: 'Account questions', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
     ],
   },
   {
@@ -37,6 +49,7 @@ export const NAV_GROUPS = [
     items: [
       { to: '/tenants', label: 'Tenants', permission: PERMISSIONS.VIEW_TENANTS },
       { to: '/managers', label: 'Managers', roles: [ROLES.BUSINESS_OWNER] },
+      { to: '/accountants', label: 'Accountants', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/employees', label: 'Employees', permission: PERMISSIONS.VIEW_STAFF },
       { to: '/attendance', label: 'Attendance', permission: PERMISSIONS.VIEW_STAFF },
     ],

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { privatePhoto } from './privatePhoto.js'
 
 const expenseSchema = new mongoose.Schema(
   {
@@ -83,6 +84,13 @@ const expenseSchema = new mongoose.Schema(
     paidByName: { type: String, trim: true, maxlength: 120, default: null },
     paidByUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     paidByEmployee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+
+    // The UTR or transaction number of an online payment.
+    reference: { type: String, trim: true, maxlength: 100, default: null },
+
+    // The photo of the bill. Read only through the signed-in route that checks who is asking.
+    bill: { type: privatePhoto, default: undefined, select: false },
+    hasBill: { type: Boolean, default: false },
 
     // Set when Payroll or a referral wrote this expense.
     source: {

@@ -68,10 +68,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '../store/authStore'
 import { usePropertyStore } from '../store/propertyStore'
 import { NAV_GROUPS, TENANT_NAV } from '../config/navigation'
-import { canAccessNavItem } from '../config/authz'
+import { canAccessNavItem, homePath } from '../config/authz'
 import { PERMISSIONS, ROLES } from '../config/permissions'
 import { Modal } from '../components/modals/Modal'
 import {
+  accountsApi,
   notificationApi,
   propertyApi,
   dashboardApi,
@@ -186,6 +187,9 @@ function NavIcon({ item }) {
 
   if (label.includes('dashboard')) return <LayoutDashboard {...props} />
   if (label === 'cash') return <Banknote {...props} />
+  if (label.includes('question')) return <MessageSquareWarning {...props} />
+  if (label.includes('accountant')) return <UserCog {...props} />
+  if (label.includes('accounts')) return <BadgeCheck {...props} />
   if (label.includes('matching')) return <Landmark {...props} />
   if (label.includes('deposit')) return <ShieldCheck {...props} />
   if (label.includes('reservation')) return <CalendarDays {...props} />
@@ -494,7 +498,7 @@ function BottomBar({ items, onMore, onQuick }) {
       active ? 'text-brand' : 'text-ink-600'
     }`
   const renderTab = ({ to, label, Icon }) => (
-    <NavLink key={to} to={to} end={to === '/tenant' || to === '/dashboard'} className={({ isActive }) => cell(isActive)}>
+    <NavLink key={to} to={to} end={['/tenant', '/dashboard', '/accounts'].includes(to)} className={({ isActive }) => cell(isActive)}>
       {({ isActive }) => (
         <>
           <span className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand-soft text-brand' : ''}`}>
@@ -526,6 +530,12 @@ function BottomBar({ items, onMore, onQuick }) {
 }
 
 // The places used most, among those this person may open. The first three fit beside + and Menu.
+const ACCOUNTANT_TABS = [
+  { to: '/accounts', label: 'Home', Icon: LayoutDashboard },
+  { to: '/accounts/expenses', label: 'Expenses', Icon: Receipt },
+  { to: '/accounts/cash', label: 'Cash', Icon: Banknote },
+  { to: '/account-questions', label: 'Questions', Icon: MessageSquareWarning },
+]
 const STAFF_TABS = [
   { to: '/dashboard', label: 'Home', Icon: LayoutDashboard },
   { to: '/rent', label: 'Rent', Icon: CircleDollarSign },
@@ -645,6 +655,7 @@ function Sidebar({
                   <NavLink
                     key={item.to}
                     to={item.to}
+                    end={item.end}
                     className={({ isActive }) =>
                       navClass(isActive)
                     }
@@ -782,7 +793,23 @@ export function DashboardLayout() {
     enabled: user?.role === ROLES.STAFF,
   })
 
+  // The accountant works on the properties the owner chose, and has no other lists to load.
+  const accountant = user?.role === ROLES.ACCOUNTANT
+  const accountsQuery = useQuery({
+    queryKey: ['accounts', 'home', '', ''],
+    queryFn: () => accountsApi.home({}),
+    enabled: accountant,
+  })
+  const questionsQuery = useQuery({
+    queryKey: ['accounts', 'questions', ''],
+    queryFn: () => accountsApi.questions({}),
+    enabled: accountant || canListProperties,
+    staleTime: 60000,
+    retry: false,
+  })
+
   const properties = useMemo(() => {
+    if (accountant) return asArray(accountsQuery.data?.properties)
     if (canListProperties) {
       return asArray(propertiesQuery.data, 'properties')
     }
@@ -791,6 +818,8 @@ export function DashboardLayout() {
       dashboardPropsQuery.data?.properties?.items
     )
   }, [
+    accountant,
+    accountsQuery.data,
     canListProperties,
     propertiesQuery.data,
     dashboardPropsQuery.data,
@@ -825,11 +854,14 @@ export function DashboardLayout() {
     queryFn: () => dashboardApi.home({ month: todayIndia().slice(0, 7), ...(currentPropertyId ? { propertyId: currentPropertyId } : {}) }),
     staleTime: 60000,
     retry: false,
+    enabled: !accountant,
   })
   const waiting = waitingQuery.data
   const counts = {
     '/payments': waiting?.collection?.waiting.count,
     '/complaints': waiting?.complaints?.open,
+    // Who has to act: the accountant on answers, everyone else on questions.
+    '/account-questions': accountant ? questionsQuery.data?.answered : questionsQuery.data?.open,
     '/enquiries': waiting?.bookings?.newEnquiries,
     '/bookings': waiting?.bookings?.open,
     '/agreements-ending': waiting?.agreements ? waiting.agreements.ended + waiting.agreements.thisMonth : 0,
@@ -844,9 +876,9 @@ export function DashboardLayout() {
     }))
     .filter((group) => group.items.length)
 
-  const tabs = STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)
+  const tabs = accountant ? ACCOUNTANT_TABS : STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)
   // Lists and figures can be of one property; a single record or a form cannot.
-  const switcher = properties.length > 1 && location.pathname.split('/').filter(Boolean).length === 1
+  const switcher = properties.length > 1 && (location.pathname.split('/').filter(Boolean).length === 1 || ['/accounts/expenses', '/accounts/cash'].includes(location.pathname))
 
   const crumbs = location.pathname
     .split('/')
@@ -952,7 +984,7 @@ export function DashboardLayout() {
             </button>
 
             {/* Logo on mobile/tablet (same as tenant view) */}
-            <Link to="/dashboard" className={switcher ? 'hidden shrink-0 md:block lg:hidden' : 'shrink-0 lg:hidden'} aria-label="The Hostel Yard home">
+            <Link to={homePath(user?.role)} className={switcher ? 'hidden shrink-0 md:block lg:hidden' : 'shrink-0 lg:hidden'} aria-label="The Hostel Yard home">
               <FullLogo className="h-7 w-auto sm:h-9" />
             </Link>
             {/* On a phone the property is chosen here, so it is always clear whose figures are on screen. */}
@@ -968,10 +1000,10 @@ export function DashboardLayout() {
             ) : null}
 
             {/* Search */}
-            <GlobalSearch />
+            {accountant ? null : <GlobalSearch />}
 
             <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
-              <PhoneSearch className="md:hidden" />
+              {accountant ? null : <PhoneSearch className="md:hidden" />}
               <ThemeToggle className="max-md:hidden" />
               <NotificationButton
                 to="/notifications"
@@ -1047,12 +1079,12 @@ export function DashboardLayout() {
 
       <BottomBar
         items={tabs}
-        onQuick={() => setQuickOpen(true)}
+        onQuick={accountant ? undefined : () => setQuickOpen(true)}
         onMore={() => setOpen(true)}
       />
 
       {quickOpen ? <QuickSheet user={user} counts={counts} onClose={() => setQuickOpen(false)} onCollect={() => { setQuickOpen(false); setCollecting(true) }} /> : null}
-      <CollectRent open={collecting} onClose={() => setCollecting(false)} />
+      {accountant ? null : <CollectRent open={collecting} onClose={() => setCollecting(false)} />}
     </div>
   )
 }

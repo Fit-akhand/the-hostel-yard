@@ -8,7 +8,7 @@ import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
 import { toast } from '../../store/toastStore'
 import { passwordStrength } from '../../utils/format'
-import { managerApi, tenantApi } from '../../services/apis'
+import { accountantApi, managerApi, tenantApi } from '../../services/apis'
 import { homePath } from '../../config/authz'
 import { InstallTip } from '../../components/auth/InstallTip'
 
@@ -395,7 +395,10 @@ export function AcceptTenantPage() {
   )
 }
 
-export function ActivateManagerPage() {
+export const ActivateManagerPage = () => <ActivatePage title="Activate manager account" api={managerApi} about={(info) => `${info.manager?.name || info.managerName} · ${info.property?.name}`} />
+export const ActivateAccountantPage = () => <ActivatePage title="Set your accountant password" api={accountantApi} about={(info) => `${info.name} · ${info.properties.join(', ')}`} />
+
+function ActivatePage({ title, api, about }) {
   const token = window.location.pathname.split('/').pop()
   const navigate = useNavigate()
   const [info, setInfo] = useState(null)
@@ -405,16 +408,16 @@ export function ActivateManagerPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    managerApi.getInvitation(token).then(setInfo).catch((err) => setError(err.message))
-  }, [token])
+    api.getInvitation(token).then(setInfo).catch((err) => setError(err.message))
+  }, [token, api])
 
   async function onSubmit(e) {
     e.preventDefault()
     setLoading(true)
     setError('')
     try {
-      await managerApi.activate(token, { password, confirmPassword })
-      toast.success('Manager account activated. Please sign in.')
+      await api.activate(token, { password, confirmPassword })
+      toast.success('Your account is ready. Please sign in.')
       navigate('/login')
     } catch (err) {
       setError(err.message)
@@ -425,8 +428,8 @@ export function ActivateManagerPage() {
 
   return (
     <AuthPanel>
-      <h1 className="font-display text-3xl text-ink-950">Activate manager account</h1>
-      {info ? <p className="mt-2 text-sm text-ink-600">{info.manager?.name || info.managerName} · {info.property?.name}</p> : null}
+      <h1 className="font-display text-3xl text-ink-950">{title}</h1>
+      {info ? <p className="mt-2 text-sm text-ink-600">{about(info)}</p> : null}
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="mgr-pass" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         <PasswordField id="mgr-confirm" label="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />

@@ -36,51 +36,51 @@ const entriesFor = async (organization, starts) => {
   const [payments, deposits, advances, bookings, expenses] = await Promise.all([
     // Rent "paid" out of the security is written as cash, but no cash changed hands.
     Payment.find({ organization, method: 'CASH', status: { $in: ['PENDING', 'VERIFIED'] }, paymentDate: since, notes: { $not: new RegExp(`^${DEPOSIT_NOTE}`) }, $or: [{ recordedBy: mine }, { verifiedBy: mine }] })
-      .select('amount paymentDate recordedBy verifiedBy tenant').populate('recordedBy', 'role').populate('tenant', 'name').lean(),
+      .select('amount paymentDate recordedBy verifiedBy tenant property').populate('recordedBy', 'role').populate('tenant', 'name').lean(),
     Deposit.find({ organization, $or: [{ recordedBy: mine }, { 'receipts.recordedBy': mine }, { 'settlement.settledBy': mine }] })
-      .select('amount method receivedOn recordedBy receipts settlement tenant').populate('tenant', 'name').lean(),
+      .select('amount method receivedOn recordedBy receipts settlement tenant property').populate('tenant', 'name').lean(),
     AdvanceRent.find({ organization, $or: [{ takenBy: mine }, { 'refunds.by': mine }] })
-      .select('amount method receivedOn takenBy refunds status tenant').populate('tenant', 'name').lean(),
+      .select('amount method receivedOn takenBy refunds status tenant property').populate('tenant', 'name').lean(),
     // After move-in the token is already part of the rent and the security.
     Booking.find({ organization, status: { $ne: 'COMPLETED' }, $or: [{ 'receipts.recordedBy': mine }, { cancelledBy: mine }] })
-      .select('receipts refund cancelledBy guest tenant').populate('tenant', 'name').lean(),
+      .select('receipts refund cancelledBy guest tenant property').populate('tenant', 'name').lean(),
     // Cash leaves the manager who spent it, whoever entered it. When an employee spent it, or nobody was named,
     // it came out of the hands of whoever entered it. What the owner spent is no manager's cash.
     Expense.find({
       organization, paymentMethod: 'CASH', status: 'ACTIVE', expenseDate: since,
       $or: [{ paidByUser: mine }, { recordedBy: mine, paidByUser: null, $or: [{ paidByName: null }, { paidByEmployee: { $ne: null } }] }],
     })
-      .select('amount expenseDate recordedBy paidByUser category paidTo description').populate('recordedBy', 'name').lean(),
+      .select('amount expenseDate recordedBy paidByUser category paidTo description property').populate('recordedBy', 'name').lean(),
   ])
 
-  const add = (user, day, kind, amount, about) => {
+  const add = (user, day, kind, amount, about, property) => {
     const list = result.get(id(user))
-    if (list && amount && day >= from.get(id(user))) list.push({ day, kind, amount, about: about || '' })
+    if (list && amount && day >= from.get(id(user))) list.push({ day, kind, amount, about: about || '', property })
   }
   for (const p of payments) {
     // A resident who says they paid cash gave it to whoever confirmed it.
     const holder = p.recordedBy?.role === 'TENANT' ? p.verifiedBy : p.recordedBy
-    add(holder, dayOf(p.paymentDate), 'RENT', p.amount, p.tenant?.name)
+    add(holder, dayOf(p.paymentDate), 'RENT', p.amount, p.tenant?.name, p.property)
   }
   for (const d of deposits) {
     const receipts = d.receipts?.length ? d.receipts : [{ amount: d.amount, method: d.method, receivedOn: d.receivedOn, recordedBy: d.recordedBy }]
-    for (const r of receipts) if (r.method === 'CASH') add(r.recordedBy || d.recordedBy, r.receivedOn, 'SECURITY', r.amount, d.tenant?.name)
+    for (const r of receipts) if (r.method === 'CASH') add(r.recordedBy || d.recordedBy, r.receivedOn, 'SECURITY', r.amount, d.tenant?.name, d.property)
     const s = d.settlement
-    if (s?.refundMethod === 'CASH') add(s.settledBy, s.settledOn, 'SECURITY_BACK', -s.refundAmount, d.tenant?.name)
+    if (s?.refundMethod === 'CASH') add(s.settledBy, s.settledOn, 'SECURITY_BACK', -s.refundAmount, d.tenant?.name, d.property)
   }
   for (const a of advances) {
-    if (a.status === 'ACTIVE' && a.method === 'CASH') add(a.takenBy, dayOf(a.receivedOn), 'ADVANCE', a.amount, a.tenant?.name)
-    for (const r of a.refunds) if (r.method === 'CASH') add(r.by, dayOf(r.at), 'ADVANCE_BACK', -r.amount, a.tenant?.name)
+    if (a.status === 'ACTIVE' && a.method === 'CASH') add(a.takenBy, dayOf(a.receivedOn), 'ADVANCE', a.amount, a.tenant?.name, a.property)
+    for (const r of a.refunds) if (r.method === 'CASH') add(r.by, dayOf(r.at), 'ADVANCE_BACK', -r.amount, a.tenant?.name, a.property)
   }
   for (const b of bookings) {
     const name = b.tenant?.name || b.guest?.name
-    for (const r of b.receipts) if (r.method === 'CASH') add(r.recordedBy, r.receivedOn, 'BOOKING', r.amount, name)
-    if (b.refund?.method === 'CASH' && b.refund.amount) add(b.cancelledBy, b.refund.on, 'BOOKING_BACK', -b.refund.amount, name)
+    for (const r of b.receipts) if (r.method === 'CASH') add(r.recordedBy, r.receivedOn, 'BOOKING', r.amount, name, b.property)
+    if (b.refund?.method === 'CASH' && b.refund.amount) add(b.cancelledBy, b.refund.on, 'BOOKING_BACK', -b.refund.amount, name, b.property)
   }
   for (const e of expenses) {
     const spender = e.paidByUser || e.recordedBy
     const about = e.paidTo || e.description || e.category
-    add(spender, dayOf(e.expenseDate), 'EXPENSE', -e.amount, id(spender) === id(e.recordedBy) ? about : `${about} · entered by ${e.recordedBy?.name || 'someone else'}`)
+    add(spender, dayOf(e.expenseDate), 'EXPENSE', -e.amount, id(spender) === id(e.recordedBy) ? about : `${about} · entered by ${e.recordedBy?.name || 'someone else'}`, e.property)
   }
   return result
 }
@@ -88,7 +88,7 @@ const entriesFor = async (organization, starts) => {
 const handoverView = (h) => ({ _id: h._id, user: h.user, amount: h.amount, day: h.day, note: h.note, status: h.status, byName: h.byName, answeredByName: h.answeredByName, answeredAt: h.answeredAt, reason: h.reason })
 
 // The cash book of each of these people. Someone whose cash is not counted yet has `start: null`.
-const booksFor = async (organization, people) => {
+export const booksFor = async (organization, people) => {
   const users = people.map((p) => p._id)
   const starts = await CashStart.find({ organization, user: { $in: users } }).lean()
   const [entries, handovers] = await Promise.all([

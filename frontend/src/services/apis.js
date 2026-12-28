@@ -215,6 +215,12 @@ export const expenseApi = {
   create: (body) => mutate('post', '/expenses', body, 'expense'),
   update: (id, body) => mutate('put', `/expenses/${id}`, body, 'expense'),
   void: (id, body) => mutate('post', `/expenses/${id}/void`, body, 'expense'),
+  billUrl: (id) => `${apiClient.defaults.baseURL}/expenses/${id}/bill`,
+  addBill: (id, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiClient.post(`/expenses/${id}/bill`, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+  },
 }
 
 // The things in a resident's room. `stage` is moveIn or moveOut.
@@ -411,6 +417,36 @@ export const financeSettingsApi = {
 }
 
 // The cash each manager holds.
+// Accountants: the owner's list, and the link they open to join.
+export const accountantApi = {
+  list: () => get('/accountants'),
+  add: (body) => mutate('post', '/accountants', body),
+  link: (id) => mutate('post', `/accountants/${id}/link`, {}),
+  setProperties: (id, propertyIds) => mutate('put', `/accountants/${id}/properties`, { propertyIds }),
+  setActive: (id, active) => mutate('put', `/accountants/${id}/active`, { active }),
+  remove: (id) => apiClient.delete(`/accountants/${id}`).then(unwrap),
+  getInvitation: (token) => get(`/accountants/invitations/${token}`),
+  activate: (token, body) => mutate('post', `/accountants/invitations/${token}/activate`, body),
+}
+
+// The accountant's work: what is checked, asked and counted.
+export const accountsApi = {
+  home: (params) => get('/accounts/home', params),
+  people: (params) => get('/accounts/people', params),
+  expenses: (params) => get('/accounts/expenses', params),
+  expense: (id) => get(`/accounts/expenses/${id}`),
+  billUrl: (id) => `${apiClient.defaults.baseURL}/accounts/expenses/${id}/bill`,
+  check: (entries) => mutate('post', '/accounts/expenses/check', { entries }),
+  uncheck: (id) => mutate('post', `/accounts/expenses/${id}/uncheck`, {}),
+  cash: (params) => get('/accounts/cash', params),
+  cashOf: (userId) => get(`/accounts/cash/${userId}`),
+  count: (userId, body) => mutate('post', `/accounts/cash/${userId}/counts`, body),
+  questions: (params) => get('/accounts/questions', params),
+  ask: (body) => mutate('post', '/accounts/questions', body),
+  answer: (id, body) => mutate('post', `/accounts/questions/${id}/answer`, body),
+  closeQuestion: (id) => mutate('post', `/accounts/questions/${id}/close`, {}),
+}
+
 export const cashApi = {
   list: () => get('/cash'),
   book: (userId) => get(`/cash/${userId}`),

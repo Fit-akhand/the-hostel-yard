@@ -33,6 +33,7 @@ export const propertyIdParamSchema = z.object({
 
 // Who paid: a key from GET /expenses/payers.
 const paidBy = z.string().trim().max(60).nullable().optional()
+const reference = z.string().trim().max(100, 'Keep the transaction number under 100 characters.').nullable().optional()
 
 // --------------------------------------------------
 // CREATE EXPENSE
@@ -84,6 +85,7 @@ export const createExpenseSchema = z.object({
   paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 
   paidBy,
+  reference,
 
   description: z
     .string()
@@ -161,6 +163,7 @@ export const updateExpenseSchema = z
     paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 
     paidBy,
+    reference,
 
     description: z
       .string()

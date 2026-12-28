@@ -8,6 +8,7 @@ import { Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { useAuthStore } from '../../store/authStore'
 import { isOwnerRole } from '../../config/authz'
+import { Counts } from '../accounts/AccountsPages'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { todayIndia } from '../../utils/dates'
@@ -186,6 +187,7 @@ function Book({ userId, owner }) {
             <Figures book={book} />
             {owner ? <Button className="mt-4" size="sm" variant="ghost" onClick={() => setForm('start')}>Count again from another day</Button> : null}
           </Card>
+          <Counts counts={book.counts} />
           {book.handovers.length ? (
             <Card className="p-5 sm:p-6">
               <h2 className="font-display text-lg text-ink-950">Handed over</h2>
@@ -206,7 +208,7 @@ function Book({ userId, owner }) {
             </Card>
           ) : null}
           <DataTable
-            rows={book.entries.map((e, i) => ({ ...e, _id: i }))}
+            rows={book.entries.map((e, i) => ({ ...e, _id: `e${i}` }))}
             emptyTitle="No cash entries yet"
             columns={[
               { key: 'kind', header: 'What', render: (e) => KIND[e.kind] },

@@ -1,5 +1,6 @@
 import Expense from '../models/Expense.js'
 import { LINKED_MESSAGE, linkedTo, recordEdit } from './expenseRecordService.js'
+import { accountOf } from './accountsService.js'
 import { editedPayer, payerFilter, resolvePayer } from './expensePayerService.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
@@ -153,6 +154,7 @@ export const createExpense = async ({
     expenseDate,
     paidTo,
     paidBy,
+    reference,
     description,
     receiptUrl,
   } = expenseData
@@ -194,6 +196,9 @@ export const createExpense = async ({
         paidTo || null,
 
       ...payer,
+
+      reference:
+        reference || null,
 
       description:
         description || null,
@@ -473,7 +478,7 @@ export const getExpenseById = async ({
   })
 
   const linked = await linkedTo(expense)
-  return { ...expense.toObject(), linked }
+  return { ...expense.toObject(), linked, account: await accountOf(expense) }
 }
 
 // --------------------------------------------------
@@ -530,6 +535,7 @@ export const updateExpense = async ({
     'paymentMethod',
     'expenseDate',
     'paidTo',
+    'reference',
     'description',
     'receiptUrl',
   ]

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { ImagePlus, Paperclip, X } from 'lucide-react'
 import { Button } from '../ui'
 import { PhotoButton } from '../camera/PhotoButton'
-import { paymentApi } from '../../services/apis'
+import { expenseApi, paymentApi } from '../../services/apis'
 import { compressImage } from '../../utils/imageCompress'
 import { toast } from '../../store/toastStore'
 
@@ -18,8 +18,18 @@ export async function attachPaymentPhoto(paymentId, file) {
   }
 }
 
+// The bill of an expense, once the expense is saved. The expense stays saved if the photo fails.
+export async function attachBill(expenseId, file) {
+  if (!file) return
+  try {
+    await expenseApi.addBill(expenseId, await compressImage(file))
+  } catch (error) {
+    toast.error(`The expense is saved, but the bill was not attached: ${error.message}`)
+  }
+}
+
 // A photo of the rent money or the payment screen: click it now, or choose one already on the device.
-export function PhotoPicker({ file, onChange, label = 'Rent photo (optional)' }) {
+export function PhotoPicker({ file, onChange, label = 'Rent photo (optional)', title = 'Rent photo' }) {
   const input = useRef(null)
   const preview = useMemo(() => (file?.type?.startsWith('image/') ? URL.createObjectURL(file) : null), [file])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
@@ -28,8 +38,8 @@ export function PhotoPicker({ file, onChange, label = 'Rent photo (optional)' })
     <div className="grid grid-cols-1 gap-2">
       <p className="text-[13px] font-semibold text-ink-800">{label}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <PhotoButton title="Rent photo" label="Click photo" onPhoto={onChange} />
-        <input ref={input} type="file" accept="image/*,application/pdf" className="sr-only" aria-label="Choose a rent photo" onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) onChange(chosen) }} />
+        <PhotoButton title={title} label="Click photo" onPhoto={onChange} />
+        <input ref={input} type="file" accept="image/*,application/pdf" className="sr-only" aria-label={`Choose: ${title.toLowerCase()}`} onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) onChange(chosen) }} />
         <Button type="button" size="sm" variant="secondary" onClick={() => input.current?.click()}><ImagePlus size={15} /> Choose photo</Button>
       </div>
       {file ? (

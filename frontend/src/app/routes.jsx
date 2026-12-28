@@ -4,6 +4,7 @@ import { AuthLayout, DashboardLayout, TenantLayout } from '../layouts/AppLayouts
 import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, TenantAppGate } from './guards'
 import {
   AcceptTenantPage,
+  ActivateAccountantPage,
   ActivateManagerPage,
   ForgotPasswordPage,
   LoginPage,
@@ -63,6 +64,13 @@ const ComplaintFormPage = page(() => import('../pages/ops/ComplaintPages'), 'Com
 const ComplaintListPage = page(() => import('../pages/ops/ComplaintPages'), 'ComplaintListPage')
 const NotificationDetailPage = page(() => import('../pages/ops/OpsPages'), 'NotificationDetailPage')
 const NotificationPage = page(() => import('../pages/ops/OpsPages'), 'NotificationPage')
+const AccountsHomePage = page(() => import('../pages/accounts/AccountsPages'), 'AccountsHomePage')
+const AccountExpensesPage = page(() => import('../pages/accounts/AccountsPages'), 'AccountExpensesPage')
+const AccountExpensePage = page(() => import('../pages/accounts/AccountsPages'), 'AccountExpensePage')
+const AccountCashPage = page(() => import('../pages/accounts/AccountsPages'), 'AccountCashPage')
+const AccountCashPersonPage = page(() => import('../pages/accounts/AccountsPages'), 'AccountCashPersonPage')
+const AccountQuestionsPage = page(() => import('../pages/accounts/AccountsPages'), 'AccountQuestionsPage')
+const AccountantsPage = page(() => import('../pages/team/AccountantsPage'), 'AccountantsPage')
 const ManagerDetailPage = page(() => import('../pages/team/TeamPages'), 'ManagerDetailPage')
 const ManagerInvitePage = page(() => import('../pages/team/TeamPages'), 'ManagerInvitePage')
 const ManagerListPage = page(() => import('../pages/team/TeamPages'), 'ManagerListPage')
@@ -165,6 +173,7 @@ export function AppRoutes() {
           </Route>
           <Route path="/tenant/accept-invitation" element={<AcceptTenantPage />} />
           <Route path="/manager/activate/:token" element={<ActivateManagerPage />} />
+          <Route path="/accountant/activate/:token" element={<ActivateAccountantPage />} />
           <Route path="/staff/activate/:token" element={<Navigate to="/login" replace />} />
         </Route>
 
@@ -199,6 +208,16 @@ export function AppRoutes() {
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} />}>
                 <Route path="/cash" element={<CashPage />} />
                 <Route path="/cash/:userId" element={<CashPage />} />
+              </Route>
+              <Route element={<RoleRoute roles={[ROLES.ACCOUNTANT, ROLES.BUSINESS_OWNER, ROLES.LANDLORD]} />}>
+                <Route path="/accounts" element={<AccountsHomePage />} />
+                <Route path="/accounts/expenses" element={<AccountExpensesPage />} />
+                <Route path="/accounts/expenses/:expenseId" element={<AccountExpensePage />} />
+                <Route path="/accounts/cash" element={<AccountCashPage />} />
+                <Route path="/accounts/cash/:userId" element={<AccountCashPersonPage />} />
+              </Route>
+              <Route element={<RoleRoute roles={[ROLES.ACCOUNTANT, ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} />}>
+                <Route path="/account-questions" element={<AccountQuestionsPage />} />
               </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
                 <Route path="/reconcile" element={<ReconcilePage />} />
@@ -316,6 +335,7 @@ export function AppRoutes() {
               <Route path="/announcements/:announcementId" element={<AnnouncementDetailPage />} />
 
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER]} />}>
+                <Route path="/accountants" element={<AccountantsPage />} />
                 <Route path="/managers" element={<ManagerListPage />} />
                 <Route path="/managers/new" element={<ManagerInvitePage />} />
                 <Route path="/managers/:id" element={<ManagerDetailPage />} />

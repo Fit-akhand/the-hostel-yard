@@ -12,8 +12,12 @@ import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../.
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isOnlineMethod, expenseWords as words } from '../../utils/expenses'
 import { PaidByField } from '../../components/money/PaidByField'
 import { todayIndia } from '../../utils/dates'
+import { AccountNote } from '../../components/accounts/QuestionThread'
+import { PrivateFileLink } from '../../components/docs/PrivateFile'
+import { PhotoAttach } from '../../components/money/PaymentPhoto'
+import { compressImage } from '../../utils/imageCompress'
 
-const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Payment method', paidByName: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link' }
+const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Payment method', paidByName: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link', reference: 'Transaction number', bill: 'Bill' }
 const shown = (field, value) => {
   if (value === null || value === undefined || value === '') return 'empty'
   if (field === 'amount') return formatINR(value)
@@ -32,7 +36,7 @@ function EditModal({ expense, onClose, onSaved }) {
   const [form, setForm] = useState({
     paidBy: payer.online ? '' : payer.key,
     category: expense.category, otherType: expense.otherType || '', amount: String(expense.amount), paymentMethod: expense.paymentMethod,
-    expenseDate: toInputDate(expense.expenseDate), paidTo: expense.paidTo || '', description: expense.description || '',
+    expenseDate: toInputDate(expense.expenseDate), paidTo: expense.paidTo || '', description: expense.description || '', reference: expense.reference || '',
   })
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const save = useMutation({
@@ -62,6 +66,7 @@ function EditModal({ expense, onClose, onSaved }) {
         <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={set('expenseDate')} required /></Field>
         <div className="sm:col-span-2"><PaidByField propertyId={expense.property?._id || expense.property} method={form.paymentMethod} value={form.paidBy} onChange={(paidBy) => setForm((f) => ({ ...f, paidBy }))} current={payer} /></div>
         <div className="sm:col-span-2"><Field label="Paid to / where"><Input value={form.paidTo} onChange={set('paidTo')} maxLength={120} /></Field></div>
+        {isOnlineMethod(form.paymentMethod) ? <div className="sm:col-span-2"><Field label="Transaction number (UTR)" htmlFor="edit-utr"><Input id="edit-utr" value={form.reference} onChange={set('reference')} maxLength={100} autoComplete="off" /></Field></div> : null}
         <div className="sm:col-span-2"><Field label="Description"><Textarea value={form.description} onChange={set('description')} maxLength={500} /></Field></div>
       </form>
     </Modal>
@@ -83,6 +88,12 @@ export function ExpenseDetailPage() {
     onError: (err) => toast.error(err.errors?.[0]?.message || err.message),
   })
 
+  const addBill = useMutation({
+    mutationFn: async (file) => expenseApi.addBill(expenseId, await compressImage(file)),
+    onSuccess: () => { toast.success('Bill attached.'); refresh() },
+    onError: (err) => toast.error(err.message),
+  })
+
   if (query.isLoading) return <TableSkeleton rows={4} />
   if (query.isError) return <ErrorState message={query.error.message} onRetry={query.refetch} />
   const active = e.status === 'ACTIVE'
@@ -102,11 +113,19 @@ export function ExpenseDetailPage() {
         <p>{nameOf(e.property)} · {formatDate(e.expenseDate)}</p>
         <p>{e.paymentMethod === 'CASH' ? 'Cash spent by' : 'Paid by'}: <strong>{e.paidByName || 'Not written'}</strong></p>
         <p>Paid to / where: <strong>{e.paidTo || '—'}</strong></p>
+        {e.reference ? <p>Transaction number: <strong className="break-all">{e.reference}</strong></p> : null}
         <p>{e.description || '—'}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {e.hasBill ? <PrivateFileLink href={expenseApi.billUrl(e._id)} className="font-semibold text-brand hover:underline">Open the bill</PrivateFileLink> : <span className="text-sm text-ink-600">No bill attached</span>}
+          {active && !(e.hasBill && e.account?.checked) && (can(user, PERMISSIONS.ADD_EXPENSES) || can(user, PERMISSIONS.EDIT_EXPENSES))
+            ? addBill.isPending ? <span className="text-sm text-ink-600">Attaching…</span> : <PhotoAttach file={null} onChange={(file) => file && addBill.mutate(file)} label={e.hasBill ? 'Replace the bill' : 'Add the bill'} />
+            : null}
+        </div>
         <p className="text-sm text-ink-600">Added by {e.recordedBy?.name || '—'} · {formatDateTime(e.createdAt)}</p>
         <div><StatusBadge status={e.status} /></div>
         {!active ? <p className="text-sm text-danger">Voided by {e.voidedBy?.name || '—'}{e.voidedAt ? ` · ${formatDateTime(e.voidedAt)}` : ''}. Reason: {e.voidReason}</p> : null}
       </Card>
+      {e.account?.checked || e.account?.changedAfterCheck || e.account?.questions?.length ? <Card className="p-5"><h2 className="mb-2 font-display text-lg text-ink-950">Accountant</h2><AccountNote account={e.account} /></Card> : null}
       {history.length ? (
         <Card className="p-5">
           <h2 className="mb-2 font-display text-lg text-ink-950">Changes</h2>

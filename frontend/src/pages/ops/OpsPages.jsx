@@ -207,6 +207,7 @@ export function NotificationDetailPage() {
       <Card className="p-6">
         <p>{n?.message || n?.body}</p>
         <p className="mt-4 text-sm text-ink-400">{formatDateTime(n?.createdAt)}</p>
+        {/^\/[a-z]/.test(n?.data?.page || '') ? <Link to={n.data.page} className="mt-4 inline-block font-semibold text-brand hover:underline">Open</Link> : null}
       </Card>
     </div>
   )

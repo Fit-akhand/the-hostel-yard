@@ -31,8 +31,16 @@ export function ProtectedRoute() {
   return <Outlet />
 }
 
+// The accountant's sign-in opens these pages only. The server refuses everything else as well.
+const ACCOUNTANT_PAGES = /^\/(accounts|account-questions|notifications|profile)(\/|$)/
+
 export function StaffAppGate() {
   const user = useAuthStore((s) => s.user)
+  const { pathname } = useLocation()
+
+  if (user?.role === ROLES.ACCOUNTANT && !ACCOUNTANT_PAGES.test(pathname)) {
+    return <Navigate to="/accounts" replace />
+  }
 
   if (user?.role === ROLES.TENANT) {
     return <Navigate to="/tenant" replace />

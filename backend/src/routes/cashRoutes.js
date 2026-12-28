@@ -2,6 +2,7 @@ import express from 'express'
 import { z } from 'zod'
 import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams } from '../middlewares/validateMiddleware.js'
+import { countsOf } from '../services/accountsService.js'
 import * as cash from '../services/cashService.js'
 import { addDays } from '../utils/passRules.js'
 import { handle, idParam, objectId } from '../utils/http.js'
@@ -18,7 +19,10 @@ router.post('/handovers/:id/answer', validateParams(idParam()), validate(z.objec
   .refine((b) => b.received || (b.reason || '').length >= 3, { path: ['reason'], message: 'Write why.' })), handle(
   (req) => cash.answerHandover({ user: req.user, handoverId: req.params.id, ...req.body }), { message: 'Saved.' }))
 router.post('/handovers/:id/cancel', validateParams(idParam()), handle((req) => cash.cancelHandover({ user: req.user, handoverId: req.params.id }), { message: 'Taken back.' }))
-router.get('/:userId', validateParams(idParam('userId')), handle((req) => cash.getCashBook({ user: req.user, userId: req.params.userId })))
+router.get('/:userId', validateParams(idParam('userId')), handle(async (req) => ({
+  ...(await cash.getCashBook({ user: req.user, userId: req.params.userId })),
+  counts: await countsOf(req.user.organization, req.params.userId), // what the accountant counted
+})))
 router.put('/:userId/start', validateParams(idParam('userId')), validate(z.object({ from: day, amount: money.min(0) }).strict()), handle(
   (req) => cash.startCash({ user: req.user, userId: req.params.userId, ...req.body }), { message: 'Saved.' }))
 

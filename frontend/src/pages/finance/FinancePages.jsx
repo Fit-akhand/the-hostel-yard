@@ -23,7 +23,7 @@ import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { usePagedList, useSettled } from '../../hooks/usePagedList'
 import { useInProperty, usePropertyStore } from '../../store/propertyStore'
-import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentPhoto'
+import { attachBill, attachPaymentPhoto, PhotoAttach, PhotoPicker } from '../../components/money/PaymentPhoto'
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { ExpenseSummary } from './ExpenseSummary'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
@@ -600,13 +600,19 @@ export function ExpenseFormPage() {
     expenseDate: toInputDate(new Date()),
     paidBy: '',
     paidTo: '',
+    reference: '',
     description: '',
   })
+  const [bill, setBill] = useState(null)
   const payers = usePayers(form.propertyId)
   const qc = useQueryClient()
   const [error, setError] = useState('')
   const mutation = useMutation({
-    mutationFn: () => expenseApi.create({ ...form, paidBy: isOnlineMethod(form.paymentMethod) ? null : form.paidBy, amount: Number(form.amount) }),
+    mutationFn: async () => {
+      const saved = await expenseApi.create({ ...form, reference: isOnlineMethod(form.paymentMethod) ? form.reference : '', paidBy: isOnlineMethod(form.paymentMethod) ? null : form.paidBy, amount: Number(form.amount) })
+      await attachBill(saved._id, bill)
+      return saved
+    },
     onSuccess: (e) => { toast.success('Expense recorded successfully.'); qc.invalidateQueries({ queryKey: ['expense-payer-names'] }); navigate(`/expenses/${e._id}`) },
     onError: (e) => setError(e.message),
   })
@@ -660,7 +666,9 @@ export function ExpenseFormPage() {
             <PaidByField propertyId={form.propertyId} method={form.paymentMethod} value={form.paidBy} onChange={(paidBy) => setForm((f) => ({ ...f, paidBy }))} />
             <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
             <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
+            {isOnlineMethod(form.paymentMethod) ? <Field label="Transaction number (UTR)" htmlFor="expense-utr" hint="From the payment screen. The accountant matches it with the bank."><Input id="expense-utr" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} maxLength={100} autoComplete="off" /></Field> : null}
             <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+            <PhotoPicker file={bill} onChange={setBill} label="Photo of the bill" title="Bill photo" />
           </div>
         ) : null}
         {onLast ? (
@@ -672,7 +680,9 @@ export function ExpenseFormPage() {
             {row(form.paymentMethod === 'CASH' ? 'Cash spent by' : 'Paid by', isOnlineMethod(form.paymentMethod) ? payers.data?.onlineName : payers.data?.people.find((p) => p.key === form.paidBy)?.name)}
             {row('Date', formatDate(form.expenseDate))}
             {row('Paid to', form.paidTo)}
+            {isOnlineMethod(form.paymentMethod) ? row('Transaction number', form.reference) : null}
             {row('Description', form.description)}
+            {row('Bill', bill ? 'Photo will be attached' : 'No bill')}
           </div>
         ) : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}

@@ -4,6 +4,7 @@ export const ROLES = {
   PROPERTY_MANAGER: 'PROPERTY_MANAGER',
   STAFF: 'STAFF',
   TENANT: 'TENANT',
+  ACCOUNTANT: 'ACCOUNTANT',
 }
 
 export const PERMISSIONS = {

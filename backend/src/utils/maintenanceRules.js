@@ -3,7 +3,7 @@ const ALLOWED_WRITES = ['/api/auth/logout', '/api/auth/refresh']
 
 // Files that show people or their payments, ID look-ups, and the one page view that saves something.
 const HIDDEN = [
-  /\/file$/, /\/proof$/, /\/photo$/, /\/profile-picture$/, /^\/api\/id-check\//, /^\/api\/guest-passes\/gate\//,
+  /\/file$/, /\/proof$/, /\/bill$/, /\/photo$/, /\/profile-picture$/, /^\/api\/id-check\//, /^\/api\/guest-passes\/gate\//,
 ]
 
 export const maintenanceBlock = (method, path) => {

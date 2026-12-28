@@ -41,6 +41,8 @@ const userSchema = new mongoose.Schema(
         'PROPERTY_MANAGER',
         'STAFF',
         'TENANT',
+        // Checks the accounts of the properties the owner chose, and nothing else (utils/accountRules.js).
+        'ACCOUNTANT',
         // Look-only support access, created by a script. The owner can switch it off.
         'MAINTENANCE',
       ],
