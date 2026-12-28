@@ -190,7 +190,7 @@ function NavIcon({ item }) {
   if (label.includes('question')) return <MessageSquareWarning {...props} />
   if (label.includes('accountant')) return <UserCog {...props} />
   if (label.includes('accounts')) return <BadgeCheck {...props} />
-  if (label.includes('matching')) return <Landmark {...props} />
+  if (label.includes('bank')) return <Landmark {...props} />
   if (label.includes('deposit')) return <ShieldCheck {...props} />
   if (label.includes('reservation')) return <CalendarDays {...props} />
   if (label.includes('attendance')) return <CalendarCheck {...props} />
@@ -534,7 +534,7 @@ const ACCOUNTANT_TABS = [
   { to: '/accounts', label: 'Home', Icon: LayoutDashboard },
   { to: '/accounts/expenses', label: 'Expenses', Icon: Receipt },
   { to: '/accounts/cash', label: 'Cash', Icon: Banknote },
-  { to: '/account-questions', label: 'Questions', Icon: MessageSquareWarning },
+  { to: '/accounts/bank', label: 'Bank', Icon: Landmark },
 ]
 const STAFF_TABS = [
   { to: '/dashboard', label: 'Home', Icon: LayoutDashboard },
@@ -878,7 +878,7 @@ export function DashboardLayout() {
 
   const tabs = accountant ? ACCOUNTANT_TABS : STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)
   // Lists and figures can be of one property; a single record or a form cannot.
-  const switcher = properties.length > 1 && (location.pathname.split('/').filter(Boolean).length === 1 || ['/accounts/expenses', '/accounts/cash'].includes(location.pathname))
+  const switcher = properties.length > 1 && (location.pathname.split('/').filter(Boolean).length === 1 || ['/accounts/expenses', '/accounts/cash', '/accounts/bank'].includes(location.pathname))
 
   const crumbs = location.pathname
     .split('/')

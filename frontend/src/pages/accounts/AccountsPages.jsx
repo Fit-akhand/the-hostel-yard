@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { Banknote, CheckCircle2, CircleHelp, Copy, FileText, Hash, Receipt } from 'lucide-react'
+import { Banknote, CheckCircle2, Landmark, SearchX, CircleHelp, Copy, FileText, Hash, Receipt } from 'lucide-react'
 import { accountsApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, TableSkeleton } from '../../components/ui'
 import { Greeting, Line, Panel, Stat } from '../../components/dashboard/parts'
@@ -26,19 +26,19 @@ const SHOW = [
   ['NO_REFERENCE', 'No transaction number'], ['NO_PAYER', 'Payer not written'], ['TWICE', 'Maybe entered twice'], ['VOIDED', 'Voided'],
 ]
 const typeOf = (e) => (e.category === 'OTHER' && e.otherType ? e.otherType : words(e.category))
-const useIsAccountant = () => useAuthStore((s) => s.user?.role === ROLES.ACCOUNTANT)
+export const useIsAccountant = () => useAuthStore((s) => s.user?.role === ROLES.ACCOUNTANT)
 
 // This month and the eleven before it.
 const months = () => {
   const [y, m] = todayIndia().split('-').map(Number)
   return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7))
 }
-const MonthSelect = ({ value, onChange }) => (
+export const MonthSelect = ({ value, onChange }) => (
   <Select aria-label="Month" className="!w-auto" value={value} onChange={(e) => onChange(e.target.value)}>
     {months().map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
   </Select>
 )
-const useMonth = () => {
+export const useMonth = () => {
   const [params, setParams] = useSearchParams()
   const month = params.get('month') || todayIndia().slice(0, 7)
   const put = (changes) => setParams((old) => { const next = new URLSearchParams(old); Object.entries(changes).forEach(([k, v]) => next.set(k, v)); return next }, { replace: true })
@@ -46,7 +46,7 @@ const useMonth = () => {
 }
 
 const ddmmyyyy = (day) => day.split('-').reverse().join('/')
-const OnlyLooking = ({ startsOn }) => <p className="rounded-xl border border-line bg-card p-4 text-sm text-ink-600">Checks start on {ddmmyyyy(startsOn)}. Older expenses are only for looking.</p>
+export const OnlyLooking = ({ startsOn, what = 'Checks' }) => <p className="rounded-xl border border-line bg-card p-4 text-sm text-ink-600">{what} start{what === 'Checks' ? '' : 's'} on {ddmmyyyy(startsOn)}. {what === 'Checks' ? 'Older expenses are only for looking.' : 'Older months stay as they are.'}</p>
 
 export function AccountsHomePage() {
   const user = useAuthStore((s) => s.user)
@@ -83,6 +83,14 @@ export function AccountsHomePage() {
                 <Line to={list('NO_REFERENCE')} icon={Hash} tone="orange" title="No transaction number" sub="Paid online" value={d.expenses.noReference} />
                 <Line to={list('NO_PAYER')} icon={CircleHelp} tone="orange" title="Payer not written" sub="Who paid is missing" value={d.expenses.noPayer} />
               </ul>
+            </Panel>
+            <Panel title="Bank" to={`/accounts/bank?month=${month}`}>
+              {d.bank?.uploaded ? (
+                <ul>
+                  <Line to={`/accounts/bank?month=${month}&show=LEFT`} icon={Landmark} tone="orange" title="Bank lines left to match" sub={formatINR(d.bank.left.amount)} value={d.bank.left.count} />
+                  <Line to={`/accounts/bank?month=${month}&show=NOT_IN_BANK`} icon={SearchX} tone="blue" title="In the app, not in the bank" sub={formatINR(d.bank.notInBank.amount)} value={d.bank.notInBank.count} />
+                </ul>
+              ) : <p className="text-sm text-ink-600">{d.bank ? `No bank statement for ${monthLabel(d.month)} yet.` : accountant ? 'The owner has not added a bank account yet.' : 'Add your bank accounts to match the statement.'}</p>}
             </Panel>
             <Panel title="Cash" to="/accounts/cash">
               <ul>
@@ -365,7 +373,7 @@ function AskForm({ onClose }) {
   return (
     <Modal open title="Ask a question" onClose={onClose}>
       <div className="grid gap-4">
-        <p className="text-sm text-ink-600">For something missing or unclear, such as money in the bank that is not in the app. About one expense, open that expense and ask there.</p>
+        <p className="text-sm text-ink-600">For something missing or unclear. About one expense or bank line, open it and ask there.</p>
         <Field label="Property" htmlFor="ask-property" required><Select id="ask-property" value={place} onChange={(e) => { setPropertyId(e.target.value); setUserId('') }}><option value="">Select</option>{properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}</Select></Field>
         <Field label="Who should answer" htmlFor="ask-who"><Select id="ask-who" value={userId} onChange={(e) => setUserId(e.target.value)}><option value="">The owner</option>{asArray(people.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}</Select></Field>
         {place ? <WriteBox id="ask-text" label="Question" button="Send question" onSend={(text) => accountsApi.ask({ kind: 'OTHER', propertyId: place, ...(userId ? { userId } : {}), text })} onDone={onClose} /> : null}
@@ -381,7 +389,7 @@ export function AccountQuestionsPage() {
   const [asking, setAsking] = useState(false)
   const query = useQuery({ queryKey: ['accounts', 'questions', status], queryFn: () => accountsApi.questions(status ? { status } : {}) })
   const rows = asArray(query.data?.questions)
-  const link = (q) => (q.kind === 'EXPENSE' ? (accountant ? `/accounts/expenses/${q.entry}` : `/expenses/${q.entry}`) : q.kind === 'CASH' ? (accountant ? `/accounts/cash/${q.to}` : user.role === ROLES.PROPERTY_MANAGER ? '/cash' : `/cash/${q.to}`) : null)
+  const link = (q) => (q.kind === 'EXPENSE' ? (accountant ? `/accounts/expenses/${q.entry}` : `/expenses/${q.entry}`) : q.kind === 'CASH' ? (accountant ? `/accounts/cash/${q.to}` : user.role === ROLES.PROPERTY_MANAGER ? '/cash' : `/cash/${q.to}`) : q.kind === 'BANK' && user.role !== ROLES.PROPERTY_MANAGER ? `/accounts/bank/${q.entry}` : null)
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={accountant ? 'My questions' : 'Accountant’s questions'} description={accountant ? 'What you asked, and what came back.' : 'Answer here. The accountant settles each one.'} actions={accountant ? <Button onClick={() => setAsking(true)}>Ask</Button> : null} />

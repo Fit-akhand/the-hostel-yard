@@ -3,6 +3,7 @@
 import AccountCheck from '../models/AccountCheck.js'
 import AccountQuestion from '../models/AccountQuestion.js'
 import Accountant from '../models/Accountant.js'
+import BankLine from '../models/BankLine.js'
 import CashCount from '../models/CashCount.js'
 import Expense from '../models/Expense.js'
 import Organization from '../models/Organization.js'
@@ -13,6 +14,7 @@ import { BILL_FROM, accountsFrom, flagsOf, isCountDue, maybeTwice, versionOf, vi
 import { currentMonth, monthRange } from '../utils/moneyDates.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { createError, isOwner } from './access.js'
+import { bankSummary } from './bankService.js'
 import { booksFor } from './cashService.js'
 import { createNotifications } from './notificationService.js'
 
@@ -24,7 +26,7 @@ const BEFORE_START = () => `Checks start on ${accountsFrom().split('-').reverse(
 const onlyAccountant = (user) => { if (user.role !== 'ACCOUNTANT') throw createError('Only the accountant can do this.', 403) }
 
 // The properties this person may check: the chosen ones for an accountant, all of them for the owner.
-const scopeOf = async (user) => {
+export const scopeOf = async (user) => {
   if (!user.organization) throw createError('User is not associated with an organization.', 400)
   if (isOwner(user)) return (await Property.find({ organization: user.organization }).select('_id').lean()).map((p) => id(p))
   if (user.role !== 'ACCOUNTANT') throw createError('You are not authorized to see this.', 403)
@@ -249,7 +251,7 @@ const questionScope = async (user) => {
   const scope = await scopeOf(user)
   if (isOwner(user)) return { organization: user.organization }
   const people = await managersIn(user, scope)
-  return { organization: user.organization, $or: [{ property: { $in: scope } }, { kind: 'CASH', to: { $in: people.map((p) => p._id) } }] }
+  return { organization: user.organization, $or: [{ property: { $in: scope } }, { kind: 'CASH', to: { $in: people.map((p) => p._id) } }, { kind: 'BANK', askedBy: user._id }] }
 }
 const findQuestion = async (user, questionId) => {
   const question = await AccountQuestion.findOne({ _id: questionId, ...(await questionScope(user)) })
@@ -270,7 +272,9 @@ export const listQuestions = async ({ user, status }) => {
 const PAGE = '/account-questions'
 const words = (e) => `${e.category === 'OTHER' && e.otherType ? e.otherType : e.category.toLowerCase().replaceAll('_', ' ')} ${rupees(e.amount)}, ${todayInIndia(new Date(e.expenseDate)).split('-').reverse().join('/')}`
 
-export const askQuestion = async ({ user, kind, expenseId, userId, propertyId, text }) => {
+const aboutLine = (l) => `Bank: ${rupees(l.amount)} ${l.direction === 'IN' ? 'came in' : 'went out'} on ${l.day.split('-').reverse().join('/')}${l.refs.length ? `, number ${l.refs[0]}` : ''}`
+
+export const askQuestion = async ({ user, kind, expenseId, lineId, userId, propertyId, text }) => {
   onlyAccountant(user)
   const said = { by: user._id, byName: user.name || '', text }
   let made
@@ -283,6 +287,12 @@ export const askQuestion = async ({ user, kind, expenseId, userId, propertyId, t
     made = going || { property: expense.property._id, entry: expense._id, about: words(expense), to: person?._id || null, toName: person?.name || 'Owner' }
     // The entry is in doubt again.
     await AccountCheck.deleteOne({ kind, entry: expense._id })
+  } else if (kind === 'BANK') {
+    const line = await BankLine.findOne({ _id: lineId, organization: user.organization }).lean()
+    if (!line) throw createError('This bank line was not found.', 404)
+    const person = userId ? (await managerInScope(user, userId)).person : null
+    const going = await AccountQuestion.findOneAndUpdate({ kind, entry: line._id, status: { $ne: 'CLOSED' } }, { $push: { messages: said }, $set: { status: 'OPEN', to: person?._id || null, toName: person?.name || 'Owner' } }, { returnDocument: 'after' })
+    made = going || { entry: line._id, about: aboutLine(line), to: person?._id || null, toName: person?.name || 'Owner' }
   } else {
     let person = null
     if (userId) ({ person } = await managerInScope(user, userId))
@@ -324,10 +334,11 @@ export const closeQuestion = async ({ user, questionId }) => {
 export const getHome = async ({ user, month, propertyId }) => {
   const scope = await scopeOf(user)
   narrowed(scope, propertyId)
-  const [rows, cash, questions, properties] = await Promise.all([
+  const [rows, cash, questions, bank, properties] = await Promise.all([
     monthExpenses(user, { month, propertyId }),
     listCashToCount({ user, propertyId }),
     listQuestions({ user }),
+    bankSummary({ user, month, propertyId }),
     Property.find({ _id: { $in: scope } }).select('name').sort({ name: 1 }).lean(),
   ])
   const counted = cash.filter((c) => c.start)
@@ -336,6 +347,7 @@ export const getHome = async ({ user, month, propertyId }) => {
     startsOn: accountsFrom(),
     properties,
     expenses: totals(rows),
+    bank,
     cash: {
       people: counted.length, notStarted: cash.length - counted.length, due: counted.filter((c) => c.due).length,
       inHand: counted.reduce((total, c) => total + c.inHand, 0), different: counted.filter((c) => c.last?.difference).length,

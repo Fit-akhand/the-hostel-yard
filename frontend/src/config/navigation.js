@@ -7,6 +7,7 @@ export const NAV_GROUPS = [
     items: [
       { to: '/accounts', label: 'Accounts home', roles: [ROLES.ACCOUNTANT], end: true },
       { to: '/accounts/expenses', label: 'Expenses', roles: [ROLES.ACCOUNTANT] },
+      { to: '/accounts/bank', label: 'Bank', roles: [ROLES.ACCOUNTANT] },
       { to: '/accounts/cash', label: 'Cash', roles: [ROLES.ACCOUNTANT] },
       { to: '/account-questions', label: 'Questions', roles: [ROLES.ACCOUNTANT] },
     ],
@@ -29,7 +30,8 @@ export const NAV_GROUPS = [
       { to: '/reconcile', label: 'Bank matching', permission: PERMISSIONS.VERIFY_PAYMENTS },
       { to: '/cash', label: 'Cash', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/deposits', label: 'Deposits', roles: [ROLES.BUSINESS_OWNER] },
-      { to: '/accounts', label: 'Accounts check', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
+      { to: '/accounts', label: 'Accounts check', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD], end: true },
+      { to: '/accounts/bank', label: 'Bank statement', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/account-questions', label: 'Account questions', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
     ],
   },

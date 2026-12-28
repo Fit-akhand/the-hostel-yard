@@ -2,14 +2,14 @@ import mongoose from 'mongoose'
 
 const { ObjectId } = mongoose.Schema.Types
 
-// A question from the accountant about an expense, a manager's cash, or something that is not in the app.
+// A question from the accountant about an expense, a manager's cash, a bank line, or something that is not in the app.
 // OPEN waits for the manager or owner, ANSWERED waits for the accountant, CLOSED is settled.
 const accountQuestionSchema = new mongoose.Schema(
   {
     organization: { type: ObjectId, ref: 'Organization', required: true },
     property: { type: ObjectId, ref: 'Property', default: null },
-    kind: { type: String, enum: ['EXPENSE', 'CASH', 'OTHER'], required: true },
-    entry: { type: ObjectId, default: null }, // the expense
+    kind: { type: String, enum: ['EXPENSE', 'CASH', 'BANK', 'OTHER'], required: true },
+    entry: { type: ObjectId, default: null }, // the expense or the bank line
     about: { type: String, trim: true, maxlength: 200, default: '' },
     // The manager who should answer. Null: the owner.
     to: { type: ObjectId, ref: 'User', default: null },

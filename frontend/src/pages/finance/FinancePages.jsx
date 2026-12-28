@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   allocationApi,
@@ -590,6 +590,8 @@ export function ExpenseListPage() {
 
 export function ExpenseFormPage() {
   const navigate = useNavigate()
+  // Opened from a bank line: its amount, day and transaction number are filled in.
+  const given = useLocation().state?.expense
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const [form, setForm] = useState({
     propertyId: '',
@@ -602,6 +604,7 @@ export function ExpenseFormPage() {
     paidTo: '',
     reference: '',
     description: '',
+    ...given,
   })
   const [bill, setBill] = useState(null)
   const payers = usePayers(form.propertyId)
