@@ -9,10 +9,11 @@ import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../../utils/format'
-import { EXPENSE_CATEGORIES, EXPENSE_METHODS, expenseWords as words } from '../../utils/expenses'
+import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isOnlineMethod, expenseWords as words } from '../../utils/expenses'
+import { PaidByField } from '../../components/money/PaidByField'
 import { todayIndia } from '../../utils/dates'
 
-const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link' }
+const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Payment method', paidByName: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link' }
 const shown = (field, value) => {
   if (value === null || value === undefined || value === '') return 'empty'
   if (field === 'amount') return formatINR(value)
@@ -20,8 +21,16 @@ const shown = (field, value) => {
   return ['category', 'paymentMethod', 'status'].includes(field) ? words(value) : String(value)
 }
 
+// The payer on a saved expense, in the form the list of people uses.
+const payerOf = (e) => ({
+  name: e.paidByName, online: isOnlineMethod(e.paymentMethod),
+  key: e.paidByUser ? `user:${e.paidByUser}` : e.paidByEmployee ? `employee:${e.paidByEmployee}` : e.paidByName ? 'owner' : '',
+})
+
 function EditModal({ expense, onClose, onSaved }) {
+  const payer = payerOf(expense)
   const [form, setForm] = useState({
+    paidBy: payer.online ? '' : payer.key,
     category: expense.category, otherType: expense.otherType || '', amount: String(expense.amount), paymentMethod: expense.paymentMethod,
     expenseDate: toInputDate(expense.expenseDate), paidTo: expense.paidTo || '', description: expense.description || '',
   })
@@ -29,9 +38,12 @@ function EditModal({ expense, onClose, onSaved }) {
   const save = useMutation({
     mutationFn: () => {
       // The date is sent only when changed, so saving does not shift it by the time of day.
-      const { expenseDate, amount, category, ...rest } = form
+      const { expenseDate, amount, category, paidBy, ...rest } = form
+      const online = isOnlineMethod(form.paymentMethod)
       return expenseApi.update(expense._id, {
         ...rest,
+        // Sent only when it is new, so an old entry without a name can still be edited.
+        ...(!online && (payer.online || paidBy !== payer.key) ? { paidBy } : {}),
         ...(expense.linked ? {} : { amount: Number(amount), category }),
         ...(expenseDate !== toInputDate(expense.expenseDate) ? { expenseDate } : {}),
       })
@@ -46,8 +58,9 @@ function EditModal({ expense, onClose, onSaved }) {
         <Field label="Amount (₹)"><Input type="number" min="1" step="any" value={form.amount} onChange={set('amount')} required disabled={Boolean(expense.linked)} /></Field>
         <Field label="Category"><Select value={form.category} onChange={set('category')} disabled={Boolean(expense.linked)}>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}</Select></Field>
         {form.category === 'OTHER' ? <div className="sm:col-span-2"><Field label="What type" required><Input value={form.otherType} onChange={set('otherType')} maxLength={120} required /></Field></div> : null}
-        <Field label="Paid by"><Select value={form.paymentMethod} onChange={set('paymentMethod')}>{EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}</Select></Field>
+        <Field label="Payment method"><Select value={form.paymentMethod} onChange={set('paymentMethod')}>{EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}</Select></Field>
         <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={set('expenseDate')} required /></Field>
+        <div className="sm:col-span-2"><PaidByField propertyId={expense.property?._id || expense.property} method={form.paymentMethod} value={form.paidBy} onChange={(paidBy) => setForm((f) => ({ ...f, paidBy }))} current={payer} /></div>
         <div className="sm:col-span-2"><Field label="Paid to / where"><Input value={form.paidTo} onChange={set('paidTo')} maxLength={120} /></Field></div>
         <div className="sm:col-span-2"><Field label="Description"><Textarea value={form.description} onChange={set('description')} maxLength={500} /></Field></div>
       </form>
@@ -63,7 +76,7 @@ export function ExpenseDetailPage() {
   const [open, setOpen] = useState(null)
   const query = useQuery({ queryKey: ['expense', expenseId], queryFn: () => expenseApi.get(expenseId) })
   const e = query.data
-  const refresh = () => ['expense', 'expenses', 'expense-summary', 'expense-report'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
+  const refresh = () => ['expense', 'expenses', 'expense-summary', 'expense-report', 'expense-payer-names'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
   const voidExp = useMutation({
     mutationFn: () => expenseApi.void(expenseId, { reason }),
     onSuccess: () => { toast.success('Expense voided.'); setOpen(null); refresh() },
@@ -87,6 +100,7 @@ export function ExpenseDetailPage() {
         <p className="font-display text-3xl">{formatINR(e.amount)}</p>
         <p>{words(e.category)} · {words(e.paymentMethod)}</p>
         <p>{nameOf(e.property)} · {formatDate(e.expenseDate)}</p>
+        <p>{e.paymentMethod === 'CASH' ? 'Cash spent by' : 'Paid by'}: <strong>{e.paidByName || 'Not written'}</strong></p>
         <p>Paid to / where: <strong>{e.paidTo || '—'}</strong></p>
         <p>{e.description || '—'}</p>
         <p className="text-sm text-ink-600">Added by {e.recordedBy?.name || '—'} · {formatDateTime(e.createdAt)}</p>

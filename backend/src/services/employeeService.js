@@ -8,6 +8,7 @@ import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { calculatePayroll } from './payrollCalculator.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { resolvePayer } from './expensePayerService.js'
 import { recordChange } from './changeLogService.js'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -224,10 +225,11 @@ export const createAdjustment = async ({ user, data }) => {
   if (!employee) throw fail('Employee not found.', 404)
   await assertPayroll(user, employee.property)
   if (data.date > todayText()) throw fail('The date cannot be after today.', 400)
-  const { employeeId, paymentMethod, ...rest } = data
+  const { employeeId, paymentMethod, paidBy, ...rest } = data
   const month = data.month || data.date.slice(0, 7)
   const paid = await Payroll.exists({ employee: employeeId, month, status: 'PAID' })
   if (paid && data.type !== 'ADVANCE') throw fail(`${employee.name}'s salary for ${month} is already paid. Put this in a later month.`, 409)
+  const payer = data.type === 'ADVANCE' ? await resolvePayer({ user, propertyId: employee.property, method: paymentMethod || 'CASH', paidBy }) : null
   const adjustment = await PayrollAdjustment.create({
     ...rest, organization: user.organization, property: employee.property, employee: employeeId,
     month, createdBy: user._id, paymentMethod: data.type === 'ADVANCE' ? paymentMethod || 'CASH' : null,
@@ -237,7 +239,7 @@ export const createAdjustment = async ({ user, data }) => {
     const expense = await Expense.create({
       organization: user.organization, property: employee.property, category: 'SALARY', source: 'PAYROLL', paidTo: employee.name, amount: data.amount,
       paymentMethod: adjustment.paymentMethod, expenseDate: new Date(`${data.date}T00:00:00+05:30`),
-      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`, recordedBy: user._id,
+      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`, recordedBy: user._id, ...payer,
     })
     adjustment.expense = expense._id
     await adjustment.save()
@@ -346,7 +348,7 @@ export const getPayroll = async ({ user, payrollId }) => {
 }
 
 // Marks a salary as paid: settles advances / bonuses / deductions and records the money as a SALARY expense.
-export const payPayroll = async ({ user, payrollId, method, reference, paidOn }) => {
+export const payPayroll = async ({ user, payrollId, method, reference, paidOn, paidBy }) => {
   const payroll = await Payroll.findOne({ _id: payrollId, organization: user.organization }).populate('employee', 'name')
   if (!payroll) throw fail('Salary record not found.', 404)
   await assertPayroll(user, payroll.property)
@@ -354,6 +356,7 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn })
   if (paidOn && paidOn > todayText()) throw fail('The paid date cannot be after today.', 400)
 
   const date = paidOn || todayText()
+  const payer = await resolvePayer({ user, propertyId: payroll.property, method, paidBy })
 
   // Take back advances, oldest first, up to the amount shown on the slip.
   let toRecover = payroll.advanceRecovered
@@ -375,7 +378,7 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn })
     ? await Expense.create({
         organization: payroll.organization, property: payroll.property, category: 'SALARY', source: 'PAYROLL', paidTo: payroll.employee.name, amount: Math.round(payroll.netPay),
         paymentMethod: method === 'OTHER' ? 'OTHER' : method, expenseDate: new Date(`${date}T00:00:00+05:30`),
-        description: `Salary - ${payroll.employee.name} - ${payroll.month}`, recordedBy: user._id,
+        description: `Salary - ${payroll.employee.name} - ${payroll.month}`, recordedBy: user._id, ...payer,
       })
     : null
 

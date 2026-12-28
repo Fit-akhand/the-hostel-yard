@@ -16,6 +16,7 @@ import { Modal } from '../../components/modals/Modal'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { DueList, securityRow } from '../../components/money/DueList'
 import { RemindModal } from '../../components/money/RemindModal'
+import { PaidByField, usePayers } from '../../components/money/PaidByField'
 import { PaymentRow } from '../../components/money/PaymentRows'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
@@ -26,7 +27,7 @@ import { attachPaymentPhoto, PhotoAttach } from '../../components/money/PaymentP
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { ExpenseSummary } from './ExpenseSummary'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
-import { EXPENSE_CATEGORIES, EXPENSE_METHODS, expenseWords as words } from '../../utils/expenses'
+import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isOnlineMethod, expenseWords as words } from '../../utils/expenses'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
@@ -491,9 +492,9 @@ export function PaymentDetailPage() {
 
 
 // A month of expenses, one block per day with that day's total.
-function DailyExpenses({ propertyId, category }) {
+function DailyExpenses({ propertyId, category, paidBy }) {
   const [month, setMonth] = useState(todayIndia().slice(0, 7))
-  const params = { month, ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}) }
+  const params = { month, ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}), ...(paidBy ? { paidBy } : {}) }
   const query = useQuery({ queryKey: ['expense-summary', params], queryFn: () => expenseApi.summary(params), placeholderData: (previous) => previous })
   const data = query.data
 
@@ -519,7 +520,7 @@ function DailyExpenses({ propertyId, category }) {
                 {day.items.map((e) => (
                   <li key={e._id}>
                     <Link to={`/expenses/${e._id}`} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm hover:text-brand">
-                      <span className="min-w-0 flex-1 basis-48">{words(e.category)}{e.description ? ` · ${e.description}` : ''}<span className="block text-xs text-ink-500">{e.paidTo ? `To ${e.paidTo} · ` : ''}{nameOf(e.property)} · {words(e.paymentMethod)} · added by {e.recordedBy?.name || '—'}</span></span>
+                      <span className="min-w-0 flex-1 basis-48">{words(e.category)}{e.description ? ` · ${e.description}` : ''}<span className="block text-xs text-ink-500">{e.paidTo ? `To ${e.paidTo} · ` : ''}{nameOf(e.property)} · {words(e.paymentMethod)}{e.paidByName ? <> · paid by <strong className="font-semibold text-ink-700">{e.paidByName}</strong></> : null} · added by {e.recordedBy?.name || '—'}</span></span>
                       <span className="ml-auto shrink-0">{formatINR(e.amount)}</span>
                     </Link>
                   </li>
@@ -539,10 +540,12 @@ export function ExpenseListPage() {
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
   const [category, setCategory] = useState('')
   const [view, setView] = useState('DAILY')
+  const [paidBy, setPaidBy] = useState('')
+  const names = useQuery({ queryKey: ['expense-payer-names'], queryFn: expenseApi.payerNames })
   const query = useQuery({
     enabled: view === 'ALL',
-    queryKey: ['expenses', { propertyId, category }],
-    queryFn: () => expenseApi.list({ ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}) }),
+    queryKey: ['expenses', { propertyId, category, paidBy }],
+    queryFn: () => expenseApi.list({ ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}), ...(paidBy ? { paidBy } : {}) }),
   })
   return (
     <div>
@@ -552,12 +555,19 @@ export function ExpenseListPage() {
       />
       <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'DAILY', label: 'Day by day' }, { id: 'SUMMARY', label: 'Summary' }, { id: 'ALL', label: 'All entries' }]} /></div>
       {view !== 'SUMMARY' ? (
-        <Select className="mb-4 max-w-xs" aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">All categories</option>
-          {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
-        </Select>
+        <div className="mb-4 grid max-w-xl grid-cols-2 gap-2.5">
+          <Select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">All categories</option>
+            {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{words(c)}</option>)}
+          </Select>
+          <Select aria-label="Paid by" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+            <option value="">Paid by anyone</option>
+            {(names.data?.names || []).map((name) => <option key={name} value={name}>{name}</option>)}
+            <option value="NONE">Not written</option>
+          </Select>
+        </div>
       ) : null}
-      {view === 'SUMMARY' ? <ExpenseSummary propertyId={propertyId} /> : view === 'DAILY' ? <DailyExpenses propertyId={propertyId} category={category} /> : <DataTable
+      {view === 'SUMMARY' ? <ExpenseSummary propertyId={propertyId} /> : view === 'DAILY' ? <DailyExpenses propertyId={propertyId} category={category} paidBy={paidBy} /> : <DataTable
         loading={query.isLoading}
         error={query.error}
         rows={query.data || []}
@@ -567,6 +577,7 @@ export function ExpenseListPage() {
           { key: 'amount', header: 'Amount', phone: 'value', render: (e) => formatINR(e.amount) },
           { key: 'category', header: 'Category', phone: 'title', render: (e) => words(e.category) },
           { key: 'paidTo', header: 'Paid to', phone: 'fact', render: (e) => e.paidTo || '—' },
+          { key: 'paidBy', header: 'Paid by', phone: 'fact', render: (e) => e.paidByName || 'Not written' },
           { key: 'property', header: 'Property', phone: 'sub', render: (e) => nameOf(e.property) },
           { key: 'addedBy', header: 'Added by', render: (e) => e.recordedBy?.name || '—' },
           { key: 'expenseDate', header: 'Date', phone: 'sub', render: (e) => formatDate(e.expenseDate) },
@@ -587,13 +598,16 @@ export function ExpenseFormPage() {
     amount: '',
     paymentMethod: 'UPI',
     expenseDate: toInputDate(new Date()),
+    paidBy: '',
     paidTo: '',
     description: '',
   })
+  const payers = usePayers(form.propertyId)
+  const qc = useQueryClient()
   const [error, setError] = useState('')
   const mutation = useMutation({
-    mutationFn: () => expenseApi.create({ ...form, amount: Number(form.amount) }),
-    onSuccess: (e) => { toast.success('Expense recorded successfully.'); navigate(`/expenses/${e._id}`) },
+    mutationFn: () => expenseApi.create({ ...form, paidBy: isOnlineMethod(form.paymentMethod) ? null : form.paidBy, amount: Number(form.amount) }),
+    onSuccess: (e) => { toast.success('Expense recorded successfully.'); qc.invalidateQueries({ queryKey: ['expense-payer-names'] }); navigate(`/expenses/${e._id}`) },
     onError: (e) => setError(e.message),
   })
   const [step, setStep] = useState(1)
@@ -618,7 +632,7 @@ export function ExpenseFormPage() {
         {step === 1 ? (
           <div className="grid gap-4">
             <Field label="Property" required>
-              <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value })} required>
+              <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, paidBy: '' })} required>
                 <option value="">Select</option>
                 {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
               </Select>
@@ -643,6 +657,7 @@ export function ExpenseFormPage() {
                 {EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}
               </Select>
             </Field>
+            <PaidByField propertyId={form.propertyId} method={form.paymentMethod} value={form.paidBy} onChange={(paidBy) => setForm((f) => ({ ...f, paidBy }))} />
             <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
             <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
             <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
@@ -654,13 +669,14 @@ export function ExpenseFormPage() {
             {row('Category', form.category === 'OTHER' && form.otherType ? form.otherType : words(form.category))}
             {row('Amount', formatINR(Number(form.amount || 0)))}
             {row('Payment method', words(form.paymentMethod))}
+            {row(form.paymentMethod === 'CASH' ? 'Cash spent by' : 'Paid by', isOnlineMethod(form.paymentMethod) ? payers.data?.onlineName : payers.data?.people.find((p) => p.key === form.paidBy)?.name)}
             {row('Date', formatDate(form.expenseDate))}
             {row('Paid to', form.paidTo)}
             {row('Description', form.description)}
           </div>
         ) : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <div className="sticky bottom-0 -mx-1 flex gap-3 bg-surface/95 px-1 py-3 backdrop-blur">
+        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-1 flex gap-3 bg-paper/95 px-1 py-3 backdrop-blur lg:bottom-0">
           <Button type="button" variant="secondary" size="lg" onClick={() => (step === 1 ? navigate('/expenses') : setStep(step - 1))}>{step === 1 ? 'Cancel' : 'Back'}</Button>
           <Button type="submit" size="lg" className="flex-1" loading={mutation.isPending}>{onLast ? 'Save expense' : 'Next'}</Button>
         </div>

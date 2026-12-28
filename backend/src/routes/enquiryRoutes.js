@@ -57,8 +57,8 @@ router.post('/:id/referral/apply', validateParams(idParam()), handle(
   { message: 'Reward taken off the rent.' }
 ))
 
-router.post('/:id/referral/pay', validateParams(idParam()), validate(z.object({ method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']) }).strict()), handle(
-  (req) => payReward({ user: req.user, enquiryId: req.params.id, method: req.body.method }),
+router.post('/:id/referral/pay', validateParams(idParam()), validate(z.object({ method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']), paidBy: z.string().trim().max(60).nullable().optional() }).strict()), handle(
+  (req) => payReward({ user: req.user, enquiryId: req.params.id, ...req.body }),
   { message: 'Reward marked as paid.' }
 ))
 

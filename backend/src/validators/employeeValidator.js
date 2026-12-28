@@ -54,6 +54,7 @@ export const createAdjustmentSchema = z.object({
   month: monthText.optional(),
   // How an advance was handed over. Bonuses and deductions are settled with the salary.
   paymentMethod: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).optional(),
+  paidBy: z.string().trim().max(60).nullable().optional(), // a key from GET /expenses/payers
 }).strict()
 
 export const adjustmentListQuerySchema = z.object({ employeeId: id.optional(), month: monthText.optional() })
@@ -64,6 +65,7 @@ export const payrollListQuerySchema = z.object({ month: monthText, propertyId: i
 export const payPayrollSchema = z.object({
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']),
   reference: z.string().trim().max(100).optional().nullable(),
+  paidBy: z.string().trim().max(60).nullable().optional(), // a key from GET /expenses/payers
   paidOn: dateText.optional(),
 }).strict()
 

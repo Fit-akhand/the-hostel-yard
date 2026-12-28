@@ -78,6 +78,12 @@ const expenseSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Whose money it was: the fixed name for online payments, or the person who spent the cash. The name is kept as
+    // it was then. The links are set for a manager (their cash book) or an employee; the owner has neither.
+    paidByName: { type: String, trim: true, maxlength: 120, default: null },
+    paidByUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    paidByEmployee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+
     // Set when Payroll or a referral wrote this expense.
     source: {
       type: String,

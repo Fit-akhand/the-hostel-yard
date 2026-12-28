@@ -2,10 +2,11 @@ import Expense from '../models/Expense.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { byCategory, currentMonth, dayRange, groupByDay, monthRange } from '../utils/moneyDates.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { payerFilter } from './expensePayerService.js'
 import { accessiblePropertyIds, createError } from './access.js'
 
 // One month of expenses, day by day, plus what has been spent today.
-export const getExpenseSummary = async ({ user, month = currentMonth(), propertyId, category }) => {
+export const getExpenseSummary = async ({ user, month = currentMonth(), propertyId, category, paidBy }) => {
   const allowed = (await accessiblePropertyIds(user, PERMISSIONS.VIEW_EXPENSES)).map(String)
   if (propertyId && !allowed.includes(String(propertyId))) throw createError('You are not authorized to view expenses for this property.', 403)
   if (!allowed.length && user.role !== 'BUSINESS_OWNER') throw createError('You are not authorized to view expenses.', 403)
@@ -15,12 +16,13 @@ export const getExpenseSummary = async ({ user, month = currentMonth(), property
     property: propertyId || { $in: allowed },
     status: 'ACTIVE',
     ...(category ? { category } : {}),
+    ...payerFilter(paidBy),
   }
   const between = ({ start, end }) => ({ ...base, expenseDate: { $gte: start, $lt: end } })
 
   const [expenses, todays] = await Promise.all([
     Expense.find(between(monthRange(month)))
-      .select('amount category paymentMethod paidTo description expenseDate property recordedBy')
+      .select('amount category paymentMethod paidTo paidByName description expenseDate property recordedBy')
       .populate('property', 'name')
       .populate('recordedBy', 'name')
       .sort({ expenseDate: -1, createdAt: -1 })

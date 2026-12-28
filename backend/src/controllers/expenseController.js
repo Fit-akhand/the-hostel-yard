@@ -56,6 +56,8 @@ export const getExpenses = async (
           req.query.paymentMethod,
         status:
           req.query.status,
+        paidBy:
+          req.query.paidBy,
         startDate:
           req.query.startDate,
         endDate:

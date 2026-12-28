@@ -10,7 +10,7 @@ describe('cash with managers', { skip: !uri && 'set E2E_MONGO_URI to run' }, () 
   const who = {}
   const ids = {}
   const call = async (as, method, path, body) => {
-    const response = await fetch(`${base}/api/cash${path}`, { method, headers: { cookie: `accessToken=${who[as]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    const response = await fetch(`${base}/api${/^\/(expenses|finance-settings|payroll)/.test(path) ? '' : '/cash'}${path}`, { method, headers: { cookie: `accessToken=${who[as]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
     return { status: response.status, ...(await response.json().catch(() => ({}))) }
   }
   const ok = async (...args) => {
@@ -129,5 +129,76 @@ describe('cash with managers', { skip: !uri && 'set E2E_MONGO_URI to run' }, () 
     // Counting again from today forgets the older days.
     const again = await ok('owner', 'PUT', `/${ids.vikas}/start`, { from: today, amount: 75 })
     assert.deepEqual([again.inHand, again.entries.length], [75, 0])
+  })
+
+  it('names who paid each expense, and takes cash from the manager who spent it', async () => {
+    const everything = ['VIEW_EXPENSES', 'ADD_EXPENSES', 'EDIT_EXPENSES', 'MANAGE_PAYROLL']
+    for (const key of ['asha', 'vikas']) await M.PropertyManagerAssignment.create({ manager: ids[key], property: at.property, assignedBy: ids.owner, permissions: key === 'asha' ? everything : ['VIEW_EXPENSES'], status: 'ACTIVE' })
+    const work = { ...at, designation: 'Cook', salary: 9000, joinDate: '2026-01-01' }
+    const cook = await M.Employee.create({ ...work, name: 'Cook Kaka', phone: '9800000077' })
+    await M.Employee.create([{ ...work, name: 'Vikas on payroll', user: ids.vikas }, { ...work, name: 'Asha by phone', phone: '+91 9100000001' }, { ...work, name: 'Gone', status: 'LEFT' }], { ordered: true })
+    await M.User.updateOne({ _id: ids.asha }, { phone: '919100000001' })
+    const property = String(at.property)
+    const spend = (extra) => ({ propertyId: property, category: 'MILK', amount: 100, paymentMethod: 'CASH', expenseDate: today, ...extra })
+    const add = async (as, extra) => (await ok(as, 'POST', '/expenses', spend(extra))).expense
+    const inHand = async (key) => (await ok('owner', 'GET', `/${ids[key]}`)).inHand
+
+    // Before the owner writes the name, an online expense says nothing instead of a wrong name.
+    assert.equal((await add('asha', { paymentMethod: 'UPI' })).paidByName, null)
+    assert.equal((await call('asha', 'PUT', '/finance-settings', { onlinePayerName: 'Asha' })).status, 403)
+    await ok('owner', 'PUT', '/finance-settings', { onlinePayerName: ' Test Owner ' })
+
+    const payers = await ok('asha', 'GET', `/expenses/payers?propertyId=${property}`)
+    assert.deepEqual(payers.people.map((p) => [p.name, p.role]), [['Test Owner', 'Owner'], ['asha', 'Manager'], ['vikas', 'Manager'], ['Cook Kaka', 'Cook']])
+    assert.deepEqual([payers.onlineName, payers.me], ['Test Owner', `user:${ids.asha}`])
+    assert.equal(JSON.stringify(payers).includes('9800000077'), false, 'names only, no phone numbers')
+    for (const who_ of ['vikas', 'resident']) assert.equal((await call(who_, 'GET', `/expenses/payers?propertyId=${property}`)).status, 403)
+    assert.equal((await call('stranger', 'GET', `/expenses/payers?propertyId=${property}`)).status, 404)
+
+    // Online is always the owner's name, whatever is sent.
+    for (const paymentMethod of ['UPI', 'BANK_TRANSFER', 'CARD']) {
+      const e = await add('asha', { paymentMethod, paidBy: `user:${ids.vikas}` })
+      assert.deepEqual([e.paidByName, e.paidByUser], ['Test Owner', null])
+    }
+    // Cash needs a person from this property.
+    for (const paidBy of ['', null, `user:${ids.stranger}`, `employee:${ids.asha}`, 'x']) assert.equal((await call('asha', 'POST', '/expenses', spend({ paidBy }))).status, 400, String(paidBy))
+
+    const before = { asha: await inHand('asha'), vikas: await inHand('vikas') }
+    const wrong = await add('asha', { amount: 10, paidBy: `user:${ids.vikas}`, paidTo: 'Dairy' })
+    assert.deepEqual([await inHand('asha'), await inHand('vikas')], [before.asha, before.vikas - 10], 'Vikas spent it, Asha only entered it')
+    assert.equal((await ok('vikas', 'GET', `/${ids.vikas}`)).entries[0].about, 'Dairy · entered by asha')
+    await add('asha', { amount: 20, paidBy: 'owner' })
+    assert.equal(await inHand('asha'), before.asha, 'the owner spent their own cash')
+    await add('asha', { amount: 5, paidBy: `employee:${cook._id}` })
+    assert.equal(await inHand('asha'), before.asha - 5, 'the cook was given it by Asha')
+    await add('asha', { amount: 3 }) // an older app version
+    assert.equal(await inHand('asha'), before.asha - 8)
+
+    // Changing it keeps the old name and moves the cash.
+    const edit = async (id, body) => (await ok('asha', 'PUT', `/expenses/${id}`, body)).expense
+    const mended = await edit(wrong._id, { paidBy: `user:${ids.asha}` })
+    assert.deepEqual(mended.history.map((h) => [h.field, h.from, h.to]), [['paidByName', 'vikas', 'asha']])
+    assert.deepEqual([await inHand('asha'), await inHand('vikas')], [before.asha - 18, before.vikas])
+    assert.equal((await edit(wrong._id, { description: 'Milk' })).paidByName, 'asha')
+    assert.deepEqual([(await edit(wrong._id, { paymentMethod: 'UPI' })).paidByName, await inHand('asha')], ['Test Owner', before.asha - 8])
+    assert.equal((await call('asha', 'PUT', `/expenses/${wrong._id}`, { paymentMethod: 'CASH', paidBy: '' })).status, 400)
+    // A new name in the settings does not rewrite what was saved.
+    await ok('owner', 'PUT', '/finance-settings', { onlinePayerName: 'New Owner' })
+    assert.equal((await edit(wrong._id, { paymentMethod: 'UPI', amount: 11 })).paidByName, 'Test Owner')
+
+    // Salary advances follow the same rule.
+    await ok('asha', 'POST', '/payroll/adjustments', { employeeId: String(cook._id), type: 'ADVANCE', amount: 50, date: today, paymentMethod: 'CASH', paidBy: `user:${ids.vikas}` })
+    assert.equal(await inHand('vikas'), before.vikas - 50)
+    assert.equal((await call('asha', 'POST', '/payroll/adjustments', { employeeId: String(cook._id), type: 'ADVANCE', amount: 50, date: today, paymentMethod: 'CASH', paidBy: 'x' })).status, 400)
+
+    // Lists, totals and the filter.
+    const report = await ok('owner', 'GET', `/expenses/report?range=CUSTOM&from=${today}&to=${today}`)
+    assert.equal(report.byPaidBy.reduce((sum, g) => sum + g.total, 0), report.total)
+    assert.equal(report.byPaidBy.find((g) => g.label === 'vikas').total, 50)
+    assert.ok(report.byPaidBy.some((g) => g.label === 'Not written'))
+    assert.deepEqual((await ok('asha', 'GET', '/expenses/payer-names')).names, ['asha', 'Cook Kaka', 'Test Owner', 'vikas'])
+    assert.deepEqual((await ok('asha', 'GET', '/expenses?paidBy=vikas')).expenses.map((e) => e.amount), [50])
+    assert.equal((await ok('asha', 'GET', '/expenses/summary?paidBy=Cook%20Kaka')).total, 5)
+    assert.ok((await ok('owner', 'GET', '/expenses?paidBy=NONE')).expenses.every((e) => !e.paidByName))
   })
 })

@@ -5,6 +5,8 @@ import { attendanceApi, employeeApi, payrollApi, propertyApi } from '../../servi
 import { Badge, Button, Card, Field, Input, PageHeader, SaveBar, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
+import { PaidByField } from '../../components/money/PaidByField'
+import { isOnlineMethod } from '../../utils/expenses'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -167,11 +169,11 @@ export function EmployeeDetailPage() {
   const records = useQuery({ queryKey: ['attendance-month', id, month], queryFn: () => attendanceApi.month({ employeeId: id, month }) })
   const adjustments = useQuery({ queryKey: ['adjustments', id], queryFn: () => payrollApi.adjustments({ employeeId: id }), enabled: owner })
   const [adjOpen, setAdjOpen] = useState(false)
-  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), paymentMethod: 'CASH' })
+  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), paymentMethod: 'CASH', paidBy: '' })
   const [leftOpen, setLeftOpen] = useState(false)
 
   const addAdj = useMutation({
-    mutationFn: () => payrollApi.addAdjustment({ employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date, ...(adj.type === 'ADVANCE' ? { paymentMethod: adj.paymentMethod } : {}) }),
+    mutationFn: () => payrollApi.addAdjustment({ employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date, ...(adj.type === 'ADVANCE' ? { paymentMethod: adj.paymentMethod, ...(isOnlineMethod(adj.paymentMethod) ? {} : { paidBy: adj.paidBy }) } : {}) }),
     onSuccess: () => { toast.success('Entry added.'); setAdjOpen(false); setAdj({ ...adj, amount: '', reason: '' }); qc.invalidateQueries({ queryKey: ['adjustments', id] }) },
     onError: (e) => toast.error(e.message),
   })
@@ -276,13 +278,14 @@ export function EmployeeDetailPage() {
                   <option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="OTHER">Other</option>
                 </Select>
               </Field>
+              <PaidByField propertyId={e.property?._id || e.property} method={adj.paymentMethod} value={adj.paidBy} onChange={(paidBy) => setAdj((a) => ({ ...a, paidBy }))} />
               <p className="rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-600">The advance is saved as a Salary expense today. It is taken back from the next salaries, so the salary paid later is only the rest.</p>
             </>
           ) : null}
           <Field label="Reason"><Input value={adj.reason} onChange={(ev) => setAdj({ ...adj, reason: ev.target.value })} /></Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAdjOpen(false)}>Cancel</Button>
-            <Button loading={addAdj.isPending} disabled={!adj.amount} onClick={() => addAdj.mutate()}>Add</Button>
+            <Button loading={addAdj.isPending} disabled={!adj.amount || (adj.type === 'ADVANCE' && !isOnlineMethod(adj.paymentMethod) && !adj.paidBy)} onClick={() => addAdj.mutate()}>Add</Button>
           </div>
         </div>
       </Modal>

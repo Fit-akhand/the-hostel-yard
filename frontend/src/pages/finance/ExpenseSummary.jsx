@@ -12,14 +12,14 @@ import { formatDate, formatINR } from '../../utils/format'
 
 const RANGES = { THIS_MONTH: 'This month', LAST_MONTH: 'Last month', FINANCIAL_YEAR: 'This financial year', CUSTOM: 'Chosen dates' }
 const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
-const GROUPS = [['byProperty', 'By property'], ['byCategory', 'By category'], ['byPaidTo', 'By paid to'], ['byPerson', 'By who added']]
+const GROUPS = [['byProperty', 'By property'], ['byCategory', 'By category'], ['byPaidTo', 'By paid to'], ['byPaidBy', 'By who paid'], ['byPerson', 'By who added']]
 const label = (key, value) => (key === 'byCategory' ? words(value) : value)
 
 const save = (data) => {
   if (isApp) { toast.error('Excel download is not in the app yet. Open this on the website.'); return }
-  const rows = [['Date', 'Property', 'Category', 'Paid to / where', 'Description', 'Paid by', 'Added by', 'Amount (₹)'],
-    ...data.rows.map((r) => [formatDate(r.date), r.property, words(r.category), r.paidTo, r.description, words(r.method), r.addedBy, r.amount]),
-    ['', '', '', '', '', '', 'Total', data.total]]
+  const rows = [['Date', 'Property', 'Category', 'Paid to / where', 'Description', 'Method', 'Paid by', 'Added by', 'Amount (₹)'],
+    ...data.rows.map((r) => [formatDate(r.date), r.property, words(r.category), r.paidTo, r.description, words(r.method), r.paidBy, r.addedBy, r.amount]),
+    ['', '', '', '', '', '', '', 'Total', data.total]]
   downloadXlsx(`expenses-${data.from}-to-${data.to}`, [
     { name: 'Expenses', rows },
     ...GROUPS.map(([key, title]) => ({ name: title, rows: [[title.replace('By ', ''), 'Entries', 'Amount (₹)'], ...data[key].map((g) => [label(key, g.label), g.count, g.total])] })),
@@ -79,7 +79,7 @@ export function ExpenseSummary({ propertyId }) {
               <Card className="p-4 md:overflow-x-auto">
                 {/* On a phone each entry is a small block, so nothing has to be dragged sideways. Wide screens and print get the table. */}
                 <table className="block w-full text-sm md:table md:min-w-[640px] print:table">
-                  <thead className="hidden md:table-header-group print:table-header-group"><tr className="text-left text-ink-500">{['Date', 'Property', 'Category', 'Paid to / where', 'Added by', 'Amount'].map((h) => <th key={h} className="py-1.5 pr-3 font-medium last:text-right">{h}</th>)}</tr></thead>
+                  <thead className="hidden md:table-header-group print:table-header-group"><tr className="text-left text-ink-500">{['Date', 'Property', 'Category', 'Paid to / where', 'Paid by', 'Added by', 'Amount'].map((h) => <th key={h} className="py-1.5 pr-3 font-medium last:text-right">{h}</th>)}</tr></thead>
                   <tbody className="block md:table-row-group print:table-row-group">
                     {data.rows.map((r) => (
                       <tr key={r._id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-t border-line py-2 align-top first:border-t-0 md:table-row md:py-0 md:first:border-t print:table-row">
@@ -87,6 +87,7 @@ export function ExpenseSummary({ propertyId }) {
                         <td className="col-span-2 text-ink-600 md:table-cell md:py-1.5 md:pr-3 md:text-inherit print:table-cell">{r.property}</td>
                         <td className="col-span-2 text-ink-600 md:table-cell md:py-1.5 md:pr-3 md:text-inherit print:table-cell">{words(r.category)}</td>
                         <td className="col-span-2 md:table-cell md:py-1.5 md:pr-3 print:table-cell">{r.paidTo || '—'}{r.description ? <span className="block text-xs text-ink-500">{r.description}</span> : null}</td>
+                        <td className="col-span-2 text-ink-600 md:table-cell md:py-1.5 md:pr-3 md:text-inherit print:table-cell"><span className="md:hidden print:hidden">Paid by </span>{r.paidBy}<span className="text-xs text-ink-500"> · {words(r.method)}</span></td>
                         <td className="col-span-2 text-xs text-ink-500 md:table-cell md:py-1.5 md:pr-3 md:text-sm md:text-inherit print:table-cell"><span className="md:hidden print:hidden">Added by </span>{r.addedBy}</td>
                         <td className="col-start-2 row-start-1 text-right font-semibold md:table-cell md:py-1.5 md:font-normal print:table-cell">{formatINR(r.amount)}</td>
                       </tr>

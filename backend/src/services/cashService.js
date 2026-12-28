@@ -44,8 +44,13 @@ const entriesFor = async (organization, starts) => {
     // After move-in the token is already part of the rent and the security.
     Booking.find({ organization, status: { $ne: 'COMPLETED' }, $or: [{ 'receipts.recordedBy': mine }, { cancelledBy: mine }] })
       .select('receipts refund cancelledBy guest tenant').populate('tenant', 'name').lean(),
-    Expense.find({ organization, recordedBy: mine, paymentMethod: 'CASH', status: 'ACTIVE', expenseDate: since })
-      .select('amount expenseDate recordedBy category paidTo description').lean(),
+    // Cash leaves the manager who spent it, whoever entered it. When an employee spent it, or nobody was named,
+    // it came out of the hands of whoever entered it. What the owner spent is no manager's cash.
+    Expense.find({
+      organization, paymentMethod: 'CASH', status: 'ACTIVE', expenseDate: since,
+      $or: [{ paidByUser: mine }, { recordedBy: mine, paidByUser: null, $or: [{ paidByName: null }, { paidByEmployee: { $ne: null } }] }],
+    })
+      .select('amount expenseDate recordedBy paidByUser category paidTo description').populate('recordedBy', 'name').lean(),
   ])
 
   const add = (user, day, kind, amount, about) => {
@@ -72,7 +77,11 @@ const entriesFor = async (organization, starts) => {
     for (const r of b.receipts) if (r.method === 'CASH') add(r.recordedBy, r.receivedOn, 'BOOKING', r.amount, name)
     if (b.refund?.method === 'CASH' && b.refund.amount) add(b.cancelledBy, b.refund.on, 'BOOKING_BACK', -b.refund.amount, name)
   }
-  for (const e of expenses) add(e.recordedBy, dayOf(e.expenseDate), 'EXPENSE', -e.amount, e.paidTo || e.description || e.category)
+  for (const e of expenses) {
+    const spender = e.paidByUser || e.recordedBy
+    const about = e.paidTo || e.description || e.category
+    add(spender, dayOf(e.expenseDate), 'EXPENSE', -e.amount, id(spender) === id(e.recordedBy) ? about : `${about} · entered by ${e.recordedBy?.name || 'someone else'}`)
+  }
   return result
 }
 

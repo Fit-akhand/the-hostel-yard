@@ -1,5 +1,6 @@
 import Expense from '../models/Expense.js'
 import { LINKED_MESSAGE, linkedTo, recordEdit } from './expenseRecordService.js'
+import { editedPayer, payerFilter, resolvePayer } from './expensePayerService.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
@@ -151,6 +152,7 @@ export const createExpense = async ({
     paymentMethod,
     expenseDate,
     paidTo,
+    paidBy,
     description,
     receiptUrl,
   } = expenseData
@@ -166,6 +168,8 @@ export const createExpense = async ({
     permission:
       PERMISSIONS.ADD_EXPENSES,
   })
+
+  const payer = await resolvePayer({ user, propertyId, method: paymentMethod, paidBy })
 
   const expense =
     await Expense.create({
@@ -188,6 +192,8 @@ export const createExpense = async ({
 
       paidTo:
         paidTo || null,
+
+      ...payer,
 
       description:
         description || null,
@@ -214,6 +220,7 @@ export const getExpenses = async ({
   category,
   paymentMethod,
   status,
+  paidBy,
   startDate,
   endDate,
 }) => {
@@ -227,6 +234,7 @@ export const getExpenses = async ({
   const filter = {
     organization:
       user.organization,
+    ...payerFilter(paidBy),
   }
 
   if (propertyId) {
@@ -537,7 +545,14 @@ export const updateExpense = async ({
     throw createError(LINKED_MESSAGE[linked], 409)
   }
 
+  const payer = await editedPayer({
+    user, expense, method: changes.paymentMethod, paidBy: expenseData.paidBy,
+    touched: changes.paymentMethod !== undefined || expenseData.paidBy !== undefined,
+  })
+  if (payer) changes.paidByName = payer.paidByName
+
   recordEdit(expense, user, changes)
+  if (payer) Object.assign(expense, payer)
   Object.assign(expense, changes)
 
   await expense.save()

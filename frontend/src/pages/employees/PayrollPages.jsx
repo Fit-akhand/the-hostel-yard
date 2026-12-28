@@ -5,6 +5,8 @@ import { payrollApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
+import { PaidByField } from '../../components/money/PaidByField'
+import { isOnlineMethod } from '../../utils/expenses'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -59,7 +61,7 @@ export function PayrollPage() {
   const [search] = useSearchParams()
   const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(search.get('month') || '') ? search.get('month') : thisMonth())
   const [payTarget, setPayTarget] = useState(null)
-  const [pay, setPay] = useState({ method: 'BANK_TRANSFER', reference: '', paidOn: todayText() })
+  const [pay, setPay] = useState({ method: 'BANK_TRANSFER', reference: '', paidOn: todayText(), paidBy: '' })
   const params = { month, ...(current ? { propertyId: current } : {}) }
   const query = useQuery({ queryKey: ['payroll', params], queryFn: () => payrollApi.list(params) })
   const rows = asArray(query.data?.payrolls)
@@ -74,7 +76,7 @@ export function PayrollPage() {
     onError: (e) => toast.error(e.message),
   })
   const markPaid = useMutation({
-    mutationFn: () => payrollApi.pay(payTarget._id, { method: pay.method, reference: pay.reference || null, paidOn: pay.paidOn }),
+    mutationFn: () => payrollApi.pay(payTarget._id, { method: pay.method, reference: pay.reference || null, paidOn: pay.paidOn, ...(isOnlineMethod(pay.method) ? {} : { paidBy: pay.paidBy }) }),
     onSuccess: () => {
       toast.success('Salary marked as paid and added to expenses.')
       setPayTarget(null)
@@ -121,7 +123,7 @@ export function PayrollPage() {
               <div className="flex items-center gap-2 text-sm md:justify-end md:gap-3">
                 <Link to={`/payroll/${p._id}`} className={TAP} onClick={(e) => e.stopPropagation()}>Slip</Link>
                 {p.status === 'PAID' && whatsappTo(p.employee?.phone) ? <a href={slipLink(p)} target="_blank" rel="noreferrer" className={TAP} onClick={(e) => e.stopPropagation()}>WhatsApp</a> : null}
-                {p.status === 'DRAFT' ? <button type="button" className={`${TAP} font-semibold`} onClick={(e) => { e.stopPropagation(); setPayTarget(p) }}>Pay</button> : null}
+                {p.status === 'DRAFT' ? <button type="button" className={`${TAP} font-semibold`} onClick={(e) => { e.stopPropagation(); setPay((old) => ({ ...old, paidBy: '' })); setPayTarget(p) }}>Pay</button> : null}
               </div>
             ),
           },
@@ -135,16 +137,17 @@ export function PayrollPage() {
           {month === thisMonth() ? (
             <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">{monthLabel(month)} is not over yet. Days still to come count as worked for a monthly salary, so paying now pays the whole month.</p>
           ) : null}
-          <Field label="Paid by">
+          <Field label="Payment method">
             <Select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
               <option value="BANK_TRANSFER">Bank transfer</option><option value="UPI">UPI</option><option value="CASH">Cash</option><option value="OTHER">Other</option>
             </Select>
           </Field>
+          {payTarget ? <PaidByField key={payTarget._id} propertyId={payTarget.property?._id || payTarget.property} method={pay.method} value={pay.paidBy} onChange={(paidBy) => setPay((p) => ({ ...p, paidBy }))} /> : null}
           <Field label="Reference (optional)"><Input value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></Field>
           <Field label="Paid on"><Input type="date" value={pay.paidOn} max={todayText()} onChange={(e) => setPay({ ...pay, paidOn: e.target.value })} /></Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setPayTarget(null)}>Cancel</Button>
-            <Button loading={markPaid.isPending} onClick={() => markPaid.mutate()}>Mark as paid</Button>
+            <Button loading={markPaid.isPending} disabled={!isOnlineMethod(pay.method) && !pay.paidBy} onClick={() => markPaid.mutate()}>Mark as paid</Button>
           </div>
         </div>
       </Modal>

@@ -19,7 +19,7 @@ export const getExpenseReport = async ({ user, range = 'THIS_MONTH', from, to, p
     status: 'ACTIVE',
     expenseDate: { $gte: period.start, $lt: period.end },
   })
-    .select('amount category paymentMethod paidTo description expenseDate property recordedBy')
+    .select('amount category paymentMethod paidTo paidByName description expenseDate property recordedBy')
     .populate('property', 'name')
     .populate('recordedBy', 'name')
     .sort({ expenseDate: 1, createdAt: 1 })
@@ -27,7 +27,7 @@ export const getExpenseReport = async ({ user, range = 'THIS_MONTH', from, to, p
 
   const rows = expenses.map((e) => ({
     _id: e._id, date: todayInIndia(e.expenseDate), property: e.property?.name || '—', category: e.category,
-    paidTo: e.paidTo || '', description: e.description || '', method: e.paymentMethod, addedBy: e.recordedBy?.name || '—', amount: e.amount,
+    paidTo: e.paidTo || '', description: e.description || '', method: e.paymentMethod, paidBy: e.paidByName || 'Not written', addedBy: e.recordedBy?.name || '—', amount: e.amount,
   }))
   return {
     range, from: period.from, to: period.to,
@@ -36,6 +36,7 @@ export const getExpenseReport = async ({ user, range = 'THIS_MONTH', from, to, p
     byCategory: totalsBy(rows, (r) => r.category),
     // The same name typed with different capitals is one payee.
     byPaidTo: totalsBy(rows, (r) => r.paidTo.trim().replace(/\s+/g, ' ') || 'Not written', (name) => name.toLowerCase()),
+    byPaidBy: totalsBy(rows, (r) => r.paidBy),
     byPerson: totalsBy(rows, (r) => r.addedBy),
     rows,
   }

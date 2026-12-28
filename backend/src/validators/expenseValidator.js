@@ -31,6 +31,9 @@ export const propertyIdParamSchema = z.object({
     ),
 })
 
+// Who paid: a key from GET /expenses/payers.
+const paidBy = z.string().trim().max(60).nullable().optional()
+
 // --------------------------------------------------
 // CREATE EXPENSE
 // --------------------------------------------------
@@ -79,6 +82,8 @@ export const createExpenseSchema = z.object({
   expenseDate: z.coerce.date().refine(notInFuture, FUTURE),
 
   paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
+
+  paidBy,
 
   description: z
     .string()
@@ -154,6 +159,8 @@ export const updateExpenseSchema = z
     expenseDate: z.coerce.date().refine(notInFuture, FUTURE).optional(),
 
     paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
+
+    paidBy,
 
     description: z
       .string()
@@ -251,6 +258,9 @@ export const expenseListQuerySchema = z.object({
       'VOIDED',
     ])
     .optional(),
+
+  // A name from GET /expenses/payer-names, or NONE for entries without one.
+  paidBy: z.string().trim().max(120).optional(),
 
   startDate: z.coerce.date().optional(),
 

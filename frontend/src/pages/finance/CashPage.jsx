@@ -144,7 +144,7 @@ function Everyone() {
   const total = books.reduce((sum, b) => sum + (b.inHand || 0), 0)
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Cash with managers" description="Worked out from the cash payments and expenses each manager has entered." />
+      <PageHeader title="Cash with managers" description="Worked out from the cash each manager has taken and spent in the app." />
       {!books.length ? <Card className="p-6 text-sm text-ink-600">You have no managers yet.</Card> : null}
       <div className="grid gap-4">
         {books.flatMap((b) => b.toConfirm.map((h) => <ToConfirm key={h._id} handover={h} name={b.user.name} />))}

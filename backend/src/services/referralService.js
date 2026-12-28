@@ -1,3 +1,4 @@
+import { resolvePayer } from './expensePayerService.js'
 import Enquiry from '../models/Enquiry.js'
 import Expense from '../models/Expense.js'
 import Payment from '../models/Payment.js'
@@ -164,17 +165,18 @@ export const applyToRent = async ({ user, enquiryId }) => {
 }
 
 // A referrer who is not getting rent off is paid directly; it is recorded as an expense.
-export const payReward = async ({ user, enquiryId, method }) => {
+export const payReward = async ({ user, enquiryId, method, paidBy }) => {
   const lead = await loadEarned(user, enquiryId)
   if (!(await mayGive(user, lead.property))) throw createError('Only the owner or a manager who verifies payments can give a reward.', 403)
   await checkPropertyAccess({ user, propertyId: lead.property, permission: PERMISSIONS.ADD_EXPENSES })
+  const payer = await resolvePayer({ user, propertyId: lead.property, method, paidBy })
 
   const amount = lead.referral.reward - lead.referral.applied
   await reserve(lead, amount)
   try {
     const expense = await Expense.create({
       organization: user.organization, property: lead.property, category: 'MARKETING', amount, paymentMethod: method,
-      expenseDate: new Date(todayInIndia()), description: `Referral reward to ${lead.referral.name} for ${lead.name}`.slice(0, 500), recordedBy: user._id, source: 'REFERRAL', paidTo: lead.referral.name,
+      expenseDate: new Date(todayInIndia()), description: `Referral reward to ${lead.referral.name} for ${lead.name}`.slice(0, 500), recordedBy: user._id, source: 'REFERRAL', paidTo: lead.referral.name, ...payer,
     })
     await remember(lead, { amount, kind: 'PAID_OUT', method, expense: expense._id, by: user._id, byName: user.name })
     return { applied: amount, remaining: 0 }

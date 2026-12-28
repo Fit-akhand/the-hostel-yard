@@ -27,6 +27,7 @@ import {
 import { getExpenseSummary } from '../services/expenseSummaryService.js'
 import { handle, objectId } from '../utils/http.js'
 
+import { listPayerNames, listPayers } from '../services/expensePayerService.js'
 import { getExpenseReport } from '../services/expenseReportService.js'
 import { RANGES } from '../utils/expensePeriods.js'
 
@@ -45,6 +46,10 @@ router.get(
   getExpenses
 )
 
+// Who can be chosen as "Paid by" for this property, and the names used so far.
+router.get('/payers', protect, validateQuery(z.object({ propertyId: objectId })), handle((req) => listPayers({ user: req.user, ...req.validatedQuery })))
+router.get('/payer-names', protect, handle((req) => listPayerNames(req.user)))
+
 // One month, day by day. Declared before '/:expenseId' so "summary" is not read as an id.
 router.get(
   '/summary',
@@ -53,6 +58,7 @@ router.get(
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.').optional(),
     propertyId: objectId.optional(),
     category: expenseListQuerySchema.shape.category,
+    paidBy: expenseListQuerySchema.shape.paidBy,
   })),
   handle((req) => getExpenseSummary({ user: req.user, ...req.validatedQuery }))
 )

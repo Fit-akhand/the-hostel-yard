@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { enquiryApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Select, TableSkeleton } from '../ui'
 import { METHODS } from '../money/MoneyFields'
+import { PaidByField } from '../money/PaidByField'
+import { isOnlineMethod } from '../../utils/expenses'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -18,13 +20,14 @@ export const REFERRAL_STATE = {
 
 function ReferralCard({ item, onDone }) {
   const [method, setMethod] = useState('CASH')
+  const [paidBy, setPaidBy] = useState('')
   const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
   const apply = useMutation({
     mutationFn: () => enquiryApi.applyReferral(item._id),
     onSuccess: (r) => { toast.success(`${formatINR(r.applied)} taken off the rent.${r.remaining ? ` ${formatINR(r.remaining)} is left for later.` : ''}`); onDone() },
     onError: fail,
   })
-  const pay = useMutation({ mutationFn: () => enquiryApi.payReferral(item._id, { method }), onSuccess: () => { toast.success('Marked as paid and added to expenses.'); onDone() }, onError: fail })
+  const pay = useMutation({ mutationFn: () => enquiryApi.payReferral(item._id, { method, ...(isOnlineMethod(method) ? {} : { paidBy }) }), onSuccess: () => { toast.success('Marked as paid and added to expenses.'); onDone() }, onError: fail })
   const left = item.reward - item.applied
   const [label, tone] = REFERRAL_STATE[item.state] || [item.state, 'neutral']
 
@@ -55,9 +58,10 @@ function ReferralCard({ item, onDone }) {
         </div>
       ) : null}
       {item.canGive && !item.referrer.tenantId ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <Select className="w-auto" aria-label="Paid by" value={method} onChange={(e) => setMethod(e.target.value)}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
-          <Button size="sm" loading={pay.isPending} onClick={() => { if (window.confirm(`Have you paid ${formatINR(left)} to ${item.referrer.name}?`)) pay.mutate() }}>Mark {formatINR(left)} as paid</Button>
+        <div className="grid max-w-sm gap-3">
+          <Select aria-label="Payment method" value={method} onChange={(e) => setMethod(e.target.value)}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
+          <PaidByField propertyId={item.property?._id || item.property} method={method} value={paidBy} onChange={setPaidBy} />
+          <Button size="sm" loading={pay.isPending} disabled={!isOnlineMethod(method) && !paidBy} onClick={() => { if (window.confirm(`Have you paid ${formatINR(left)} to ${item.referrer.name}?`)) pay.mutate() }}>Mark {formatINR(left)} as paid</Button>
         </div>
       ) : null}
       {item.state === 'DUE' && !item.canGive ? <p className="text-sm text-ink-600">The owner or a manager gives this reward.</p> : null}
