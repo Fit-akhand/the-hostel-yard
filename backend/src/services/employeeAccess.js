@@ -1,6 +1,7 @@
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { propertiesOfManager } from './managerEmployeeService.js'
 
 export const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
 
@@ -24,6 +25,21 @@ export const assertAccess = async (user, propertyId, { write = false } = {}) => 
     if (assignment?.permissions.some((p) => enough.includes(p))) return property
   }
   throw fail('You do not have permission to do this.', 403)
+}
+
+// A manager's own record is kept at one property, but anyone who sees the team of another property they look after may open it.
+export const assertSee = async (user, employee) => {
+  const home = employee.property?._id || employee.property
+  try {
+    return await assertAccess(user, home)
+  } catch (error) {
+    if (error.statusCode !== 403 || !employee.user) throw error
+    for (const other of await propertiesOfManager(employee.user)) {
+      const property = await assertAccess(user, other).catch(() => null)
+      if (property) return property
+    }
+    throw error
+  }
 }
 
 // Address, ID and documents are personal: only for those who may also change them.

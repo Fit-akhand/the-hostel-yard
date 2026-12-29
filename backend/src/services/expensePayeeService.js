@@ -4,6 +4,7 @@ import Payroll from '../models/Payroll.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { inProperties } from './managerEmployeeService.js'
 import { checkPropertyAccess, createError } from './access.js'
 
 const runsSalaries = async (user, property) => user.role === 'BUSINESS_OWNER'
@@ -14,8 +15,8 @@ const runsSalaries = async (user, property) => user.role === 'BUSINESS_OWNER'
 export const listPayees = async ({ user, propertyId }) => {
   await checkPropertyAccess({ user, propertyId, permission: [PERMISSIONS.ADD_EXPENSES, PERMISSIONS.EDIT_EXPENSES] })
   const canAdd = await runsSalaries(user, propertyId)
-  const people = await Employee.find({ organization: user.organization, property: propertyId }).select('name designation status').sort({ status: 1, name: 1 }).lean()
-  const drafts = canAdd ? await Payroll.find({ employee: { $in: people.map((p) => p._id) }, status: 'DRAFT', netPay: { $gt: 0 } }).select('employee month netPay').sort({ month: 1 }).lean() : []
+  const people = await Employee.find({ organization: user.organization, ...(await inProperties([propertyId])) }).select('name designation status').sort({ status: 1, name: 1 }).lean()
+  const drafts = canAdd ? await Payroll.find({ property: propertyId, employee: { $in: people.map((p) => p._id) }, status: 'DRAFT', netPay: { $gt: 0 } }).select('employee month netPay').sort({ month: 1 }).lean() : []
   return {
     canAdd,
     employees: people.map((p) => ({
@@ -34,7 +35,7 @@ export const checkSalaryMonth = (month, day) => {
 
 // The fields to save on a Salary expense.
 export const resolvePayee = async ({ user, propertyId, employeeId }) => {
-  const employee = employeeId && await Employee.findOne({ _id: employeeId, organization: user.organization, property: propertyId }).select('name').lean()
+  const employee = employeeId && await Employee.findOne({ _id: employeeId, organization: user.organization, ...(await inProperties([propertyId])) }).select('name').lean()
   if (!employee) throw createError('Choose the employee this salary is for. If you cannot see the list, update the app.', 400)
   return { paidTo: employee.name, paidToEmployee: employee._id }
 }

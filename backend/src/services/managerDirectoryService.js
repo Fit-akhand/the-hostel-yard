@@ -1,3 +1,4 @@
+import { listManagerAsEmployee } from './managerEmployeeService.js'
 import User from '../models/User.js'
 import Property from '../models/Property.js'
 import ManagerInvitation from '../models/ManagerInvitation.js'
@@ -81,6 +82,7 @@ export const assignManagerToProperty = async ({ owner, managerId, propertyId, pe
   } else {
     await PropertyManagerAssignment.create({ manager: manager._id, property: propertyId, assignedBy: owner._id, permissions })
   }
+  await listManagerAsEmployee({ manager, propertyId })
   return getManager({ owner, managerId })
 }
 

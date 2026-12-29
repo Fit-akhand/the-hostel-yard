@@ -3,7 +3,7 @@
 import Employee from '../models/Employee.js'
 import { recordChange } from './changeLogService.js'
 import { deleteKycFile, saveKycFile } from './kycStorage.js'
-import { assertAccess, canKeepPapers, fail } from './employeeAccess.js'
+import { assertAccess, assertSee, canKeepPapers, fail } from './employeeAccess.js'
 
 export const DOCUMENTS = { AADHAAR_FRONT: 'Aadhaar card, front', AADHAAR_BACK: 'Aadhaar card, back', PAN: 'PAN card', POLICE: 'Police verification', OTHER: 'Other document' }
 const MOST = 15
@@ -11,7 +11,8 @@ const MOST = 15
 const load = async (user, employeeId, { write = true } = {}) => {
   const employee = await Employee.findOne({ _id: employeeId, organization: user.organization }).select('+photo +documents')
   if (!employee) throw fail('Employee not found.', 404)
-  await assertAccess(user, employee.property, { write })
+  if (write) await assertAccess(user, employee.property, { write })
+  else await assertSee(user, employee)
   if (!employee.documents) employee.documents = [] // someone with no papers yet
   return employee
 }

@@ -192,6 +192,35 @@ describe('cash with managers', { skip: !uri && 'set E2E_MONGO_URI to run' }, () 
     await M.Property.deleteOne({ _id: mine._id })
   })
 
+  it('shows a manager in Employees by themselves, once, at every property they look after', async () => {
+    const { assignManagerToProperty } = await import('../src/services/managerDirectoryService.js')
+    const owner = await M.User.findById(ids.owner)
+    const place = (name) => M.Property.create({ organization: at.organization, name, type: 'PG', address: '4 Test Road', city: 'Gurugram', state: 'Haryana', pincode: '122001' })
+    const [first, second] = [await place('First house'), await place('Second house')]
+    const boss = await M.User.create({ name: 'Mira Test', phone: '9100000077', role: 'PROPERTY_MANAGER', organization: at.organization, status: 'ACTIVE', passwordHash: 'x' })
+    const assign = (property) => assignManagerToProperty({ owner, managerId: boss._id, propertyId: property._id, permissions: ['VIEW_STAFF'] })
+    await assign(first); await Promise.all([assign(second), assign(first)])
+    const [mira, ...more] = await M.Employee.find({ user: boss._id }).lean()
+    assert.deepEqual([more.length, mira.name, mira.designation, mira.salary, String(mira.property), mira.joinDate], [0, 'Mira Test', 'Manager', null, String(first._id), today])
+    // vikas runs salaries at the second house only: sees Mira there, may pay there, sees no pay of the first house.
+    await M.PropertyManagerAssignment.create({ manager: ids.vikas, property: second._id, assignedBy: ids.owner, permissions: ['MANAGE_PAYROLL', 'ADD_EXPENSES'], status: 'ACTIVE' })
+    const seen = (await ok('vikas', 'GET', `/employees?propertyId=${second._id}`)).employees
+    assert.deepEqual(seen.map((e) => [e.name, 'salary' in e]), [['Mira Test', false]])
+    const one = (await ok('vikas', 'GET', `/employees/${mira._id}`)).employee
+    assert.deepEqual([one.canEdit, 'salary' in one], [false, false])
+    assert.equal((await call('vikas', 'PUT', `/employees/${mira._id}`, { salary: 1 })).status, 403)
+    assert.equal((await call('stranger', 'GET', `/employees/${mira._id}`)).status >= 400, true)
+    assert.deepEqual((await ok('vikas', 'GET', `/expenses/employees?propertyId=${second._id}`)).employees.map((e) => e.name), ['Mira Test'])
+    const paid = await call('vikas', 'POST', '/expenses', { propertyId: String(second._id), category: 'SALARY', amount: 10, paymentMethod: 'UPI', expenseDate: new Date().toISOString(), employeeId: String(mira._id), salaryMonth: today.slice(0, 7) })
+    assert.deepEqual([paid.status, paid.data.expense.paidTo], [201, 'Mira Test'])
+    // The salary itself is made at the first house only.
+    await ok('owner', 'PUT', `/employees/${mira._id}`, { salary: 100 })
+    for (const property of [first, second]) await ok('owner', 'POST', '/payroll/generate', { month: today.slice(0, 7), propertyId: String(property._id) })
+    assert.equal(await M.Payroll.countDocuments({ employee: mira._id }), 1)
+    for (const name of ['Employee', 'PropertyManagerAssignment', 'Expense', 'Payroll']) await M[name].deleteMany({ property: { $in: [first._id, second._id] } })
+    await M.User.deleteOne({ _id: boss._id }); await M.Property.deleteMany({ _id: { $in: [first._id, second._id] } })
+  })
+
   it('asks which employee a salary was for', async () => {
     const other = at.property
     const mine = await M.Property.create({ organization: at.organization, name: 'Pay house', type: 'PG', address: '2 Test Road', city: 'Gurugram', state: 'Haryana', pincode: '122001' })

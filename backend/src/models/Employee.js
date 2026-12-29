@@ -45,4 +45,7 @@ const employeeSchema = new mongoose.Schema(
   { timestamps: true }
 )
 
+// One record per manager, however many properties they look after.
+employeeSchema.index({ organization: 1, user: 1 }, { unique: true, partialFilterExpression: { user: { $type: 'objectId' } } })
+
 export default mongoose.model('Employee', employeeSchema)

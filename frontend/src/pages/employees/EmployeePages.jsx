@@ -22,7 +22,7 @@ import { PERMISSIONS } from '../../config/permissions'
 
 // Adding employees and anything about salary needs the salary permission (the owner always has it).
 const runsSalaries = (user) => can(user, PERMISSIONS.MANAGE_PAYROLL)
-const payLabel = (e) => (e.salary == null ? 'Not confirmed' : e.payType === 'DAILY' ? `${formatINR(e.salary)} / day` : `${formatINR(e.salary)} / month`)
+const payLabel = (e) => (!('salary' in e) ? '—' : e.salary == null ? 'Not confirmed' : e.payType === 'DAILY' ? `${formatINR(e.salary)} / day` : `${formatINR(e.salary)} / month`)
 
 function usePropertyChoice() {
   const current = usePropertyStore((s) => s.currentPropertyId)
@@ -50,7 +50,7 @@ export function EmployeeListPage() {
     <div>
       <PageHeader
         title="Employees"
-        description="Cooks, guards, cleaners and everyone else on your payroll. They do not need to sign in. To let someone use the app, invite them under Managers."
+        description="Cooks, guards, cleaners and everyone else on your payroll. Managers come here by themselves. To let someone use the app, invite them under Managers."
         actions={showPay ? <Link to="/employees/new"><Button>Add employee</Button></Link> : null}
       />
       <div className="mb-4 max-w-xs">

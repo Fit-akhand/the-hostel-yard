@@ -11,8 +11,9 @@ import { todayInIndia } from '../utils/passRules.js'
 import { resolvePayer } from './expensePayerService.js'
 import { recordChange } from './changeLogService.js'
 import { assertOpenDays } from './monthLock.js'
-import { assertAccess, canKeepPapers, fail, isOwner } from './employeeAccess.js'
+import { assertAccess, assertSee, canKeepPapers, fail, isOwner } from './employeeAccess.js'
 import { listPapers } from './employeePapersService.js'
+import { inProperties } from './managerEmployeeService.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => todayInIndia()
@@ -76,7 +77,7 @@ const withId = ({ idNumber, ...rest }) => (idNumber ? { ...rest, idLast4: idNumb
 export const listEmployees = async ({ user, propertyId, status }) => {
   const properties = await visibleProperties(user, propertyId)
   const filter = { organization: user.organization }
-  if (properties) filter.property = { $in: properties }
+  if (properties) Object.assign(filter, await inProperties(properties))
   if (status) filter.status = status
   const rows = await Employee.find(filter).select(PERSONAL.map((k) => `-${k}`).join(' ')).populate('property', 'name').sort({ status: 1, name: 1 })
   const allowed = await payrollProperties(user)
@@ -86,7 +87,7 @@ export const listEmployees = async ({ user, propertyId, status }) => {
 export const getEmployee = async ({ user, employeeId }) => {
   const employee = await Employee.findOne({ _id: employeeId, organization: user.organization }).populate('property', 'name')
   if (!employee) throw fail('Employee not found.', 404)
-  await assertAccess(user, employee.property._id)
+  await assertSee(user, employee)
   const documents = await listPapers({ user, employee })
   const seen = hideSalary(employee, user, await payrollProperties(user))
   const row = seen.toObject ? seen.toObject() : seen
