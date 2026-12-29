@@ -15,6 +15,8 @@ import { currentMonth, monthRange } from '../utils/moneyDates.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { createError, isOwner } from './access.js'
 import { bankSummary } from './bankService.js'
+import { assertOpenDays } from './monthLock.js'
+import { closingSummary } from './monthService.js'
 import { booksFor } from './cashService.js'
 import { createNotifications } from './notificationService.js'
 
@@ -33,14 +35,14 @@ export const scopeOf = async (user) => {
   const me = await Accountant.findOne({ user: user._id, organization: user.organization, status: 'ACTIVE' }).select('properties').lean()
   return (me?.properties || []).map(id)
 }
-const narrowed = (scope, propertyId) => {
+export const narrowed = (scope, propertyId) => {
   if (!propertyId) return scope
   if (!scope.includes(String(propertyId))) throw createError('This property is not in your list.', 403)
   return [String(propertyId)]
 }
 
-const ownerOf = async (organization) => (await Organization.findById(organization).select('owner').lean())?.owner || null
-const tell = (recipients, user, title, message, page, property = null) =>
+export const ownerOf = async (organization) => (await Organization.findById(organization).select('owner').lean())?.owner || null
+export const tell = (recipients, user, title, message, page, property = null) =>
   createNotifications({ recipients: [...new Set(recipients.filter(Boolean).map(id))].filter((r) => r !== id(user)), organization: user.organization, property, type: 'GENERAL', title, message, data: { page }, createdBy: user._id })
     .catch((error) => console.error('[accounts] could not notify:', error.message))
 
@@ -62,7 +64,7 @@ const checkState = (expense, check) => {
   }
 }
 
-const monthExpenses = async (user, { month = currentMonth(), propertyId }) => {
+export const monthExpenses = async (user, { month = currentMonth(), propertyId }) => {
   const properties = narrowed(await scopeOf(user), propertyId)
   const { start, end } = monthRange(month)
   const all = await Expense.find({ organization: user.organization, property: { $in: properties }, expenseDate: { $gte: start, $lt: end } })
@@ -173,6 +175,7 @@ export const checkExpenses = async ({ user, entries }) => {
 export const uncheckExpense = async ({ user, expenseId }) => {
   onlyAccountant(user)
   const expense = await oneExpense(user, expenseId)
+  await assertOpenDays(expense.property._id, [expense.expenseDate])
   await AccountCheck.deleteOne({ kind: 'EXPENSE', entry: expense._id })
   return { checked: false }
 }
@@ -281,6 +284,7 @@ export const askQuestion = async ({ user, kind, expenseId, lineId, userId, prope
   if (kind === 'EXPENSE') {
     const expense = await oneExpense(user, expenseId)
     if (viewOnly(expense)) throw createError(BEFORE_START(), 409)
+    await assertOpenDays(expense.property._id, [expense.expenseDate])
     // One talk per entry: asking again adds to the one that is not settled.
     const going = await AccountQuestion.findOneAndUpdate({ kind, entry: expense._id, status: { $ne: 'CLOSED' } }, { $push: { messages: said }, $set: { status: 'OPEN' } }, { returnDocument: 'after' })
     const person = expense.recordedBy?.role === 'PROPERTY_MANAGER' && expense.recordedBy.status === 'ACTIVE' ? expense.recordedBy : null
@@ -334,11 +338,12 @@ export const closeQuestion = async ({ user, questionId }) => {
 export const getHome = async ({ user, month, propertyId }) => {
   const scope = await scopeOf(user)
   narrowed(scope, propertyId)
-  const [rows, cash, questions, bank, properties] = await Promise.all([
+  const [rows, cash, questions, bank, closing, properties] = await Promise.all([
     monthExpenses(user, { month, propertyId }),
     listCashToCount({ user, propertyId }),
     listQuestions({ user }),
     bankSummary({ user, month, propertyId }),
+    closingSummary({ user, propertyId }),
     Property.find({ _id: { $in: scope } }).select('name').sort({ name: 1 }).lean(),
   ])
   const counted = cash.filter((c) => c.start)
@@ -348,6 +353,7 @@ export const getHome = async ({ user, month, propertyId }) => {
     properties,
     expenses: totals(rows),
     bank,
+    closing,
     cash: {
       people: counted.length, notStarted: cash.length - counted.length, due: counted.filter((c) => c.due).length,
       inHand: counted.reduce((total, c) => total + c.inHand, 0), different: counted.filter((c) => c.last?.difference).length,

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { Banknote, CheckCircle2, Landmark, SearchX, CircleHelp, Copy, FileText, Hash, Receipt } from 'lucide-react'
+import { Banknote, CalendarCheck, CheckCircle2, Landmark, SearchX, CircleHelp, Copy, FileText, Hash, Receipt } from 'lucide-react'
 import { accountsApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, TableSkeleton } from '../../components/ui'
 import { Greeting, Line, Panel, Stat } from '../../components/dashboard/parts'
@@ -92,6 +92,14 @@ export function AccountsHomePage() {
                 </ul>
               ) : <p className="text-sm text-ink-600">{d.bank ? `No bank statement for ${monthLabel(d.month)} yet.` : accountant ? 'The owner has not added a bank account yet.' : 'Add your bank accounts to match the statement.'}</p>}
             </Panel>
+            {d.closing ? (
+              <Panel title="Month end" to="/accounts/month">
+                <ul>
+                  {!accountant && d.closing.waiting ? <Line to={`/accounts/month?month=${d.closing.waitingMonth}`} icon={CalendarCheck} tone="orange" title="Waiting for your approval" sub={monthLabel(d.closing.waitingMonth)} value={d.closing.waiting} /> : null}
+                  <Line to={`/accounts/month?month=${d.closing.month}`} icon={CalendarCheck} tone="green" title={`${monthLabel(d.closing.month)} closed`} sub={d.closing.sent ? `${d.closing.sent} waiting for approval` : 'Properties'} value={`${d.closing.closed} of ${d.closing.properties}`} />
+                </ul>
+              </Panel>
+            ) : null}
             <Panel title="Cash" to="/accounts/cash">
               <ul>
                 <Line icon={Banknote} tone="teal" title="Managers whose cash is counted" value={d.cash.people} />

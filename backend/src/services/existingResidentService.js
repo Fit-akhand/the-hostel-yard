@@ -11,6 +11,7 @@ import { checkPropertyAccess, createError } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { localPhone } from './bookingService.js'
 import { recordChange } from './changeLogService.js'
+import { assertOpenDays } from './monthLock.js'
 import { statusFor } from './paymentCorrectionService.js'
 import { missingPersonDetails } from '../utils/licenceRules.js'
 import { agreementEndDay, rentCycleFor } from '../utils/agreementDates.js'
@@ -87,6 +88,7 @@ export const addExistingResident = async ({ user, data }) => {
   const moveIn = new Date(data.moveInDate)
   const undo = []
   try {
+    if (data.security) await assertOpenDays(propertyId, [data.security.receivedOn])
     const taken = await Bed.findOneAndUpdate({ _id: bed._id, status: 'AVAILABLE' }, { $set: { status: 'OCCUPIED' } })
     if (!taken) throw createError('That bed has just been taken. Pick another one.', 409)
     undo.push(() => Bed.updateOne({ _id: bed._id }, { $set: { status: 'AVAILABLE' } }))

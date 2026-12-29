@@ -8,6 +8,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { advanceBalance, planAdvanceUse } from '../utils/advanceRules.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { checkPropertyAccess, createError, isOwner, notifyTenantInApp, startOfDay, tenantForUser } from './access.js'
+import { assertOpenDays } from './monthLock.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { referenceUsedElsewhere } from './transactionReferences.js'
 
@@ -121,6 +122,7 @@ export const recordAdvance = async ({ user, tenantId, data }) => {
   const tenant = await findTenant(user, tenantId)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 400)
   if (data.receivedOn > todayInIndia()) throw createError('The date cannot be in the future.', 400)
+  await assertOpenDays(tenant.property, [data.receivedOn])
   const reference = data.reference?.trim().toUpperCase() || null
   if (data.method !== 'CASH' && !reference) throw createError('Enter the transaction number.', 400)
   if (reference && data.method !== 'CASH') {
@@ -199,6 +201,8 @@ export const updateAdvance = async ({ user, id, data }) => {
   const from = shape(advance)
   const to = shape({ ...next, receivedOn: next.receivedOn })
   if (JSON.stringify(from) === JSON.stringify(to)) throw createError('Nothing was changed.', 400)
+  const moneyChanged = ['amount', 'method', 'receivedOn'].some((key) => from[key] !== to[key])
+  await assertOpenDays(advance.property, [...(moneyChanged ? [advance.receivedOn, next.receivedOn] : []), ...(repay ? advance.applications.map((a) => a.at) : [])])
   if (repay) await takeBack(advance._id)
   const saved = await AdvanceRent.findOneAndUpdate(
     { _id: advance._id, status: 'ACTIVE', ...(repay ? { used: 0 } : { used: advance.used }), refunded: advance.refunded },
@@ -233,6 +237,7 @@ export const cancelAdvance = async ({ user, id, reason }) => {
   const advance = await findAdvance(user, id)
   if (advance.status !== 'ACTIVE') throw createError('This entry was already deleted.', 409)
   if (advance.refunded > 0) throw createError('Part of this advance was given back, so it cannot be deleted.', 409)
+  await assertOpenDays(advance.property, [advance.receivedOn, ...advance.applications.map((a) => a.at)])
   if (advance.used > 0 || advance.applications.length) await takeBack(advance._id)
   const saved = await AdvanceRent.findOneAndUpdate(
     { _id: advance._id, status: 'ACTIVE', used: 0, refunded: 0 },

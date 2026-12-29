@@ -2,9 +2,11 @@ import mongoose from 'mongoose'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { paymentDay } from '../utils/monthRules.js'
 import { checkPropertyAccess, createError, isOwner, startOfDay } from './access.js'
 import { applyAdvancesFor } from './advanceService.js'
 import { DEPOSIT_NOTE } from './depositService.js'
+import { assertOpenDays } from './monthLock.js'
 import { referenceUsedElsewhere } from './transactionReferences.js'
 
 // Puts a wrongly entered rent payment right. The month's rent is recalculated in the same step, and what
@@ -37,6 +39,7 @@ const apply = async ({ user, paymentId, reason, change }) => {
       const due = await RentDue.findOne({ _id: payment.rentDue, organization: user.organization }).session(session)
       if (!due) throw createError('The rent month of this payment was not found.', 404)
 
+      await assertOpenDays(payment.property, [paymentDay(payment), change.paymentDate])
       const before = snapshot(payment, due.billingMonth)
       let target = due
       const counted = payment.status === 'VERIFIED' ? payment.amount : 0

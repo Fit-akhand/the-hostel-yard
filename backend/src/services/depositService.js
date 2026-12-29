@@ -5,13 +5,15 @@ import Payment from '../models/Payment.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { DEPOSIT_NOTE } from '../utils/monthRules.js'
 import { inTransaction } from '../utils/transaction.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { recordChange } from './changeLogService.js'
+import { assertOpenDays } from './monthLock.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
 // Marks rent paid out of a deposit, so it is not edited as if it were money received.
-export const DEPOSIT_NOTE = 'Adjusted from security deposit'
+export { DEPOSIT_NOTE }
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
 
@@ -54,6 +56,7 @@ export const saveDeposit = async ({ user, tenantId, data }) => {
   await assertAccess(user, tenant.property, true)
   const existing = await Deposit.findOne({ tenant: tenantId })
   if (existing?.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
+  if (!existing || ['amount', 'receivedOn', 'method'].some((key) => data[key] !== undefined && data[key] !== existing[key])) await assertOpenDays(existing?.property || tenant.property, [existing?.receivedOn, data.receivedOn])
   if (existing) {
     // Not once it has been settled, even a moment ago.
     const saved = await Deposit.findOneAndUpdate({ _id: existing._id, status: 'HELD' }, { $set: data }, { returnDocument: 'after', runValidators: true })
@@ -112,6 +115,7 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
   await assertAccess(user, tenant.property, true)
   if (tenant.status === 'ACTIVE') throw fail('Start the notice period (or move the tenant out) before settling the deposit.', 409)
 
+  await assertOpenDays(tenant.property, [settledOn])
   // The rent payments, the bills and the security are saved together, so settling twice at once cuts the rent once.
   const { deposit, result } = await inTransaction((session) => settleInside({ session, user, tenant, deductions, refundMethod, settledOn, keepSecurity }))
   await recordChange({ user, area: 'TENANT', property: tenant.property, action: `Settled the security: ₹${result.refundAmount} to refund, ₹${result.forfeited} forfeited, ₹${result.rentAdjusted} adjusted against rent.` }).catch(() => {})

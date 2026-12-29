@@ -1,12 +1,14 @@
 import Expense from '../models/Expense.js'
 import { LINKED_MESSAGE, linkedTo, recordEdit } from './expenseRecordService.js'
 import { accountOf } from './accountsService.js'
+import { assertOpenDays } from './monthLock.js'
 import { editedPayer, payerFilter, resolvePayer } from './expensePayerService.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
 
 import { PERMISSIONS } from '../constants/permissions.js'
+import { versionOf } from '../utils/accountRules.js'
 
 // --------------------------------------------------
 // ERROR
@@ -171,6 +173,7 @@ export const createExpense = async ({
       PERMISSIONS.ADD_EXPENSES,
   })
 
+  await assertOpenDays(propertyId, [expenseDate])
   const payer = await resolvePayer({ user, propertyId, method: paymentMethod, paidBy })
 
   const expense =
@@ -557,9 +560,12 @@ export const updateExpense = async ({
   })
   if (payer) changes.paidByName = payer.paidByName
 
+  const before = { version: versionOf(expense), day: expense.expenseDate }
   recordEdit(expense, user, changes)
   if (payer) Object.assign(expense, payer)
   Object.assign(expense, changes)
+  // A missing transaction number or note may still be added to a closed month. Its money may not change.
+  if (versionOf(expense) !== before.version) await assertOpenDays(expense.property, [before.day, expense.expenseDate])
 
   await expense.save()
 
@@ -615,6 +621,7 @@ export const voidExpense = async ({
 
   const linked = await linkedTo(expense)
   if (linked) throw createError(LINKED_MESSAGE[linked], 409)
+  await assertOpenDays(expense.property, [expense.expenseDate])
 
   expense.history.push({ field: 'status', from: 'ACTIVE', to: 'VOIDED', by: user._id, byName: user.name })
 

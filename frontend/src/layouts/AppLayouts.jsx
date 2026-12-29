@@ -187,6 +187,7 @@ function NavIcon({ item }) {
 
   if (label.includes('dashboard')) return <LayoutDashboard {...props} />
   if (label === 'cash') return <Banknote {...props} />
+  if (label === 'month end') return <CalendarCheck {...props} />
   if (label.includes('question')) return <MessageSquareWarning {...props} />
   if (label.includes('accountant')) return <UserCog {...props} />
   if (label.includes('accounts')) return <BadgeCheck {...props} />
@@ -878,7 +879,7 @@ export function DashboardLayout() {
 
   const tabs = accountant ? ACCOUNTANT_TABS : STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)
   // Lists and figures can be of one property; a single record or a form cannot.
-  const switcher = properties.length > 1 && (location.pathname.split('/').filter(Boolean).length === 1 || ['/accounts/expenses', '/accounts/cash', '/accounts/bank'].includes(location.pathname))
+  const switcher = properties.length > 1 && (location.pathname.split('/').filter(Boolean).length === 1 || ['/accounts/expenses', '/accounts/cash', '/accounts/bank', '/accounts/month'].includes(location.pathname))
 
   const crumbs = location.pathname
     .split('/')

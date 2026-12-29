@@ -4,6 +4,7 @@ import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import * as bank from '../services/bankService.js'
 import * as svc from '../services/accountsService.js'
+import * as months from '../services/monthService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { handle, idParam, objectId } from '../utils/http.js'
 
@@ -54,6 +55,19 @@ router.post('/bank/lines/:id/link', byId, validate(z.object({ keys: z.array(z.st
 router.post('/bank/lines/:id/explain', byId, validate(z.object({ reason: z.string().max(30), note: z.string().trim().max(200).optional() }).strict()
   .refine((b) => b.reason !== 'OTHER' || (b.note || '').length >= 3, { path: ['note'], message: 'Write what it was.' })), handle((req) => bank.explainLine({ user: req.user, lineId: req.params.id, ...req.body }), { message: 'Saved.' }))
 router.post('/bank/lines/:id/reset', byId, handle((req) => bank.resetLine({ user: req.user, lineId: req.params.id }), { message: 'Taken back.' }))
+
+const byMonth = validateParams(z.object({ month: month.unwrap() }))
+const moved = (note) => validate(z.object({ propertyIds: z.array(objectId).min(1).max(100), note }).strict())
+const step = (path, run, note, message) => router.post(`/months/:month/${path}`, byMonth, moved(note), handle((req) => run({ user: req.user, month: req.params.month, ...req.body }), { message }))
+const maybeNote = z.string().trim().max(500).optional()
+router.get('/months', validateQuery(z.object({ month, propertyId })), handle((req) => months.listMonth({ user: req.user, ...req.validatedQuery })))
+router.get('/months/:month/export', byMonth, validateQuery(z.object({ propertyId })), handle((req) => months.exportMonth({ user: req.user, month: req.params.month, ...req.validatedQuery })))
+router.get('/months/:month/:propertyId', validateParams(z.object({ month: month.unwrap(), propertyId: objectId })), handle((req) => months.getMonth({ user: req.user, ...req.params })))
+step('send', months.sendMonth, maybeNote, 'Sent to the owner.')
+step('take-back', months.takeBackMonth, maybeNote, 'Taken back.')
+step('approve', months.approveMonth, maybeNote, 'Month closed.')
+step('send-back', months.sendBackMonth, text, 'Sent back.')
+step('reopen', months.reopenMonth, text, 'Opened again.')
 
 router.get('/questions', validateQuery(z.object({ status: z.enum(['OPEN', 'ANSWERED', 'CLOSED']).optional() })), handle((req) => svc.listQuestions({ user: req.user, ...req.validatedQuery })))
 router.post('/questions', validate(z.object({ kind: z.enum(['EXPENSE', 'CASH', 'BANK', 'OTHER']), expenseId: objectId.optional(), lineId: objectId.optional(), userId: objectId.optional(), propertyId, text }).strict()

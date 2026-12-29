@@ -72,6 +72,8 @@ const AccountCashPersonPage = page(() => import('../pages/accounts/AccountsPages
 const AccountQuestionsPage = page(() => import('../pages/accounts/AccountsPages'), 'AccountQuestionsPage')
 const AccountBankPage = page(() => import('../pages/accounts/BankPages'), 'AccountBankPage')
 const AccountBankLinePage = page(() => import('../pages/accounts/BankPages'), 'AccountBankLinePage')
+const AccountMonthPage = page(() => import('../pages/accounts/MonthPages'), 'AccountMonthPage')
+const AccountMonthPropertyPage = page(() => import('../pages/accounts/MonthPages'), 'AccountMonthPropertyPage')
 const AccountantsPage = page(() => import('../pages/team/AccountantsPage'), 'AccountantsPage')
 const ManagerDetailPage = page(() => import('../pages/team/TeamPages'), 'ManagerDetailPage')
 const ManagerInvitePage = page(() => import('../pages/team/TeamPages'), 'ManagerInvitePage')
@@ -217,6 +219,8 @@ export function AppRoutes() {
                 <Route path="/accounts/expenses/:expenseId" element={<AccountExpensePage />} />
                 <Route path="/accounts/bank" element={<AccountBankPage />} />
                 <Route path="/accounts/bank/:lineId" element={<AccountBankLinePage />} />
+                <Route path="/accounts/month" element={<AccountMonthPage />} />
+                <Route path="/accounts/month/:propertyId" element={<AccountMonthPropertyPage />} />
                 <Route path="/accounts/cash" element={<AccountCashPage />} />
                 <Route path="/accounts/cash/:userId" element={<AccountCashPersonPage />} />
               </Route>

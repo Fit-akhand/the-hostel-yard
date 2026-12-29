@@ -9,6 +9,7 @@ import User from '../models/User.js'
 import { notifyPaymentOutcome, notifyPaymentSubmitted } from './eventMessaging.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { applyAdvancesFor } from './advanceService.js'
+import { assertOpenDays } from './monthLock.js'
 import { savePaymentOnce } from './paymentOnce.js'
 import { referenceUsedElsewhere } from './transactionReferences.js'
 import {
@@ -20,6 +21,7 @@ import {
 import StaffAssignment from '../models/StaffAssignment.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { paymentDay } from '../utils/monthRules.js'
 
 
 const createError = (
@@ -362,6 +364,8 @@ export const recordPayment = async ({
     throw error
   }
 
+  await assertOpenDays(rentDue.property, [paymentData.paymentDate])
+
   const reference = paymentData.transactionReference?.trim()
   if (reference && paymentData.method !== 'CASH' && (await referenceUsedElsewhere(rentDue.organization, reference, rentDue.tenant))) {
     throw createError('This transaction number has already been used for another payment.', 409)
@@ -611,6 +615,8 @@ const recordTenantPayment = async ({
   if (paymentData.method === 'BANK_TRANSFER' && !paymentSettings.bank?.accountNumber) {
     throw createError('No bank account is set up for this property.', 400)
   }
+
+  await assertOpenDays(rentDue.property, [paymentData.paymentDate], { resident: true })
 
   // ------------------------------------------------
   // DUPLICATE UTR CHECK
@@ -953,6 +959,8 @@ export const verifyPayment = async ({
       error.statusCode = 409
       throw error
     }
+
+    await assertOpenDays(payment.property, [paymentDay(payment)])
 
     // Mark payment verified.
     payment.status = 'VERIFIED'

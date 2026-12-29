@@ -10,6 +10,7 @@ import { calculatePayroll } from './payrollCalculator.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { resolvePayer } from './expensePayerService.js'
 import { recordChange } from './changeLogService.js'
+import { assertOpenDays } from './monthLock.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => todayInIndia()
@@ -229,6 +230,7 @@ export const createAdjustment = async ({ user, data }) => {
   const month = data.month || data.date.slice(0, 7)
   const paid = await Payroll.exists({ employee: employeeId, month, status: 'PAID' })
   if (paid && data.type !== 'ADVANCE') throw fail(`${employee.name}'s salary for ${month} is already paid. Put this in a later month.`, 409)
+  if (data.type === 'ADVANCE') await assertOpenDays(employee.property, [data.date])
   const payer = data.type === 'ADVANCE' ? await resolvePayer({ user, propertyId: employee.property, method: paymentMethod || 'CASH', paidBy }) : null
   const adjustment = await PayrollAdjustment.create({
     ...rest, organization: user.organization, property: employee.property, employee: employeeId,
@@ -254,6 +256,7 @@ export const deleteAdjustment = async ({ user, adjustmentId }) => {
   if (!adjustment) throw fail('Entry not found.', 404)
   await assertPayroll(user, adjustment.property)
   if (adjustment.status === 'APPLIED' || adjustment.recoveredAmount > 0) throw fail('This entry was already used in a salary and cannot be deleted.', 409)
+  if (adjustment.expense) await assertOpenDays(adjustment.property, [adjustment.date])
   if (adjustment.expense) await Expense.updateOne({ _id: adjustment.expense }, { $set: { status: 'VOIDED' } })
   await adjustment.deleteOne()
   await note(user, adjustment.property, `Removed ${adjustment.type.toLowerCase()} of ${rupees(adjustment.amount)} for ${adjustment.employee?.name || 'an employee'}.`)
@@ -356,6 +359,7 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn, p
   if (paidOn && paidOn > todayText()) throw fail('The paid date cannot be after today.', 400)
 
   const date = paidOn || todayText()
+  await assertOpenDays(payroll.property, [date])
   const payer = await resolvePayer({ user, propertyId: payroll.property, method, paidBy })
 
   // Take back advances, oldest first, up to the amount shown on the slip.
