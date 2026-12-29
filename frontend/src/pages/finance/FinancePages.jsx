@@ -26,6 +26,7 @@ import { useInProperty, usePropertyStore } from '../../store/propertyStore'
 import { attachBill, attachPaymentPhoto, PhotoAttach, PhotoPicker } from '../../components/money/PaymentPhoto'
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { ExpenseSummary } from './ExpenseSummary'
+import { ExpenseBreakdown, OpenTotal } from '../../components/money/ExpenseBreakdown'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isOnlineMethod, expenseWords as words } from '../../utils/expenses'
 import { can } from '../../config/authz'
@@ -494,9 +495,11 @@ export function PaymentDetailPage() {
 // A month of expenses, one block per day with that day's total.
 function DailyExpenses({ propertyId, category, paidBy }) {
   const [month, setMonth] = useState(todayIndia().slice(0, 7))
+  const [open, setOpen] = useState(null)
   const params = { month, ...(propertyId ? { propertyId } : {}), ...(category ? { category } : {}), ...(paidBy ? { paidBy } : {}) }
   const query = useQuery({ queryKey: ['expense-summary', params], queryFn: () => expenseApi.summary(params), placeholderData: (previous) => previous })
   const data = query.data
+  const all = (data?.days || []).flatMap((d) => d.items)
 
   return (
     <div className="grid gap-4">
@@ -507,9 +510,16 @@ function DailyExpenses({ propertyId, category, paidBy }) {
         <>
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <StatCard label="Spent today" value={formatINR(data.today.total)} hint={`${data.today.count} ${data.today.count === 1 ? 'entry' : 'entries'} · ${formatDate(data.today.date)}`} />
-            <StatCard label={`Spent in ${monthLabel(data.month)}`} value={formatINR(data.total)} hint={`${data.count} ${data.count === 1 ? 'entry' : 'entries'}`} />
+            <StatCard label={`Spent in ${monthLabel(data.month)}`} value={formatINR(data.total)} hint={data.count ? <OpenTotal className="font-semibold text-brand" onClick={() => setOpen({ title: `Spent in ${monthLabel(data.month)}`, rows: all })}>See breakdown</OpenTotal> : 'No entries'} />
           </div>
-          {data.byCategory.length ? <div className="flex flex-wrap gap-2">{data.byCategory.map((c) => <Badge key={c.category}>{words(c.category)} {formatINR(c.total)}</Badge>)}</div> : null}
+          {data.byCategory.length ? (
+            <Card className="px-4 py-1">
+              <ul className="divide-y divide-line text-sm">
+                {data.byCategory.map((c) => <li key={c.category}><OpenTotal onClick={() => setOpen({ title: words(c.category), rows: all.filter((e) => e.category === c.category) })}><span className="flex justify-between gap-3"><span>{words(c.category)}</span><span className="tabular font-semibold">{formatINR(c.total)}</span></span></OpenTotal></li>)}
+              </ul>
+            </Card>
+          ) : null}
+          {open ? <ExpenseBreakdown {...open} onClose={() => setOpen(null)} /> : null}
           {data.days.map((day) => (
             <Card key={day.date} className="p-4">
               <div className="flex items-center justify-between gap-3 border-b border-line pb-2">

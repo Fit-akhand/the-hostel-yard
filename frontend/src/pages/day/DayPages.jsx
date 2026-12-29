@@ -7,6 +7,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, 
 import { isApp } from '../../native/platform'
 import { toast } from '../../store/toastStore'
 import { usePropertyStore } from '../../store/propertyStore'
+import { ExpenseBreakdown, OpenTotal } from '../../components/money/ExpenseBreakdown'
 import { cx, formatDate, formatDateTime, formatINR } from '../../utils/format'
 import { plusDays, todayIndia } from '../../utils/dates'
 import { KIND, OUTCOME, SIDE, SOURCE, WAY, WHAT, kindText, saveDay, words } from './dayExcel'
@@ -80,6 +81,7 @@ function CloseForm({ d }) {
 }
 
 function DayView({ day, propertyId }) {
+  const [open, setOpen] = useState(null)
   const query = useQuery({ queryKey: ['day', day, propertyId], queryFn: () => dayApi.one(day, propertyId) })
   if (query.isLoading) return <TableSkeleton rows={6} />
   if (query.isError) return <ErrorState message={query.error.message} onRetry={query.refetch} />
@@ -118,7 +120,8 @@ function DayView({ day, propertyId }) {
       {d.expenses ? (
         <Part title="Expenses" total={d.figures.spent.total} note={waysText(d.figures.spent)}>
           {d.expenses.length ? <>
-            {categories.length > 1 ? <p className="mt-1 text-sm text-ink-700">{categories.map(([c, sum]) => `${words(c)} ${formatINR(sum)}`).join(' · ')}</p> : null}
+            {categories.length > 1 ? <ul className="mt-1 divide-y divide-line border-b border-line text-sm">{categories.map(([c, sum]) => <li key={c}><OpenTotal onClick={() => setOpen({ title: words(c), rows: d.expenses.filter((e) => e.category === c).map((e) => ({ ...e, day: d.day })) })}><span className="flex justify-between gap-3 text-ink-700"><span>{words(c)}</span><span className="tabular font-semibold">{formatINR(sum)}</span></span></OpenTotal></li>)}</ul> : null}
+            {open ? <ExpenseBreakdown {...open} onClose={() => setOpen(null)} /> : null}
             <Lines>{d.expenses.map((e) => <Line key={e._id} to={`/expenses/${e._id}`} title={e.type || words(e.category)} about={about(e.paidTo, e.description, words(e.method), e.paidBy && `paid by ${e.paidBy}`)} amount={e.amount} />)}</Lines>
           </> : <None>No expense entered.</None>}
         </Part>

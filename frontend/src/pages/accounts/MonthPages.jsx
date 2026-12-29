@@ -10,6 +10,7 @@ import { isApp } from '../../native/platform'
 import { toast } from '../../store/toastStore'
 import { usePropertyStore } from '../../store/propertyStore'
 import { cx, formatDate, formatDateTime, formatINR } from '../../utils/format'
+import { ExpenseBreakdown, OpenTotal } from '../../components/money/ExpenseBreakdown'
 import { expenseWords as words } from '../../utils/expenses'
 import { monthLabel } from '../../utils/dates'
 import { MonthSelect, useIsAccountant } from './AccountsPages'
@@ -155,6 +156,7 @@ export function AccountMonthPropertyPage() {
   const month = params.get('month')
   const accountant = useIsAccountant()
   const [step, setStep] = useState(null)
+  const [open, setOpen] = useState(null)
   const query = useQuery({ queryKey: ['accounts', 'month', month, 'one', propertyId], queryFn: () => accountsApi.month(month, propertyId), enabled: Boolean(month) })
   if (!month) return <EmptyState title="Choose a month" action={<Link to="/accounts/month" className="font-semibold text-brand">Month end</Link>} />
   if (query.isLoading) return <TableSkeleton rows={6} />
@@ -192,7 +194,8 @@ export function AccountMonthPropertyPage() {
         {f.kept.security ? <Row label="Security kept" value={f.kept.security} /> : null}
         {f.kept.booking ? <Row label="Booking money kept" value={f.kept.booking} /> : null}
         <Row strong label="Income" value={f.income} />
-        {f.spent.categories.map((c) => <Row key={c.category} label={words(c.category)} value={-c.total} />)}
+        {f.spent.categories.map((c) => <OpenTotal key={c.category} onClick={() => setOpen(c.category)}><Row label={words(c.category)} value={-c.total} /></OpenTotal>)}
+        {open ? <ExpenseBreakdown title={words(open)} queryKey={[d.month, propertyId, open]} load={() => accountsApi.monthExport(d.month, { propertyId }).then((x) => x.expenses.filter((e) => e.category === open))} onClose={() => setOpen(null)} /> : null}
         <Row strong label="Expenses" value={-f.spent.total} />
         <Row strong label="Left" value={f.left} />
       </Part>

@@ -3,10 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertTriangle, BadgeCheck, BedDouble, CheckCircle2, Clock, DoorOpen, Download, FileSignature, FileText, IdCard, IndianRupee, ShieldCheck, Wallet } from 'lucide-react'
-import { propertyApi, reportApi } from '../../services/apis'
+import { expenseApi, propertyApi, reportApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, TableSkeleton, Tabs } from '../../components/ui'
 import { Empty, Panel, Stat } from '../../components/dashboard/parts'
 import { shortINR } from '../../components/dashboard/charts'
+import { ExpenseBreakdown, OpenTotal } from '../../components/money/ExpenseBreakdown'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useThemeStore } from '../../store/themeStore'
 import { useChartColors } from '../../utils/chartColors'
@@ -243,23 +244,27 @@ function Agreements({ data }) {
   )
 }
 
+const lastDay = (month) => new Date(Date.UTC(...month.split('-').map(Number), 0)).toISOString().slice(0, 10)
+
 // One bar per row with its value written out: easy to read on a phone too.
-function Ranking({ rows, money = false }) {
+function Ranking({ rows, money = false, onOpen }) {
   const most = Math.max(...rows.map((r) => r.amount), 1)
   if (!rows.length) return <Empty>Nothing recorded.</Empty>
   return (
     <ul className="grid gap-3">
-      {rows.map((r) => (
-        <li key={r.name}>
-          <p className="mb-1 flex justify-between gap-2 text-sm"><span className="text-ink-700">{words(r.name)}</span><span className="tabular font-bold text-ink-950">{money ? formatINR(r.amount) : r.amount}</span></p>
+      {rows.map((r) => {
+        const line = <span className="mb-1 flex justify-between gap-2 text-sm"><span className="text-ink-700">{words(r.name)}</span><span className="tabular font-bold text-ink-950">{money ? formatINR(r.amount) : r.amount}</span></span>
+        return <li key={r.name}>
+          {onOpen ? <OpenTotal onClick={() => onOpen(r.name)}>{line}</OpenTotal> : line}
           <div className="h-2.5 overflow-hidden rounded-full bg-ink-100" aria-hidden="true"><div className="h-full rounded-full bg-info" style={{ width: `${(r.amount / most) * 100}%` }} /></div>
         </li>
-      ))}
+      })}
     </ul>
   )
 }
 
-function Money({ data, month }) {
+function Money({ data, month, propertyId }) {
+  const [open, setOpen] = useState(null)
   const chart = useChartColors()
   const dark = useThemeStore((s) => s.theme) === 'dark'
   const colors = { rent: dark ? '#3b82f6' : '#2563eb', expenses: '#ea580c' }
@@ -312,9 +317,10 @@ function Money({ data, month }) {
       </Panel>
       <ByProperty title={`By property · ${monthLabel(month)}`} name={`money-by-property-${month}`} rows={data.byProperty} columns={[...('rent' in now ? [['rent', 'Rent', true], ['security', 'Security', true]] : []), ...('expenses' in now ? [['expenses', 'Spent', true]] : [])]} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title={`Spent on · ${monthLabel(month)}`}><Ranking rows={data.byCategory} money /></Panel>
+        <Panel title={`Spent on · ${monthLabel(month)}`}><Ranking rows={data.byCategory} money onOpen={setOpen} /></Panel>
         <Panel title={`Collected by · ${monthLabel(month)}`}><Ranking rows={data.byMethod} money /></Panel>
       </div>
+      {open ? <ExpenseBreakdown title={`${words(open)} · ${monthLabel(month)}`} queryKey={['report', month, propertyId, open]} load={() => expenseApi.report({ range: 'CUSTOM', from: `${month}-01`, to: lastDay(month), ...(propertyId ? { propertyId } : {}) }).then((x) => x.rows.filter((e) => e.category === open))} onClose={() => setOpen(null)} /> : null}
     </div>
   )
 }
@@ -422,7 +428,7 @@ export function ReportsPage() {
             {tab === 'rent' ? <Rent data={data.rent} month={data.month} onMonth={setMonth} /> : null}
             {tab === 'documents' ? <Documents data={data.documents} /> : null}
             {tab === 'agreements' ? <Agreements data={data.agreements} /> : null}
-            {tab === 'money' ? <Money data={data.money} month={data.month} /> : null}
+            {tab === 'money' ? <Money data={data.money} month={data.month} propertyId={propertyId} /> : null}
             {tab === 'beds' ? <Beds beds={data.beds} deposits={data.deposits} /> : null}
             {tab === 'work' ? <Work complaints={data.complaints} funnel={data.funnel} month={data.month} /> : null}
           </div>

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, Printer } from 'lucide-react'
 import { expenseApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Field, Input, Select, StatCard, TableSkeleton } from '../../components/ui'
+import { ExpenseBreakdown, OpenTotal } from '../../components/money/ExpenseBreakdown'
 import { downloadXlsx } from '../../utils/xlsx'
 import { printArea } from '../../utils/print'
 import { isApp } from '../../native/platform'
@@ -14,6 +15,12 @@ const RANGES = { THIS_MONTH: 'This month', LAST_MONTH: 'Last month', FINANCIAL_Y
 const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
 const GROUPS = [['byProperty', 'By property'], ['byCategory', 'By category'], ['byPaidTo', 'By paid to'], ['byPaidBy', 'By who paid'], ['byPerson', 'By who added']]
 const label = (key, value) => (key === 'byCategory' ? words(value) : value)
+// Which entries a line of each list is made of. Names are matched the way the totals are made.
+const plain = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase() || 'not written'
+const IN_GROUP = {
+  byProperty: (r, name) => r.property === name, byCategory: (r, name) => r.category === name, byPaidTo: (r, name) => plain(r.paidTo) === plain(name),
+  byPaidBy: (r, name) => r.paidBy === name, byPerson: (r, name) => r.addedBy === name,
+}
 
 const save = (data) => {
   if (isApp) { toast.error('Excel download is not in the app yet. Open this on the website.'); return }
@@ -29,6 +36,7 @@ const save = (data) => {
 export function ExpenseSummary({ propertyId }) {
   const [range, setRange] = useState('THIS_MONTH')
   const [dates, setDates] = useState({ from: `${todayIndia().slice(0, 7)}-01`, to: todayIndia() })
+  const [open, setOpen] = useState(null)
   const params = { range, ...(range === 'CUSTOM' ? dates : {}), ...(propertyId ? { propertyId } : {}) }
   const ready = range !== 'CUSTOM' || (dates.from && dates.to && dates.from <= dates.to)
   const query = useQuery({ queryKey: ['expense-report', params], queryFn: () => expenseApi.report(params), enabled: Boolean(ready), placeholderData: (previous) => previous })
@@ -55,22 +63,21 @@ export function ExpenseSummary({ propertyId }) {
           </div>
           <div className="print-area grid gap-4">
             <p className="text-sm font-semibold text-ink-950">Expenses from {formatDate(data.from)} to {formatDate(data.to)}</p>
-            <div className="grid gap-3 sm:grid-cols-2"><StatCard label="Total spent" value={formatINR(data.total)} /><StatCard label="Entries" value={data.count} /></div>
+            <div className="grid gap-3 sm:grid-cols-2"><StatCard label="Total spent" value={formatINR(data.total)} hint={data.count ? <OpenTotal className="font-semibold text-brand" onClick={() => setOpen({ title: 'Total spent', rows: data.rows })}>See breakdown</OpenTotal> : null} /><StatCard label="Entries" value={data.count} /></div>
             {!data.count ? <EmptyState title="No expenses in this period" /> : (
               <div className="grid gap-4 md:grid-cols-2">
                 {GROUPS.map(([key, title]) => (
                   <Card key={key} className="p-4">
                     <h2 className="mb-1 font-semibold text-ink-950">{title}</h2>
-                    <table className="w-full text-sm">
-                      <tbody>
-                        {data[key].map((g) => (
-                          <tr key={g.label} className="border-t border-line">
-                            <th scope="row" className="py-1.5 pr-2 text-left font-normal text-ink-800">{label(key, g.label)} <span className="text-xs text-ink-500">({g.count})</span></th>
-                            <td className="py-1.5 text-right font-semibold text-ink-950">{formatINR(g.total)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <ul className="text-sm">
+                      {data[key].map((g) => (
+                        <li key={g.label} className="border-t border-line">
+                          <OpenTotal onClick={() => setOpen({ title: label(key, g.label), rows: data.rows.filter((r) => IN_GROUP[key](r, g.label)) })}>
+                            <span className="flex justify-between gap-2"><span className="min-w-0 break-words text-ink-800">{label(key, g.label)} <span className="text-xs text-ink-500">({g.count})</span></span><span className="shrink-0 font-semibold text-ink-950">{formatINR(g.total)}</span></span>
+                          </OpenTotal>
+                        </li>
+                      ))}
+                    </ul>
                   </Card>
                 ))}
               </div>
@@ -97,6 +104,7 @@ export function ExpenseSummary({ propertyId }) {
               </Card>
             ) : null}
           </div>
+          {open ? <ExpenseBreakdown {...open} onClose={() => setOpen(null)} /> : null}
         </>
       ) : null}
     </div>
