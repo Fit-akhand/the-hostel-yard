@@ -5,6 +5,7 @@ export const ROLES = {
   STAFF: 'STAFF',
   TENANT: 'TENANT',
   ACCOUNTANT: 'ACCOUNTANT',
+  PLATFORM_ADMIN: 'PLATFORM_ADMIN',
 }
 
 export const PERMISSIONS = {

@@ -81,6 +81,7 @@ export const login = async (req, res, next) => {
   }
 }
 
+import { controlFor } from '../services/platformService.js'
 import User from '../models/User.js'
 import Tenant from '../models/Tenant.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
@@ -110,10 +111,12 @@ const serializeUser = (user) => ({
 
 export const getMe = async (req, res, next) => {
   try {
+    // So the app can show the paused screen and hide what is switched off. The admin runs above all this.
+    const platform = req.user.role === 'PLATFORM_ADMIN' || req.user.isDemo ? undefined : await controlFor(req.user.organization)
     res.status(200).json({
       success: true,
       data: {
-        user: { ...serializeUser(req.user), permissions: await managerPermissions(req.user) },
+        user: { ...serializeUser(req.user), permissions: await managerPermissions(req.user), ...(platform ? { platform } : {}) },
       },
     })
   } catch (error) {

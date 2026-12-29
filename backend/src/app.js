@@ -51,6 +51,7 @@ import checklistRoutes from './routes/checklistRoutes.js'
 import cashRoutes from './routes/cashRoutes.js'
 import accountantRoutes from './routes/accountantRoutes.js'
 import accountsRoutes from './routes/accountsRoutes.js'
+import platformRoutes from './routes/platformRoutes.js'
 import changeLogRoutes from './routes/changeLogRoutes.js'
 import { APP_ORIGINS, ignoreAppCookies } from './utils/appClient.js'
 
@@ -284,6 +285,7 @@ app.use('/api/checklists', checklistRoutes)
 app.use('/api/cash', cashRoutes)
 app.use('/api/accountants', accountantRoutes)
 app.use('/api/accounts', accountsRoutes)
+app.use('/api/platform', platformRoutes)
 app.use('/api/deletion-requests', deletionRequestRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)

@@ -45,6 +45,8 @@ const userSchema = new mongoose.Schema(
         'ACCOUNTANT',
         // Look-only support access, created by a script. The owner can switch it off.
         'MAINTENANCE',
+        // The platform admin, above the owner. Made by a script; the owner cannot see or change it.
+        'PLATFORM_ADMIN',
       ],
       required: true,
     },

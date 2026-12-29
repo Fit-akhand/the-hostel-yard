@@ -80,6 +80,7 @@ export function canAccessRoute(user, permission, roles) {
 }
 
 export function homePath(role) {
+  if (role === ROLES.PLATFORM_ADMIN) return '/admin'
   if (role === ROLES.TENANT) return '/tenant'
   if (role === ROLES.ACCOUNTANT) return '/accounts'
 

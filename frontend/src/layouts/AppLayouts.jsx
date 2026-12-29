@@ -185,6 +185,7 @@ function NavIcon({ item }) {
     'aria-hidden': true,
   }
 
+  if (label === 'admin') return <ShieldCheck {...props} />
   if (label.includes('dashboard')) return <LayoutDashboard {...props} />
   if (label === 'cash') return <Banknote {...props} />
   if (label === 'month end') return <CalendarCheck {...props} />

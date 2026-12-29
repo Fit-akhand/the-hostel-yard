@@ -11,6 +11,8 @@ import { accessiblePropertyIds, checkPropertyAccess, createError, isDemoOrganiza
 import { bedStatesFor, createBooking, localPhone } from './bookingService.js'
 import { saveKycFile } from './kycStorage.js'
 import { findPublicListing } from './listingService.js'
+import { controlFor } from './platformService.js'
+import { bookingsClosed } from '../utils/platformRules.js'
 import { effectivePrice } from '../utils/priceRules.js'
 import Property from '../models/Property.js'
 import Room from '../models/Room.js'
@@ -35,6 +37,7 @@ const freeBedCount = async (propertyId, moveInDay, sharing) => {
 export const createPublicReservation = async ({ orgSlug, propertySlug, data, file }) => {
   const { org, listing, property } = await findPublicListing(orgSlug, propertySlug)
   if (await isDemoOrganization(org._id)) throw createError('This is a sample page. Reservations are not taken here.', 403)
+  if (bookingsClosed(await controlFor(org._id))) throw createError('Online reservation is closed right now. Please call us.', 403)
   const offer = await offerFor(property, listing)
   if (!offer) throw createError('Online reservation is not open for this property. Please call us.', 403)
 

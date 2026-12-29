@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthLayout, DashboardLayout, TenantLayout } from '../layouts/AppLayouts'
-import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, TenantAppGate } from './guards'
+import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, SystemGate, TenantAppGate } from './guards'
 import {
   AcceptTenantPage,
   ActivateAccountantPage,
@@ -74,6 +74,7 @@ const AccountBankPage = page(() => import('../pages/accounts/BankPages'), 'Accou
 const AccountBankLinePage = page(() => import('../pages/accounts/BankPages'), 'AccountBankLinePage')
 const AccountMonthPage = page(() => import('../pages/accounts/MonthPages'), 'AccountMonthPage')
 const AccountMonthPropertyPage = page(() => import('../pages/accounts/MonthPages'), 'AccountMonthPropertyPage')
+const AdminPage = page(() => import('../pages/admin/AdminPage'), 'AdminPage')
 const AccountantsPage = page(() => import('../pages/team/AccountantsPage'), 'AccountantsPage')
 const ManagerDetailPage = page(() => import('../pages/team/TeamPages'), 'ManagerDetailPage')
 const ManagerInvitePage = page(() => import('../pages/team/TeamPages'), 'ManagerInvitePage')
@@ -196,8 +197,12 @@ export function AppRoutes() {
         <Route path="/reservation/:token" element={<ReservationStatusPage />} />
 
         <Route element={<ProtectedRoute />}>
+          <Route element={<SystemGate />}>
           <Route element={<StaffAppGate />}>
             <Route element={<DashboardLayout />}>
+              <Route element={<RoleRoute roles={[ROLES.PLATFORM_ADMIN]} />}>
+                <Route path="/admin" element={<AdminPage />} />
+              </Route>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/organization" element={<OrganizationPage />} />
               <Route path="/profile" element={<ProfilePage />} />
@@ -375,6 +380,7 @@ export function AppRoutes() {
               <Route path="/tenant/notifications" element={<TenantNotificationsPage />} />
               <Route path="/tenant/profile" element={<TenantProfilePage />} />
             </Route>
+          </Route>
           </Route>
         </Route>
 

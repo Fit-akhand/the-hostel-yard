@@ -6,6 +6,8 @@ import { sessionIsLive } from '../services/sessionService.js'
 import { asMaintenance } from '../services/maintenanceService.js'
 import { rateLimit } from './rateLimit.js'
 import { accountantMayOpen } from '../utils/accountRules.js'
+import { controlFor } from '../services/platformService.js'
+import { gate } from '../utils/platformRules.js'
 
 // The shared demo is a play area: guests may add, edit and delete made-up data. Only things that reach the
 // outside world (sign-in details, messages, uploads, payment gateway, ID checks, jobs) stay closed.
@@ -58,6 +60,19 @@ export const protect = async (req, res, next) => {
         success: false,
         message: 'Your account is not active.',
       })
+    }
+
+    // The platform admin is above the business and is never stopped by its own paused state.
+    if (user.role === 'PLATFORM_ADMIN') {
+      req.user = user
+      return next()
+    }
+
+    // When the business is paused or a feature is switched off, refuse here, in one place. The platform status
+    // and sign-in stay open (see platformRules), so people can still see why.
+    if (!user.isDemo) {
+      const stop = gate({ control: await controlFor(user.organization), method: req.method, path: req.originalUrl, role: user.role })
+      if (stop) return res.status(stop.status).json({ success: false, message: stop.message })
     }
 
     if (user.role === 'MAINTENANCE') {

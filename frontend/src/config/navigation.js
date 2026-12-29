@@ -2,6 +2,13 @@ import { PERMISSIONS, ROLES } from './permissions'
 
 export const NAV_GROUPS = [
   {
+    id: 'admin',
+    label: 'Admin',
+    items: [
+      { to: '/admin', label: 'Admin', roles: [ROLES.PLATFORM_ADMIN] },
+    ],
+  },
+  {
     id: 'accounts',
     label: 'Accounts',
     items: [

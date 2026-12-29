@@ -665,6 +665,14 @@ export const myGuestApi = {
   cancel: (id) => mutate('post', `/me/guests/${id}/cancel`, {}),
 }
 
+// The platform admin's kill switch. Only the admin account may read or change it; /status is open to any sign-in.
+export const platformApi = {
+  status: () => get('/platform/status'),
+  overview: () => get('/platform'),
+  setSystem: (system, note) => mutate('post', '/platform/system', { system, ...(note ? { note } : {}) }),
+  setFeature: (key, on, note) => mutate('post', '/platform/feature', { key, on, ...(note ? { note } : {}) }),
+}
+
 // No sign-in: the gate QR form, the visitor's pass and the resident's approval link.
 export const publicGuestApi = {
   gate: (code) => get(`/public/visit/${code}`),

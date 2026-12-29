@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { can, hasRole, homePath } from '../config/authz'
 import { ROLES } from '../config/permissions'
+import { SystemPausedPage } from '../pages/admin/AdminPage'
 import { Button, Card } from '../components/ui'
 
 export function PublicOnly() {
@@ -44,6 +45,18 @@ export function StaffAppGate() {
 
   if (user?.role === ROLES.TENANT) {
     return <Navigate to="/tenant" replace />
+  }
+
+  return <Outlet />
+}
+
+// While the business is paused by the platform admin, everyone else sees only the paused screen. The admin
+// (who has no `platform` on their account) passes straight through. Writes are also refused by the server.
+export function SystemGate() {
+  const user = useAuthStore((s) => s.user)
+
+  if (user && user.role !== ROLES.PLATFORM_ADMIN && user.platform?.system === 'OFF') {
+    return <SystemPausedPage />
   }
 
   return <Outlet />
