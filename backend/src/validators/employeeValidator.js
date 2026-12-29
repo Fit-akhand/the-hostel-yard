@@ -23,7 +23,10 @@ const employeeBody = {
 
 const checkId = (data) => !(data.idType === 'AADHAAR' && data.idNumber) || data.idNumber.replace(/\D/g, '').length === 12
 const BAD_ID = { path: ['idNumber'], message: 'An Aadhaar number has 12 digits.' }
-export const createEmployeeSchema = z.object(employeeBody).strict().refine(checkId, BAD_ID)
+const salaryDue = z.number().min(0).max(10_000_000).nullable().optional()
+// Someone who has already left can be added too, so that their last salary can be paid.
+export const createEmployeeSchema = z.object({ ...employeeBody, leftDate: dateText.optional(), salaryDue }).strict().refine(checkId, BAD_ID)
+  .refine((d) => !d.leftDate || d.leftDate >= d.joinDate, { path: ['leftDate'], message: 'The leaving date is before the joining date.' })
 export const updateEmployeeSchema = z.object({ ...employeeBody, payType: z.enum(['MONTHLY', 'DAILY']) }).partial().strict().refine(checkId, BAD_ID)
 export const documentBodySchema = z.object({ kind: z.enum(['AADHAAR_FRONT', 'AADHAAR_BACK', 'PAN', 'POLICE', 'OTHER']), label: text(60) })
 export const documentParamSchema = z.object({ id, documentId: id })
@@ -31,6 +34,7 @@ export const documentParamSchema = z.object({ id, documentId: id })
 export const employeeStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'LEFT']),
   leftDate: dateText.optional(),
+  salaryDue,
 }).strict()
 
 export const employeeListQuerySchema = z.object({

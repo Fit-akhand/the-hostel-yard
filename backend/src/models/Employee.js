@@ -40,6 +40,9 @@ const employeeSchema = new mongoose.Schema(
 
     joinDate: { type: String, required: true }, // YYYY-MM-DD
     leftDate: { type: String, default: null },
+    // Salary not yet paid on the day they left. See services/salaryDueService.js.
+    salaryDue: { type: Number, default: null, min: 0 },
+    salaryDueSetAt: { type: Date, default: null },
     status: { type: String, enum: ['ACTIVE', 'LEFT'], default: 'ACTIVE', index: true },
   },
   { timestamps: true }

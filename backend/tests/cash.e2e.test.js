@@ -221,6 +221,43 @@ describe('cash with managers', { skip: !uri && 'set E2E_MONGO_URI to run' }, () 
     await M.User.deleteOne({ _id: boss._id }); await M.Property.deleteMany({ _id: { $in: [first._id, second._id] } })
   })
 
+  it('keeps the salary still to pay to someone who left, and brings it down as it is paid', async () => {
+    const house = await M.Property.create({ organization: at.organization, name: 'Left house', type: 'PG', address: '6 Test Road', city: 'Gurugram', state: 'Haryana', pincode: '122001' })
+    for (const [key, permissions] of [['asha', ['VIEW_STAFF', 'ADD_EXPENSES', 'EDIT_EXPENSES']], ['vikas', ['MANAGE_PAYROLL', 'ADD_EXPENSES']]]) await M.PropertyManagerAssignment.create({ manager: ids[key], property: house._id, assignedBy: ids.owner, permissions, status: 'ACTIVE' })
+    const propertyId = String(house._id)
+    const start = addDays(today, -60)
+    const person = { propertyId, designation: 'Cook', salary: 9000, joinDate: start }
+    const stays = (await ok('vikas', 'POST', '/employees', { ...person, name: 'Stays Test' })).employee
+    const goes = (await ok('vikas', 'POST', '/employees', { ...person, name: 'Goes Test' })).employee
+    // Someone who left before the app knew them.
+    for (const leftDate of [addDays(today, 1), addDays(start, -1)]) assert.equal((await call('vikas', 'POST', '/employees', { ...person, name: 'Bad', leftDate })).status, 400)
+    const before = (await ok('vikas', 'POST', '/employees', { ...person, name: 'Before Test', leftDate: addDays(today, -10), salaryDue: 3000 })).employee
+    assert.equal(before.status, 'LEFT')
+    const leave = (body) => call('vikas', 'PATCH', `/employees/${goes._id}/status`, { status: 'LEFT', ...body })
+    assert.equal((await leave({ leftDate: addDays(today, 1) })).status, 400)
+    assert.equal((await leave({ leftDate: today, salaryDue: 5000 })).status, 200)
+
+    const list = async (as = 'vikas') => Object.fromEntries((await ok(as, 'GET', `/expenses/employees?propertyId=${propertyId}`)).employees.map((e) => [e.name, [e.left, e.due]]))
+    assert.deepEqual(await list(), { 'Stays Test': [false, 0], 'Goes Test': [true, 5000], 'Before Test': [true, 3000] })
+    assert.deepEqual((await list('asha'))['Goes Test'], [true, 0], 'the amount is only for whoever runs salaries')
+    assert.equal('toPay' in (await ok('asha', 'GET', `/employees/${goes._id}`)).employee, false)
+
+    const pay = async (amount) => (await ok('asha', 'POST', '/expenses', { propertyId, category: 'SALARY', amount, paymentMethod: 'UPI', expenseDate: new Date().toISOString(), employeeId: goes._id, salaryMonth: today.slice(0, 7) })).expense
+    const part = await pay(2000)
+    assert.equal((await list())['Goes Test'][1], 3000)
+    assert.equal((await ok('vikas', 'GET', `/employees/${goes._id}`)).employee.toPay, 3000)
+    await M.Expense.updateOne({ _id: part._id }, { status: 'VOIDED' })
+    assert.equal((await list())['Goes Test'][1], 5000, 'a cancelled payment is due again')
+    await pay(6000)
+    assert.equal((await list())['Goes Test'][1], 0, 'never below zero')
+    // Written again: counting starts afresh. No amount: nothing is due.
+    await leave({ leftDate: today, salaryDue: 700 }); assert.equal((await list())['Goes Test'][1], 700)
+    await leave({ leftDate: today, salaryDue: null }); assert.equal((await list())['Goes Test'][1], 0)
+    assert.ok(stays._id && before._id)
+    for (const name of ['Employee', 'PropertyManagerAssignment', 'Expense']) await M[name].deleteMany({ property: house._id })
+    await M.Property.deleteOne({ _id: house._id })
+  })
+
   it('asks which employee a salary was for', async () => {
     const other = at.property
     const mine = await M.Property.create({ organization: at.organization, name: 'Pay house', type: 'PG', address: '2 Test Road', city: 'Gurugram', state: 'Haryana', pincode: '122001' })

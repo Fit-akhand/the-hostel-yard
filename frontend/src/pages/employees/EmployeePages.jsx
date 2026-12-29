@@ -11,7 +11,7 @@ import { EmployeeDetails, EmployeePapers, EmployeePhoto, IdFields } from './Empl
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
-import { daysInMonth, monthLabel, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
+import { daysInMonth, monthLabel, thisMonth, todayIndia, todayText, WEEKDAYS } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
@@ -71,6 +71,7 @@ export function EmployeeListPage() {
           { key: 'designation', header: 'Role', phone: 'sub' },
           { key: 'property', header: 'Property', phone: 'sub', render: (e) => e.property?.name },
           ...(showPay ? [{ key: 'salary', header: 'Pay', phone: 'line', render: payLabel }] : []),
+          ...(showPay && status === 'LEFT' ? [{ key: 'toPay', header: 'Salary still to pay', phone: 'fact', render: (e) => ('toPay' in e ? formatINR(e.toPay) : '—') }] : []),
           { key: 'joinDate', header: 'Joined', render: (e) => formatDate(e.joinDate) },
           { key: 'status', header: 'Status', render: (e) => <Badge tone={e.status === 'ACTIVE' ? 'success' : 'neutral'}>{e.status === 'ACTIVE' ? 'Working' : 'Left'}</Badge> },
         ]}
@@ -197,6 +198,21 @@ export function EmployeeFormPage({ mode }) {
 const STATUS_TONE = { PRESENT: 'bg-success-bg text-success', ABSENT: 'bg-danger-bg text-danger', HALF_DAY: 'bg-warning-bg text-warning', PAID_LEAVE: 'bg-info-bg text-info', WEEKLY_OFF: 'bg-ink-50 text-ink-600' }
 const STATUS_SHORT = { PRESENT: 'P', ABSENT: 'A', HALF_DAY: 'H', PAID_LEAVE: 'L', WEEKLY_OFF: 'W' }
 
+// The last day, and the salary that is still to be given.
+function LeftModal({ employee, saving, onSave, onClose }) {
+  const [day, setDay] = useState(employee.leftDate || todayIndia())
+  const [due, setDue] = useState(employee.toPay ? String(employee.toPay) : '')
+  return (
+    <Modal open title={employee.status === 'LEFT' ? 'Leaving details' : 'Mark as left'} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="left-job" variant={employee.status === 'LEFT' ? undefined : 'danger'} loading={saving}>{employee.status === 'LEFT' ? 'Save' : 'Mark as left'}</Button></>}>
+      <form id="left-job" className="grid gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!saving) onSave({ leftDate: day, salaryDue: due === '' ? null : Number(due) }) }}>
+        <Field label="Last working day" required><Input type="date" value={day} min={employee.joinDate} max={todayIndia()} onChange={(ev) => ev.target.value && setDay(ev.target.value)} required /></Field>
+        <Field label="Salary still to pay (₹)" hint="All that is due to them today. Leave empty if nothing is due."><Input type="number" inputMode="numeric" min="0" step="any" value={due} onChange={(ev) => setDue(ev.target.value)} /></Field>
+        <p className="text-sm text-ink-600">{employee.name} will not be on the attendance sheet or the salary list any more. To pay the rest: Expenses, Salary, then “Someone who left the job”. The amount comes down by itself as you pay.</p>
+      </form>
+    </Modal>
+  )
+}
+
 export function EmployeeDetailPage() {
   const { id } = useParams()
   const qc = useQueryClient()
@@ -215,8 +231,8 @@ export function EmployeeDetailPage() {
     onError: (e) => toast.error(e.message),
   })
   const setStatus = useMutation({
-    mutationFn: (status) => employeeApi.setStatus(id, { status }),
-    onSuccess: () => { toast.success('Updated.'); setLeftOpen(false); qc.invalidateQueries({ queryKey: ['employee', id] }); qc.invalidateQueries({ queryKey: ['employees'] }) },
+    mutationFn: (body) => employeeApi.setStatus(id, body),
+    onSuccess: () => { toast.success('Updated.'); setLeftOpen(false); for (const key of ['employee', 'employees', 'expense-employees']) qc.invalidateQueries({ queryKey: [key] }) },
     onError: (e) => toast.error(e.message),
   })
 
@@ -238,7 +254,7 @@ export function EmployeeDetailPage() {
             <Link to={`/employees/${id}/edit`}><Button>Edit</Button></Link>
             {owner && can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new" state={{ expense: { category: 'SALARY', propertyId: e.property?._id, employeeId: id } }}><Button variant="secondary">Add salary</Button></Link> : null}
             {owner ? (
-              <Button variant="secondary" onClick={() => (e.status === 'ACTIVE' ? setLeftOpen(true) : setStatus.mutate('ACTIVE'))}>
+              <Button variant="secondary" onClick={() => (e.status === 'ACTIVE' ? setLeftOpen(true) : setStatus.mutate({ status: 'ACTIVE' }))}>
                 {e.status === 'ACTIVE' ? 'Mark as left' : 'Rejoin'}
               </Button>
             ) : null}
@@ -251,6 +267,13 @@ export function EmployeeDetailPage() {
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Joined</p><p className="mt-1 font-display text-2xl">{formatDate(e.joinDate)}</p><p className="text-xs text-ink-600">{e.phone || 'No phone saved'}</p></Card>
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Weekly off</p><p className="mt-1 font-display text-2xl">{e.weeklyOff == null ? 'None' : WEEKDAYS[e.weeklyOff]}</p><Badge tone={e.status === 'ACTIVE' ? 'success' : 'neutral'}>{e.status === 'ACTIVE' ? 'Working' : `Left ${e.leftDate ? formatDate(e.leftDate) : ''}`}</Badge></Card>
       </div>
+
+      {owner && e.status === 'LEFT' && 'toPay' in e ? (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Salary still to pay</p><p className="mt-1 font-display text-2xl">{formatINR(e.toPay)}</p></div>
+          <Button variant="secondary" onClick={() => setLeftOpen(true)}>Change</Button>
+        </Card>
+      ) : null}
 
       {e.canEdit ? <EmployeeDetails employee={e} idTypes={ID_TYPES} /> : null}
 
@@ -301,13 +324,7 @@ export function EmployeeDetailPage() {
 
       {adjOpen ? <EntryModal employee={e} onClose={() => setAdjOpen(false)} /> : null}
 
-      <Modal open={leftOpen} onClose={() => setLeftOpen(false)} title="Mark as left">
-        <p className="text-sm text-ink-600">{e.name} will stop appearing on the attendance sheet. Salary is paid up to today.</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setLeftOpen(false)}>Cancel</Button>
-          <Button variant="danger" loading={setStatus.isPending} onClick={() => setStatus.mutate('LEFT')}>Mark as left</Button>
-        </div>
-      </Modal>
+      {leftOpen ? <LeftModal employee={e} saving={setStatus.isPending} onSave={(body) => setStatus.mutate({ status: 'LEFT', ...body })} onClose={() => setLeftOpen(false)} /> : null}
     </div>
   )
 }

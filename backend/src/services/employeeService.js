@@ -13,6 +13,7 @@ import { recordChange } from './changeLogService.js'
 import { assertOpenDays } from './monthLock.js'
 import { assertAccess, assertSee, canKeepPapers, fail, isOwner } from './employeeAccess.js'
 import { listPapers } from './employeePapersService.js'
+import { stillToPay } from './salaryDueService.js'
 import { inProperties } from './managerEmployeeService.js'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -63,7 +64,7 @@ const visibleProperties = async (user, propertyId) => {
 // Salary figures are shown only to people who run salaries for that employee's property.
 const hideSalary = (employee, user, allowed) => {
   if (!allowed || allowed.includes(String(employee.property?._id || employee.property))) return employee
-  const { salary, payType, ...rest } = employee.toObject ? employee.toObject() : employee
+  const { salary, payType, salaryDue, salaryDueSetAt, toPay, ...rest } = employee.toObject ? employee.toObject() : employee
   return rest
 }
 
@@ -81,7 +82,8 @@ export const listEmployees = async ({ user, propertyId, status }) => {
   if (status) filter.status = status
   const rows = await Employee.find(filter).select(PERSONAL.map((k) => `-${k}`).join(' ')).populate('property', 'name').sort({ status: 1, name: 1 })
   const allowed = await payrollProperties(user)
-  return rows.map((e) => hideSalary(e, user, allowed))
+  const due = await stillToPay(rows)
+  return rows.map((e) => hideSalary({ ...e.toObject(), toPay: due.get(String(e._id)) || 0 }, user, allowed))
 }
 
 export const getEmployee = async ({ user, employeeId }) => {
@@ -89,17 +91,22 @@ export const getEmployee = async ({ user, employeeId }) => {
   if (!employee) throw fail('Employee not found.', 404)
   await assertSee(user, employee)
   const documents = await listPapers({ user, employee })
-  const seen = hideSalary(employee, user, await payrollProperties(user))
-  const row = seen.toObject ? seen.toObject() : seen
+  const due = await stillToPay([employee])
+  const seen = hideSalary({ ...employee.toObject(), toPay: due.get(String(employee._id)) || 0 }, user, await payrollProperties(user))
+  const row = { ...seen }
   if (!documents) for (const key of PERSONAL) delete row[key]
   return { ...row, documents: documents || [], canEdit: Boolean(documents) }
 }
 
+const owed = (amount) => (amount === undefined ? {} : { salaryDue: amount || null, salaryDueSetAt: amount ? new Date() : null })
+
 export const createEmployee = async ({ user, data }) => {
   const property = await assertPayroll(user, data.propertyId)
-  const { propertyId, ...rest } = data
-  const employee = await Employee.create({ ...withId(rest), organization: user.organization, property: propertyId })
-  await note(user, propertyId, `Added ${employee.name} (${employee.designation}) at ${property.name}, ${payText(employee)}, from ${day(employee.joinDate)}.`)
+  const { propertyId, leftDate, salaryDue, ...rest } = data
+  if (leftDate > todayText()) throw fail('The leaving date cannot be in the future.')
+  const left = leftDate ? { status: 'LEFT', leftDate, ...owed(salaryDue) } : {}
+  const employee = await Employee.create({ ...withId(rest), ...left, organization: user.organization, property: propertyId })
+  await note(user, propertyId, `Added ${employee.name} (${employee.designation}) at ${property.name}, ${payText(employee)}, from ${day(employee.joinDate)}${leftDate ? `, left ${day(leftDate)}` : ''}.`)
   return employee
 }
 
@@ -123,14 +130,19 @@ export const updateEmployee = async ({ user, employeeId, data }) => {
   return hideSalary(employee, user, await payrollProperties(user))
 }
 
-export const setEmployeeStatus = async ({ user, employeeId, status, leftDate }) => {
+export const setEmployeeStatus = async ({ user, employeeId, status, leftDate, salaryDue }) => {
   const employee = await Employee.findOne({ _id: employeeId, organization: user.organization })
   if (!employee) throw fail('Employee not found.', 404)
   await assertPayroll(user, employee.property)
+  if (status === 'LEFT' && leftDate) {
+    if (leftDate > todayText()) throw fail('The leaving date cannot be in the future.')
+    if (leftDate < employee.joinDate) throw fail('The leaving date is before the joining date.')
+  }
   employee.status = status
+  if (status === 'LEFT') Object.assign(employee, owed(salaryDue))
   employee.leftDate = status === 'LEFT' ? leftDate || todayText() : null
   await employee.save()
-  await note(user, employee.property, status === 'LEFT' ? `${employee.name} left on ${day(employee.leftDate)}.` : `${employee.name} is working again.`)
+  await note(user, employee.property, status === 'LEFT' ? `${employee.name} left on ${day(employee.leftDate)}${employee.salaryDue ? `, ${rupees(employee.salaryDue)} salary still to pay` : ''}.` : `${employee.name} is working again.`)
   return employee
 }
 
