@@ -188,7 +188,7 @@ function NavIcon({ item }) {
 
   if (label === 'admin') return <ShieldCheck {...props} />
   if (label.includes('dashboard')) return <LayoutDashboard {...props} />
-  if (label === 'cash') return <Banknote {...props} />
+  if (label === 'cash' || label === 'advances') return <Banknote {...props} />
   if (label === 'end of day') return <Moon {...props} />
   if (label === 'month end') return <CalendarCheck {...props} />
   if (label.includes('question')) return <MessageSquareWarning {...props} />

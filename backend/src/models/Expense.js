@@ -79,6 +79,12 @@ const expenseSchema = new mongoose.Schema(
       default: null,
     },
 
+    // The employee a salary was paid to. `paidTo` keeps the name as it was then.
+    paidToEmployee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+
+    // The month a salary or an advance is for (YYYY-MM). The money still counts on the day it was paid.
+    salaryMonth: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/, default: null },
+
     // Whose money it was: the fixed name for online payments, or the person who spent the cash. The name is kept as
     // it was then. The links are set for a manager (their cash book) or an employee; the owner has neither.
     paidByName: { type: String, trim: true, maxlength: 120, default: null },

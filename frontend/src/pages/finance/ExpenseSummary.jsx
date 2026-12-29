@@ -8,7 +8,7 @@ import { downloadXlsx } from '../../utils/xlsx'
 import { printArea } from '../../utils/print'
 import { isApp } from '../../native/platform'
 import { toast } from '../../store/toastStore'
-import { todayIndia } from '../../utils/dates'
+import { monthLabel, todayIndia } from '../../utils/dates'
 import { formatDate, formatINR } from '../../utils/format'
 
 const RANGES = { THIS_MONTH: 'This month', LAST_MONTH: 'Last month', FINANCIAL_YEAR: 'This financial year', CUSTOM: 'Chosen dates' }
@@ -24,9 +24,9 @@ const IN_GROUP = {
 
 const save = (data) => {
   if (isApp) { toast.error('Excel download is not in the app yet. Open this on the website.'); return }
-  const rows = [['Date', 'Property', 'Category', 'Paid to / where', 'Description', 'Method', 'Paid by', 'Added by', 'Amount (₹)'],
-    ...data.rows.map((r) => [formatDate(r.date), r.property, words(r.category), r.paidTo, r.description, words(r.method), r.paidBy, r.addedBy, r.amount]),
-    ['', '', '', '', '', '', '', 'Total', data.total]]
+  const rows = [['Date', 'Property', 'Category', 'Paid to / where', 'Salary of', 'Description', 'Method', 'Paid by', 'Added by', 'Amount (₹)'],
+    ...data.rows.map((r) => [formatDate(r.date), r.property, words(r.category), r.paidTo, r.salaryMonth ? monthLabel(r.salaryMonth) : '', r.description, words(r.method), r.paidBy, r.addedBy, r.amount]),
+    ['', '', '', '', '', '', '', '', 'Total', data.total]]
   downloadXlsx(`expenses-${data.from}-to-${data.to}`, [
     { name: 'Expenses', rows },
     ...GROUPS.map(([key, title]) => ({ name: title, rows: [[title.replace('By ', ''), 'Entries', 'Amount (₹)'], ...data[key].map((g) => [label(key, g.label), g.count, g.total])] })),

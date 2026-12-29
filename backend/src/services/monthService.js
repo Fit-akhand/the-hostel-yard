@@ -46,7 +46,7 @@ const load = async (organization, properties, month) => {
     Deposit.find(where).select('property tenant amount method receivedOn receipts adjusted adjustments status settlement').populate('tenant', 'name').lean(),
     AdvanceRent.find(where).select('property tenant amount method receivedOn applications refunds status').populate('tenant', 'name').lean(),
     Booking.find({ ...where, 'receipts.0': { $exists: true } }).select('property receipts refund status cancelledAt checkedInAt updatedAt guest tenant').populate('tenant', 'name').lean(),
-    Expense.find({ ...where, status: 'ACTIVE', expenseDate: dates }).select('property category otherType amount paymentMethod expenseDate paidTo paidByName reference description hasBill').sort({ expenseDate: 1, createdAt: 1 }).lean(),
+    Expense.find({ ...where, status: 'ACTIVE', expenseDate: dates }).select('property category otherType salaryMonth amount paymentMethod expenseDate paidTo paidByName reference description hasBill').sort({ expenseDate: 1, createdAt: 1 }).lean(),
     Payroll.find({ ...where, month }).select('property employee netPay grossPay bonus deductions advanceRecovered status paidOn paymentMethod reference').populate('employee', 'name designation').lean(),
     Employee.find({ ...where, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }).select('property name').lean(),
   ])
@@ -251,7 +251,7 @@ export const exportMonth = async ({ user, month, propertyId }) => {
     rent: data.payments.map((p) => ({ day: paymentDay(p), property: at(p), name: nameOf(p), billingMonth: p.billingMonth, way: wayOf(p), reference: p.transactionReference || '', receipt: p.receiptNumber || '', amount: p.amount })).sort(byDay),
     bills: data.dues.filter((d) => d.status !== 'CANCELLED').map((d) => ({ property: at(d), room: room.get(id(d.allocation)) || '', name: nameOf(d), asked: d.amount, received: d.paidAmount, left: Math.max(0, d.amount - d.paidAmount) }))
       .sort((a, b) => a.property.localeCompare(b.property) || a.room.localeCompare(b.room, 'en', { numeric: true })),
-    expenses: data.expenses.map((e) => ({ day: dayOf(e.expenseDate), property: at(e), category: e.category, type: e.otherType || '', paidTo: e.paidTo || '', description: e.description || '', method: e.paymentMethod, reference: e.reference || '', paidBy: e.paidByName || '', bill: Boolean(e.hasBill), amount: e.amount })),
+    expenses: data.expenses.map((e) => ({ day: dayOf(e.expenseDate), property: at(e), category: e.category, type: e.otherType || '', salaryMonth: e.salaryMonth || '', paidTo: e.paidTo || '', description: e.description || '', method: e.paymentMethod, reference: e.reference || '', paidBy: e.paidByName || '', bill: Boolean(e.hasBill), amount: e.amount })),
     salaries: data.payrolls.map((p) => ({ property: at(p), name: p.employee?.name || '', work: p.employee?.designation || '', gross: p.grossPay, bonus: p.bonus, deductions: p.deductions, advance: p.advanceRecovered, net: p.netPay, paidOn: p.paidOn, method: p.paymentMethod || '', reference: p.reference || '' })),
     held: pots.flatMap(([pot, list, eventsOf]) => list.flatMap((x) => eventsOf(x).filter((e) => e.day >= first && e.day <= last).map((e) => ({ day: e.day, property: at(x), name: nameOf(x), pot, kind: e.kind, way: e.way || '', amount: e.amount })))).sort(byDay),
     balances: pots.flatMap(([pot, list, eventsOf]) => {

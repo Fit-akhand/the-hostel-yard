@@ -3,6 +3,7 @@ import { LINKED_MESSAGE, linkedTo, recordEdit } from './expenseRecordService.js'
 import { accountOf } from './accountsService.js'
 import { assertOpenDays } from './monthLock.js'
 import { editedPayer, payerFilter, resolvePayer } from './expensePayerService.js'
+import { checkSalaryMonth, resolvePayee } from './expensePayeeService.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
@@ -155,6 +156,8 @@ export const createExpense = async ({
     paymentMethod,
     expenseDate,
     paidTo,
+    employeeId,
+    salaryMonth,
     paidBy,
     reference,
     description,
@@ -175,6 +178,7 @@ export const createExpense = async ({
 
   await assertOpenDays(propertyId, [expenseDate])
   const payer = await resolvePayer({ user, propertyId, method: paymentMethod, paidBy })
+  const payee = category === 'SALARY' ? { ...(await resolvePayee({ user, propertyId, employeeId })), salaryMonth: checkSalaryMonth(salaryMonth, expenseDate) } : null
 
   const expense =
     await Expense.create({
@@ -197,6 +201,8 @@ export const createExpense = async ({
 
       paidTo:
         paidTo || null,
+
+      ...payee,
 
       ...payer,
 
@@ -554,6 +560,23 @@ export const updateExpense = async ({
     throw createError(LINKED_MESSAGE[linked], 409)
   }
 
+  // A salary names an employee. An old one without a name can still be corrected in other ways.
+  const category = changes.category ?? expense.category
+  let payee = null
+  if (category !== 'SALARY') {
+    if (expense.paidToEmployee) payee = { paidToEmployee: null }
+    if (expense.salaryMonth) changes.salaryMonth = null
+  } else if (!linked) {
+    const chosen = expenseData.employeeId
+    if (chosen ? chosen !== String(expense.paidToEmployee) : chosen === null || expense.category !== 'SALARY') {
+      payee = await resolvePayee({ user, propertyId: expense.property, employeeId: chosen })
+      changes.paidTo = payee.paidTo
+    } else if (expense.paidToEmployee) delete changes.paidTo
+    if (expenseData.salaryMonth !== undefined || expense.category !== 'SALARY' || (expense.salaryMonth && changes.expenseDate)) {
+      changes.salaryMonth = checkSalaryMonth(expenseData.salaryMonth === undefined ? expense.salaryMonth : expenseData.salaryMonth, changes.expenseDate ?? expense.expenseDate)
+    }
+  }
+
   const payer = await editedPayer({
     user, expense, method: changes.paymentMethod, paidBy: expenseData.paidBy,
     touched: changes.paymentMethod !== undefined || expenseData.paidBy !== undefined,
@@ -563,6 +586,7 @@ export const updateExpense = async ({
   const before = { version: versionOf(expense), day: expense.expenseDate }
   recordEdit(expense, user, changes)
   if (payer) Object.assign(expense, payer)
+  if (payee) expense.paidToEmployee = payee.paidToEmployee
   Object.assign(expense, changes)
   // A missing transaction number or note may still be added to a closed month. Its money may not change.
   if (versionOf(expense) !== before.version) await assertOpenDays(expense.property, [before.day, expense.expenseDate])

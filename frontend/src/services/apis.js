@@ -210,6 +210,7 @@ export const expenseApi = {
   summary: (params) => get('/expenses/summary', params),
   report: (params) => get('/expenses/report', params),
   payers: (propertyId) => get('/expenses/payers', { propertyId }),
+  employees: (propertyId) => get('/expenses/employees', { propertyId }),
   payerNames: () => get('/expenses/payer-names'),
   get: (id) => get(`/expenses/${id}`, undefined, 'expense'),
   create: (body) => mutate('post', '/expenses', body, 'expense'),
@@ -375,12 +376,25 @@ export const notificationSettingsApi = {
   logs: (params) => getList('/notification-settings/logs', { limit: 50, ...params }, 'logs'),
 }
 
+const sendFile = (url, file, fields = {}) => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(fields)) form.append(key, value)
+  form.append('file', file)
+  return apiClient.post(url, form, { headers: { 'Content-Type': undefined }, timeout: 60000 }).then((r) => pickData(unwrap(r)))
+}
+
 export const employeeApi = {
   list: (params) => getList('/employees', params, 'employees'),
   get: (id) => get(`/employees/${id}`, undefined, 'employee'),
   create: (body) => mutate('post', '/employees', body, 'employee'),
   update: (id, body) => mutate('put', `/employees/${id}`, body, 'employee'),
   setStatus: (id, body) => mutate('patch', `/employees/${id}/status`, body, 'employee'),
+  photoUrl: (id, version) => `${apiClient.defaults.baseURL}/employees/${id}/photo?v=${encodeURIComponent(version || '')}`,
+  documentUrl: (id, documentId) => `${apiClient.defaults.baseURL}/employees/${id}/documents/${documentId}`,
+  setPhoto: (id, file) => sendFile(`/employees/${id}/photo`, file),
+  removePhoto: (id) => apiClient.delete(`/employees/${id}/photo`).then(unwrap),
+  addDocument: (id, file, kind, label) => sendFile(`/employees/${id}/documents`, file, { kind, ...(label ? { label } : {}) }),
+  removeDocument: (id, documentId) => apiClient.delete(`/employees/${id}/documents/${documentId}`).then(unwrap),
 }
 
 export const attendanceApi = {

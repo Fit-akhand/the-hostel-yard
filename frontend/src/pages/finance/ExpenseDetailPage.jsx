@@ -11,16 +11,19 @@ import { PERMISSIONS } from '../../config/permissions'
 import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isOnlineMethod, expenseWords as words } from '../../utils/expenses'
 import { PaidByField } from '../../components/money/PaidByField'
-import { todayIndia } from '../../utils/dates'
+import { MonthField } from '../../components/money/MonthField'
+import { EmployeeField } from '../../components/money/EmployeeField'
+import { monthLabel, todayIndia } from '../../utils/dates'
 import { AccountNote } from '../../components/accounts/QuestionThread'
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { PhotoAttach } from '../../components/money/PaymentPhoto'
 import { compressImage } from '../../utils/imageCompress'
 
-const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Payment method', paidByName: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', description: 'Description', status: 'Status', receiptUrl: 'Receipt link', reference: 'Transaction number', bill: 'Bill' }
+const FIELD = { amount: 'Amount', category: 'Category', otherType: 'What type', paymentMethod: 'Payment method', paidByName: 'Paid by', expenseDate: 'Date', paidTo: 'Paid to / where', salaryMonth: 'Salary of', description: 'Description', status: 'Status', receiptUrl: 'Receipt link', reference: 'Transaction number', bill: 'Bill' }
 const shown = (field, value) => {
   if (value === null || value === undefined || value === '') return 'empty'
   if (field === 'amount') return formatINR(value)
+  if (field === 'salaryMonth') return monthLabel(value)
   if (field === 'expenseDate') return formatDate(value)
   return ['category', 'paymentMethod', 'status'].includes(field) ? words(value) : String(value)
 }
@@ -36,16 +39,20 @@ function EditModal({ expense, onClose, onSaved }) {
   const [form, setForm] = useState({
     paidBy: payer.online ? '' : payer.key,
     category: expense.category, otherType: expense.otherType || '', amount: String(expense.amount), paymentMethod: expense.paymentMethod,
-    expenseDate: toInputDate(expense.expenseDate), paidTo: expense.paidTo || '', description: expense.description || '', reference: expense.reference || '',
+    expenseDate: toInputDate(expense.expenseDate), paidTo: expense.paidTo || '', employeeId: expense.paidToEmployee || '', salaryMonth: expense.salaryMonth || '', description: expense.description || '', reference: expense.reference || '',
   })
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  // A salary from Payroll keeps its own employee.
+  const salary = form.category === 'SALARY' && !expense.linked
   const save = useMutation({
     mutationFn: () => {
       // The date is sent only when changed, so saving does not shift it by the time of day.
-      const { expenseDate, amount, category, paidBy, ...rest } = form
+      const { expenseDate, amount, category, paidBy, employeeId, paidTo, salaryMonth, ...rest } = form
       const online = isOnlineMethod(form.paymentMethod)
       return expenseApi.update(expense._id, {
         ...rest,
+        // An old salary without an employee keeps what was typed until one is chosen.
+        ...(salary ? { ...(employeeId ? { employeeId } : {}), ...(salaryMonth ? { salaryMonth } : {}) } : { paidTo }),
         // Sent only when it is new, so an old entry without a name can still be edited.
         ...(!online && (payer.online || paidBy !== payer.key) ? { paidBy } : {}),
         ...(expense.linked ? {} : { amount: Number(amount), category }),
@@ -65,7 +72,8 @@ function EditModal({ expense, onClose, onSaved }) {
         <Field label="Payment method"><Select value={form.paymentMethod} onChange={set('paymentMethod')}>{EXPENSE_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}</Select></Field>
         <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={set('expenseDate')} required /></Field>
         <div className="sm:col-span-2"><PaidByField propertyId={expense.property?._id || expense.property} method={form.paymentMethod} value={form.paidBy} onChange={(paidBy) => setForm((f) => ({ ...f, paidBy }))} current={payer} /></div>
-        <div className="sm:col-span-2"><Field label="Paid to / where"><Input value={form.paidTo} onChange={set('paidTo')} maxLength={120} /></Field></div>
+        <div className="sm:col-span-2">{salary ? <EmployeeField propertyId={expense.property?._id || expense.property} value={form.employeeId} onChange={(employeeId) => setForm((f) => ({ ...f, employeeId }))} current={expense.category === 'SALARY' ? { id: expense.paidToEmployee, name: expense.paidTo } : undefined} /> : <Field label="Paid to / where"><Input value={form.paidTo} onChange={set('paidTo')} maxLength={120} /></Field>}</div>
+        {salary ? <div className="sm:col-span-2"><MonthField label="Salary of which month" day={form.expenseDate || todayIndia()} back={11} ahead={0} value={form.salaryMonth} onChange={(salaryMonth) => setForm((f) => ({ ...f, salaryMonth }))} required={Boolean(expense.salaryMonth) || expense.category !== 'SALARY'} /></div> : null}
         {isOnlineMethod(form.paymentMethod) ? <div className="sm:col-span-2"><Field label="Transaction number (UTR)" htmlFor="edit-utr"><Input id="edit-utr" value={form.reference} onChange={set('reference')} maxLength={100} autoComplete="off" /></Field></div> : null}
         <div className="sm:col-span-2"><Field label="Description"><Textarea value={form.description} onChange={set('description')} maxLength={500} /></Field></div>
       </form>
@@ -113,6 +121,7 @@ export function ExpenseDetailPage() {
         <p>{nameOf(e.property)} · {formatDate(e.expenseDate)}</p>
         <p>{e.paymentMethod === 'CASH' ? 'Cash spent by' : 'Paid by'}: <strong>{e.paidByName || 'Not written'}</strong></p>
         <p>Paid to / where: <strong>{e.paidTo || '—'}</strong></p>
+        {e.category === 'SALARY' ? <p>Salary of: <strong>{e.salaryMonth ? monthLabel(e.salaryMonth) : 'Month not written'}</strong></p> : null}
         {e.reference ? <p>Transaction number: <strong className="break-all">{e.reference}</strong></p> : null}
         <p>{e.description || '—'}</p>
         <div className="flex flex-wrap items-center gap-3">

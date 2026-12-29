@@ -31,6 +31,10 @@ export const propertyIdParamSchema = z.object({
     ),
 })
 
+// The employee a Salary expense is for, from GET /expenses/employees.
+const salaryMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose the month of the salary.').nullable().optional()
+const employeeId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Choose the employee.').nullable().optional()
+
 // Who paid: a key from GET /expenses/payers.
 const paidBy = z.string().trim().max(60).nullable().optional()
 const reference = z.string().trim().max(100, 'Keep the transaction number under 100 characters.').nullable().optional()
@@ -84,6 +88,8 @@ export const createExpenseSchema = z.object({
 
   paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 
+  employeeId,
+  salaryMonth,
   paidBy,
   reference,
 
@@ -162,6 +168,8 @@ export const updateExpenseSchema = z
 
     paidTo: z.string().trim().max(120, 'Keep “Paid to” under 120 characters.').optional().nullable(),
 
+    employeeId,
+  salaryMonth,
     paidBy,
     reference,
 

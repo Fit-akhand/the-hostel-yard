@@ -5,19 +5,28 @@ const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM
 const monthText = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use the format YYYY-MM')
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id')
 
+const text = (max) => z.string().trim().max(max).nullable().optional()
+
 const employeeBody = {
   propertyId: id,
   name: z.string().trim().min(2).max(100),
   phone: z.string().trim().max(20).optional().nullable(),
   designation: z.string().trim().min(2).max(60),
   payType: z.enum(['MONTHLY', 'DAILY']).default('MONTHLY'),
-  salary: z.number().min(0).max(10_000_000),
+  salary: z.number().min(0).max(10_000_000).nullable(), // null: not confirmed yet
   weeklyOff: z.number().int().min(0).max(6).nullable().optional(),
   joinDate: dateText,
+  address: text(300), dateOfBirth: dateText.nullable().optional(), emergencyName: text(100), emergencyPhone: text(20), notes: text(500),
+  idType: z.enum(['AADHAAR', 'PAN', 'DRIVING_LICENCE', 'PASSPORT', 'VOTER_ID', 'OTHER']).nullable().optional(),
+  idNumber: z.string().trim().min(4, 'Write the full ID number.').max(30).optional(),
 }
 
-export const createEmployeeSchema = z.object(employeeBody).strict()
-export const updateEmployeeSchema = z.object(employeeBody).partial().strict()
+const checkId = (data) => !(data.idType === 'AADHAAR' && data.idNumber) || data.idNumber.replace(/\D/g, '').length === 12
+const BAD_ID = { path: ['idNumber'], message: 'An Aadhaar number has 12 digits.' }
+export const createEmployeeSchema = z.object(employeeBody).strict().refine(checkId, BAD_ID)
+export const updateEmployeeSchema = z.object({ ...employeeBody, payType: z.enum(['MONTHLY', 'DAILY']) }).partial().strict().refine(checkId, BAD_ID)
+export const documentBodySchema = z.object({ kind: z.enum(['AADHAAR_FRONT', 'AADHAAR_BACK', 'PAN', 'POLICE', 'OTHER']), label: text(60) })
+export const documentParamSchema = z.object({ id, documentId: id })
 
 export const employeeStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'LEFT']),
@@ -57,7 +66,7 @@ export const createAdjustmentSchema = z.object({
   paidBy: z.string().trim().max(60).nullable().optional(), // a key from GET /expenses/payers
 }).strict()
 
-export const adjustmentListQuerySchema = z.object({ employeeId: id.optional(), month: monthText.optional() })
+export const adjustmentListQuerySchema = z.object({ employeeId: id.optional(), month: monthText.optional(), type: z.enum(['ADVANCE', 'DEDUCTION', 'BONUS']).optional(), propertyId: id.optional() })
 
 export const generatePayrollSchema = z.object({ month: monthText, propertyId: id.optional() }).strict()
 export const payrollListQuerySchema = z.object({ month: monthText, propertyId: id.optional() })

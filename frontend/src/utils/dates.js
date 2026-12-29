@@ -20,3 +20,8 @@ export const plusDays = (day, count) => {
   d.setUTCDate(d.getUTCDate() + count)
   return d.toISOString().slice(0, 10)
 }
+// The months around a day, newest first: for "which month is this for?".
+export const monthsAround = (day, back, ahead) => {
+  const [y, m] = day.split('-').map(Number)
+  return Array.from({ length: back + ahead + 1 }, (_, i) => new Date(Date.UTC(y, m - 1 + ahead - i, 1)).toISOString().slice(0, 7))
+}

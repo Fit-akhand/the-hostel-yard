@@ -31,6 +31,7 @@ import { kycUpload } from '../middlewares/kycUpload.js'
 import { addExpenseBill, getExpenseBill } from '../services/expenseBillService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { listPayerNames, listPayers } from '../services/expensePayerService.js'
+import { listPayees } from '../services/expensePayeeService.js'
 import { getExpenseReport } from '../services/expenseReportService.js'
 import { RANGES } from '../utils/expensePeriods.js'
 
@@ -51,6 +52,8 @@ router.get(
 
 // Who can be chosen as "Paid by" for this property, and the names used so far.
 router.get('/payers', protect, validateQuery(z.object({ propertyId: objectId })), handle((req) => listPayers({ user: req.user, ...req.validatedQuery })))
+// Who a salary can be paid to at this property.
+router.get('/employees', protect, validateQuery(z.object({ propertyId: objectId })), handle((req) => listPayees({ user: req.user, ...req.validatedQuery })))
 router.get('/payer-names', protect, handle((req) => listPayerNames(req.user)))
 
 // One month, day by day. Declared before '/:expenseId' so "summary" is not read as an id.

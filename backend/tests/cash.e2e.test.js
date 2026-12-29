@@ -10,7 +10,7 @@ describe('cash with managers', { skip: !uri && 'set E2E_MONGO_URI to run' }, () 
   const who = {}
   const ids = {}
   const call = async (as, method, path, body) => {
-    const response = await fetch(`${base}/api${/^\/(expenses|finance-settings|payroll)/.test(path) ? '' : '/cash'}${path}`, { method, headers: { cookie: `accessToken=${who[as]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    const response = await fetch(`${base}/api${/^\/(expenses|finance-settings|payroll|employees)/.test(path) ? '' : '/cash'}${path}`, { method, headers: { cookie: `accessToken=${who[as]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
     return { status: response.status, ...(await response.json().catch(() => ({}))) }
   }
   const ok = async (...args) => {
@@ -129,6 +129,116 @@ describe('cash with managers', { skip: !uri && 'set E2E_MONGO_URI to run' }, () 
     // Counting again from today forgets the older days.
     const again = await ok('owner', 'PUT', `/${ids.vikas}/start`, { from: today, amount: 75 })
     assert.deepEqual([again.inHand, again.entries.length], [75, 0])
+  })
+
+  it('keeps the details and papers of an employee, an unconfirmed salary and the month of an advance', async () => {
+    const mine = await M.Property.create({ organization: at.organization, name: 'Team house', type: 'PG', address: '3 Test Road', city: 'Gurugram', state: 'Haryana', pincode: '122001' })
+    // asha manages the team without seeing pay, vikas runs salaries, ravi may only look.
+    for (const [key, permissions] of [['asha', ['VIEW_STAFF', 'MANAGE_STAFF']], ['vikas', ['MANAGE_PAYROLL', 'ADD_EXPENSES']]]) await M.PropertyManagerAssignment.create({ manager: ids[key], property: mine._id, assignedBy: ids.owner, permissions, status: 'ACTIVE' })
+    const month = today.slice(0, 7)
+    const next = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 1)).toISOString().slice(0, 7)
+    const far = `${Number(today.slice(0, 4)) + 2}-01`
+    const made = await ok('vikas', 'POST', '/employees', { propertyId: String(mine._id), name: 'Nila Test', designation: 'Guard', salary: null, joinDate: `${month}-01` })
+    const id = made.employee._id
+    assert.equal(made.employee.salary, null)
+    assert.deepEqual((await ok('vikas', 'POST', '/payroll/generate', { month, propertyId: String(mine._id) })).noSalary, ['Nila Test'])
+
+    // Personal details by whoever manages the team; pay only by whoever runs salaries.
+    assert.equal((await call('asha', 'PUT', `/employees/${id}`, { idType: 'AADHAAR', idNumber: '1234' })).status, 400)
+    await ok('asha', 'PUT', `/employees/${id}`, { phone: '9100000009', address: '5 Test Lane', idType: 'AADHAAR', idNumber: '0000 0000 4321' })
+    assert.equal((await call('asha', 'PUT', `/employees/${id}`, { salary: 5 })).status, 403)
+    const row = await M.Employee.findById(id).lean()
+    assert.deepEqual([row.idLast4, JSON.stringify(row).includes('00000000')], ['4321', false], 'only the last 4 digits are kept')
+    const read = (await ok('asha', 'GET', `/employees/${id}`)).employee
+    assert.deepEqual([read.address, read.canEdit, read.documents, 'salary' in read], ['5 Test Lane', true, [], false])
+    assert.equal('address' in (await ok('asha', 'GET', '/employees')).employees.find((e) => e._id === id), false, 'the list carries no personal details')
+    assert.equal((await ok('vikas', 'GET', `/employees/${id}`)).employee.idLast4, '4321')
+
+    // Papers.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    const send = (as, path, kind) => { const form = new FormData(); if (kind) form.append('kind', kind); form.append('file', new Blob([png], { type: 'image/png' }), 'a.png'); return fetch(`${base}/api/employees/${id}${path}`, { method: 'POST', headers: { cookie: `accessToken=${who[as]}` }, body: form }) }
+    const open = (as, path) => fetch(`${base}/api/employees/${id}${path}`, { headers: { cookie: `accessToken=${who[as]}` } }).then((r) => r.status)
+    assert.equal((await send('asha', '/photo')).status, 200)
+    assert.equal((await send('stranger', '/photo')).status >= 400, true)
+    assert.equal((await send('asha', '/documents', 'AADHAAR_FRONT')).status, 201)
+    const again = await (await send('asha', '/documents', 'AADHAAR_FRONT')).json()
+    assert.equal(again.data.documents.length, 1, 'a new Aadhaar photo takes the place of the old one')
+    assert.equal((await send('asha', '/documents', 'NOPE')).status, 400)
+    const paper = `/documents/${again.data.documents[0]._id}`
+    await M.PropertyManagerAssignment.updateOne({ manager: ids.asha, property: mine._id }, { permissions: ['VIEW_STAFF'] })
+    assert.deepEqual([await open('vikas', '/photo'), await open('vikas', paper), await open('asha', '/photo'), await open('asha', paper), await open('stranger', '/photo'), await open('stranger', paper)].map((s) => s < 300), [true, true, true, false, false, false])
+    const look = (await ok('asha', 'GET', `/employees/${id}`)).employee
+    assert.deepEqual([look.canEdit, look.hasPhoto, 'address' in look, 'idLast4' in look, look.documents.length], [false, true, false, false, 0])
+    assert.equal((await call('asha', 'PUT', `/employees/${id}`, { phone: '9100000008' })).status, 403)
+    await ok('vikas', 'DELETE', `/employees/${id}${paper}`)
+
+    // Which month the advance is of.
+    const give = (extra) => call('vikas', 'POST', '/payroll/adjustments', { employeeId: id, type: 'ADVANCE', amount: 500, date: today, paymentMethod: 'UPI', ...extra })
+    assert.equal((await give({ month: far })).status, 400)
+    const advance = (await give({ month: next })).data.adjustment
+    const expense = await M.Expense.findById(advance.expense).lean()
+    assert.deepEqual([advance.month, expense.salaryMonth, String(expense.paidToEmployee)], [next, next, id])
+    const list = (await ok('vikas', 'GET', `/payroll/adjustments?type=ADVANCE&propertyId=${mine._id}`)).adjustments
+    assert.deepEqual(list.map((a) => [a.employee.name, a.month, a.property.name]), [['Nila Test', next, 'Team house']])
+    // Once the salary is known it is made, and next month's advance is not taken from this one.
+    await ok('vikas', 'PUT', `/employees/${id}`, { salary: 9000 })
+    await ok('vikas', 'POST', '/payroll/generate', { month, propertyId: String(mine._id) })
+    const slip = (await ok('vikas', 'GET', `/payroll?month=${month}&propertyId=${mine._id}`)).payrolls[0]
+    assert.deepEqual([slip.baseSalary, slip.advanceRecovered], [9000, 0])
+    await ok('vikas', 'POST', `/payroll/${slip._id}/pay`, { method: 'UPI' })
+    assert.equal((await M.Expense.findOne({ property: mine._id, description: /^Salary/ }).lean()).salaryMonth, month)
+    assert.equal((await give({ month })).status, 409, 'that month is already paid')
+    for (const name of ['Employee', 'PropertyManagerAssignment', 'Expense', 'Payroll', 'PayrollAdjustment']) await M[name].deleteMany({ property: mine._id })
+    await M.Property.deleteOne({ _id: mine._id })
+  })
+
+  it('asks which employee a salary was for', async () => {
+    const other = at.property
+    const mine = await M.Property.create({ organization: at.organization, name: 'Pay house', type: 'PG', address: '2 Test Road', city: 'Gurugram', state: 'Haryana', pincode: '122001' })
+    for (const [key, permissions] of [['asha', ['VIEW_EXPENSES', 'ADD_EXPENSES', 'EDIT_EXPENSES']], ['vikas', ['ADD_EXPENSES', 'MANAGE_PAYROLL']]]) await M.PropertyManagerAssignment.create({ manager: ids[key], property: mine._id, assignedBy: ids.owner, permissions, status: 'ACTIVE' })
+    const http = call
+    const pay = (extra) => ({ propertyId: String(mine._id), category: 'SALARY', amount: 4000, paymentMethod: 'UPI', expenseDate: new Date().toISOString(), salaryMonth: today.slice(0, 7), ...extra })
+    const made = await http('vikas', 'POST', '/employees', { propertyId: String(mine._id), name: 'Om Test', designation: 'Cook', salary: 9000, joinDate: `${today.slice(0, 7)}-01`, weeklyOff: 0 })
+    assert.equal(made.status, 201)
+    const om = made.data.employee._id
+    const elsewhere = await M.Employee.create({ organization: at.organization, property: other, name: 'Elsewhere', designation: 'Cook', salary: 1, joinDate: today })
+
+    // Someone who only adds expenses sees names, no salaries, and cannot add people.
+    await http('vikas', 'POST', '/payroll/generate', { month: today.slice(0, 7), propertyId: String(mine._id) })
+    const [seen, full] = [await http('asha', 'GET', `/expenses/employees?propertyId=${mine._id}`), await http('vikas', 'GET', `/expenses/employees?propertyId=${mine._id}`)]
+    assert.deepEqual([seen.data.canAdd, seen.data.employees.map((e) => [e.name, e.toPay.length])], [false, [['Om Test', 0]]])
+    assert.deepEqual([full.data.canAdd, full.data.employees[0].toPay.length], [true, 1])
+    assert.equal((await http('asha', 'POST', '/employees', { propertyId: String(mine._id), name: 'No', designation: 'Cook', salary: 1, joinDate: today })).status, 403)
+    assert.equal((await http('stranger', 'GET', `/expenses/employees?propertyId=${mine._id}`)).status >= 400, true)
+
+    for (const extra of [{}, { employeeId: null, paidTo: 'Typed' }, { employeeId: String(elsewhere._id) }]) assert.equal((await http('asha', 'POST', '/expenses', pay(extra))).status, 400)
+    const saved = (await http('asha', 'POST', '/expenses', pay({ employeeId: om, paidTo: 'Typed' }))).data.expense
+    assert.deepEqual([saved.paidTo, saved.paidToEmployee], ['Om Test', om])
+    assert.equal((await http('asha', 'POST', '/expenses', pay({ category: 'MILK' }))).status, 201, 'other expenses need no employee')
+    const slip = (await http('vikas', 'GET', `/payroll?month=${today.slice(0, 7)}&propertyId=${mine._id}`)).data.payrolls[0]
+    assert.deepEqual(slip.direct, [{ day: today, amount: 4000 }])
+
+    // The month the salary is for: needed, never one that has not begun, and kept with the entry.
+    assert.equal(saved.salaryMonth, today.slice(0, 7))
+    const shift = (count) => new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 + count, 1)).toISOString().slice(0, 7)
+    for (const salaryMonth of [null, shift(1), '2026-13']) assert.equal((await http('asha', 'POST', '/expenses', pay({ employeeId: om, salaryMonth }))).status, 400)
+    const late = (await http('asha', 'POST', '/expenses', pay({ employeeId: om, amount: 700, salaryMonth: shift(-1) }))).data.expense
+    assert.equal(late.salaryMonth, shift(-1))
+    assert.deepEqual((await http('vikas', 'GET', `/payroll?month=${today.slice(0, 7)}&propertyId=${mine._id}`)).data.payrolls[0].direct.map((d) => d.amount), [4000], 'last month\'s salary paid now is not this month\'s')
+
+    // An old salary without a name: other fields can be edited, then the employee is chosen; it cannot be emptied.
+    const old = await M.Expense.create({ organization: at.organization, property: mine._id, category: 'SALARY', amount: 500, paymentMethod: 'UPI', expenseDate: new Date(), recordedBy: ids.asha })
+    const edit = (body, id = old._id) => http('asha', 'PUT', `/expenses/${id}`, body)
+    assert.equal((await edit({ description: 'Note' })).status, 200)
+    const named = (await edit({ employeeId: om })).data.expense
+    assert.deepEqual([named.paidTo, named.history.at(-1).field], ['Om Test', 'paidTo'])
+    assert.equal((await edit({ employeeId: null })).status, 400)
+    assert.equal((await edit({ paidTo: 'Someone', description: 'x' })).data.expense.paidTo, 'Om Test')
+    const moved = (await edit({ category: 'OTHER', otherType: 'Gift', paidTo: 'Shop' })).data.expense
+    assert.deepEqual([moved.paidTo, moved.paidToEmployee, moved.salaryMonth], ['Shop', null, null])
+    assert.equal((await edit({ category: 'SALARY' })).status, 400)
+    await M.Employee.deleteMany({ property: mine._id }); await M.Employee.deleteOne({ _id: elsewhere._id })
+    await M.PropertyManagerAssignment.deleteMany({ property: mine._id }); await M.Expense.deleteMany({ property: mine._id }); await M.Payroll.deleteMany({ property: mine._id }); await M.Property.deleteOne({ _id: mine._id })
   })
 
   it('names who paid each expense, and takes cash from the manager who spent it', async () => {

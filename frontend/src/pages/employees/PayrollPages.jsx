@@ -71,6 +71,7 @@ export function PayrollPage() {
     mutationFn: () => payrollApi.generate(params),
     onSuccess: (r) => {
       toast.success(r.locked ? `Calculated. ${r.locked} already paid, left as they are.` : `Salaries for ${monthLabel(month)} calculated.`)
+      if (r.noSalary?.length) toast.error(`No salary made for ${r.noSalary.join(', ')}: the salary is not confirmed. Write it under Employees.`)
       qc.invalidateQueries({ queryKey: ['payroll'] })
     },
     onError: (e) => toast.error(e.message),
@@ -134,6 +135,9 @@ export function PayrollPage() {
       <Modal open={Boolean(payTarget)} onClose={() => setPayTarget(null)} title={`Pay ${payTarget?.employee?.name || ''}`}>
         <div className="grid gap-4">
           <p className="text-sm text-ink-600">Net salary for {monthLabel(month)}: <strong className="text-ink-950">{formatINR(payTarget?.netPay || 0)}</strong>. It is saved as a Salary expense.</p>
+          {payTarget?.direct?.length ? (
+            <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">Already written in Expenses as salary: {payTarget.direct.map((e) => `${formatINR(e.amount)} on ${formatDate(e.day)}`).join(', ')}. Paying here adds {formatINR(payTarget.netPay)} more.</p>
+          ) : null}
           {month === thisMonth() ? (
             <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">{monthLabel(month)} is not over yet. Days still to come count as worked for a monthly salary, so paying now pays the whole month.</p>
           ) : null}

@@ -17,6 +17,8 @@ import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { DueList, securityRow } from '../../components/money/DueList'
 import { RemindModal } from '../../components/money/RemindModal'
 import { PaidByField, usePayers } from '../../components/money/PaidByField'
+import { MonthField } from '../../components/money/MonthField'
+import { EmployeeField, useEmployees } from '../../components/money/EmployeeField'
 import { PaymentRow } from '../../components/money/PaymentRows'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
@@ -612,17 +614,21 @@ export function ExpenseFormPage() {
     expenseDate: toInputDate(new Date()),
     paidBy: '',
     paidTo: '',
+    employeeId: '',
+    salaryMonth: '',
     reference: '',
     description: '',
     ...given,
   })
   const [bill, setBill] = useState(null)
   const payers = usePayers(form.propertyId)
+  const salary = form.category === 'SALARY'
+  const employees = useEmployees(form.propertyId, salary)
   const qc = useQueryClient()
   const [error, setError] = useState('')
   const mutation = useMutation({
     mutationFn: async () => {
-      const saved = await expenseApi.create({ ...form, reference: isOnlineMethod(form.paymentMethod) ? form.reference : '', paidBy: isOnlineMethod(form.paymentMethod) ? null : form.paidBy, amount: Number(form.amount) })
+      const saved = await expenseApi.create({ ...form, ...(salary ? { paidTo: null } : { employeeId: null, salaryMonth: null }), reference: isOnlineMethod(form.paymentMethod) ? form.reference : '', paidBy: isOnlineMethod(form.paymentMethod) ? null : form.paidBy, amount: Number(form.amount) })
       await attachBill(saved._id, bill)
       return saved
     },
@@ -651,7 +657,7 @@ export function ExpenseFormPage() {
         {step === 1 ? (
           <div className="grid gap-4">
             <Field label="Property" required>
-              <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, paidBy: '' })} required>
+              <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, paidBy: '', employeeId: '' })} required>
                 <option value="">Select</option>
                 {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
               </Select>
@@ -666,6 +672,8 @@ export function ExpenseFormPage() {
                 <Input value={form.otherType} onChange={(e) => setForm({ ...form, otherType: e.target.value })} maxLength={120} required placeholder="e.g. Bonus, Stationery, Repair" />
               </Field>
             ) : null}
+            {salary ? <EmployeeField propertyId={form.propertyId} value={form.employeeId} onChange={(employeeId) => setForm((f) => ({ ...f, employeeId }))} /> : null}
+            {salary ? <MonthField label="Salary of which month" day={todayIndia()} back={11} ahead={0} value={form.salaryMonth} onChange={(salaryMonth) => setForm((f) => ({ ...f, salaryMonth }))} hint="Money for a month that has not begun is an advance. Add it under Advances." /> : null}
             <Field label="Amount (₹)" required><Input type="number" inputMode="numeric" min="1" step="any" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></Field>
           </div>
         ) : null}
@@ -678,7 +686,7 @@ export function ExpenseFormPage() {
             </Field>
             <PaidByField propertyId={form.propertyId} method={form.paymentMethod} value={form.paidBy} onChange={(paidBy) => setForm((f) => ({ ...f, paidBy }))} />
             <Field label="Date"><Input type="date" value={form.expenseDate} max={todayIndia()} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} /></Field>
-            <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>
+            {salary ? null : <Field label="Paid to / where" hint="Shop, person or place"><Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} maxLength={120} /></Field>}
             {isOnlineMethod(form.paymentMethod) ? <Field label="Transaction number (UTR)" htmlFor="expense-utr" hint="From the payment screen. The accountant matches it with the bank."><Input id="expense-utr" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} maxLength={100} autoComplete="off" /></Field> : null}
             <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
             <PhotoPicker file={bill} onChange={setBill} label="Photo of the bill" title="Bill photo" />
@@ -692,7 +700,8 @@ export function ExpenseFormPage() {
             {row('Payment method', words(form.paymentMethod))}
             {row(form.paymentMethod === 'CASH' ? 'Cash spent by' : 'Paid by', isOnlineMethod(form.paymentMethod) ? payers.data?.onlineName : payers.data?.people.find((p) => p.key === form.paidBy)?.name)}
             {row('Date', formatDate(form.expenseDate))}
-            {row('Paid to', form.paidTo)}
+            {salary ? row('Employee', employees.data?.employees.find((p) => p._id === form.employeeId)?.name) : row('Paid to', form.paidTo)}
+            {salary ? row('Salary of', form.salaryMonth && monthLabel(form.salaryMonth)) : null}
             {isOnlineMethod(form.paymentMethod) ? row('Transaction number', form.reference) : null}
             {row('Description', form.description)}
             {row('Bill', bill ? 'Photo will be attached' : 'No bill')}

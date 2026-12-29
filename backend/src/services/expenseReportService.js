@@ -19,14 +19,14 @@ export const getExpenseReport = async ({ user, range = 'THIS_MONTH', from, to, p
     status: 'ACTIVE',
     expenseDate: { $gte: period.start, $lt: period.end },
   })
-    .select('amount category otherType paymentMethod paidTo paidByName description expenseDate property recordedBy')
+    .select('amount category otherType salaryMonth paymentMethod paidTo paidByName description expenseDate property recordedBy')
     .populate('property', 'name')
     .populate('recordedBy', 'name')
     .sort({ expenseDate: 1, createdAt: 1 })
     .lean()
 
   const rows = expenses.map((e) => ({
-    _id: e._id, date: todayInIndia(e.expenseDate), property: e.property?.name || '—', category: e.category, type: e.otherType || '',
+    _id: e._id, date: todayInIndia(e.expenseDate), property: e.property?.name || '—', category: e.category, type: e.otherType || '', salaryMonth: e.salaryMonth || '',
     paidTo: e.paidTo || '', description: e.description || '', method: e.paymentMethod, paidBy: e.paidByName || 'Not written', addedBy: e.recordedBy?.name || '—', amount: e.amount,
   }))
   return {

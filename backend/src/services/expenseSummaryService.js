@@ -22,7 +22,7 @@ export const getExpenseSummary = async ({ user, month = currentMonth(), property
 
   const [expenses, todays] = await Promise.all([
     Expense.find(between(monthRange(month)))
-      .select('amount category otherType paymentMethod paidTo paidByName description expenseDate property recordedBy')
+      .select('amount category otherType salaryMonth paymentMethod paidTo paidByName description expenseDate property recordedBy')
       .populate('property', 'name')
       .populate('recordedBy', 'name')
       .sort({ expenseDate: -1, createdAt: -1 })

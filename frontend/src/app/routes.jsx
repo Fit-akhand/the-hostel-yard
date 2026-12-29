@@ -87,6 +87,7 @@ const SignAgreementPage = page(() => import('../pages/signing/SignAgreementPage'
 const AgreementsEndingPage = page(() => import('../pages/agreements/AgreementsEndingPage'), 'AgreementsEndingPage')
 const OnboardingPage = page(() => import('../pages/onboarding/OnboardingPage'), 'OnboardingPage')
 const ReportsPage = page(() => import('../pages/reports/ReportsPage'), 'ReportsPage')
+const AdvancesPage = page(() => import('../pages/employees/AdvancePages'), 'AdvancesPage')
 const AttendancePage = page(() => import('../pages/employees/EmployeePages'), 'AttendancePage')
 const EmployeeDetailPage = page(() => import('../pages/employees/EmployeePages'), 'EmployeeDetailPage')
 const EmployeeFormPage = page(() => import('../pages/employees/EmployeePages'), 'EmployeeFormPage')
@@ -244,12 +245,13 @@ export function AppRoutes() {
               </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.MANAGE_PAYROLL} />}>
                 <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
-                <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
+                <Route path="/advances" element={<AdvancesPage />} />
                 <Route path="/payroll" element={<PayrollPage />} />
                 <Route path="/payroll/:id" element={<PayslipPage />} />
               </Route>
               <Route element={<RoleRoute permission={PERMISSIONS.VIEW_STAFF} />}>
                 <Route path="/employees" element={<EmployeeListPage />} />
+                <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
                 <Route path="/employees/:id" element={<EmployeeDetailPage />} />
                 <Route path="/attendance" element={<AttendancePage />} />
               </Route>

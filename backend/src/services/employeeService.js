@@ -11,38 +11,18 @@ import { todayInIndia } from '../utils/passRules.js'
 import { resolvePayer } from './expensePayerService.js'
 import { recordChange } from './changeLogService.js'
 import { assertOpenDays } from './monthLock.js'
+import { assertAccess, canKeepPapers, fail, isOwner } from './employeeAccess.js'
+import { listPapers } from './employeePapersService.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => todayInIndia()
 // YYYY-MM-DD as dd/mm/yyyy, and YYYY-MM as the month's name, for the change log.
 const day = (text) => text.split('-').reverse().join('/')
+const monthsFrom = (date, count) => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1 + count, 1)).toISOString().slice(0, 7)
 const monthName = (month) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const payText = (e) => (e.salary == null ? 'salary not confirmed' : `${rupees(e.salary)}${e.payType === 'DAILY' ? ' a day' : ' a month'}`)
 const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`
 const note = (user, property, action) => recordChange({ user, area: 'SALARY', property, action }).catch(() => {})
-
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
-
-const isOwner = (user) => user.role === 'BUSINESS_OWNER'
-
-// Owners can do everything in their organisation. A manager needs a permission on that property:
-//   VIEW_STAFF     see employees and attendance (no salary figures)
-//   MANAGE_STAFF   mark attendance
-//   MANAGE_PAYROLL add and edit employees, see and set salaries, give advances, make and pay salaries
-const assertAccess = async (user, propertyId, { write = false } = {}) => {
-  if (!user.organization) throw fail('User is not associated with an organization.')
-
-  const property = await Property.findOne({ _id: propertyId, organization: user.organization }).select('name')
-  if (!property) throw fail('Property not found.', 404)
-  if (isOwner(user)) return property
-
-  if (user.role === 'PROPERTY_MANAGER') {
-    const assignment = await PropertyManagerAssignment.findOne({ manager: user._id, property: propertyId, status: 'ACTIVE' })
-    // Whoever runs salaries there can also see the team and mark attendance.
-    const enough = write ? [PERMISSIONS.MANAGE_STAFF, PERMISSIONS.MANAGE_PAYROLL] : [PERMISSIONS.VIEW_STAFF, PERMISSIONS.MANAGE_PAYROLL]
-    if (assignment?.permissions.some((p) => enough.includes(p))) return property
-  }
-  throw fail('You do not have permission to do this.', 403)
-}
 
 // Properties where this user runs salaries: null means all (the owner).
 const payrollProperties = async (user) => {
@@ -86,6 +66,11 @@ const hideSalary = (employee, user, allowed) => {
   return rest
 }
 
+const PERSONAL = ['address', 'dateOfBirth', 'emergencyName', 'emergencyPhone', 'idType', 'idLast4', 'notes']
+const PAY = ['propertyId', 'payType', 'salary', 'weeklyOff', 'joinDate']
+// Of an ID number only the last 4 characters are kept, as for residents.
+const withId = ({ idNumber, ...rest }) => (idNumber ? { ...rest, idLast4: idNumber.replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase() } : rest)
+
 // ---------------------------------------------------------------- employees
 
 export const listEmployees = async ({ user, propertyId, status }) => {
@@ -93,7 +78,7 @@ export const listEmployees = async ({ user, propertyId, status }) => {
   const filter = { organization: user.organization }
   if (properties) filter.property = { $in: properties }
   if (status) filter.status = status
-  const rows = await Employee.find(filter).populate('property', 'name').sort({ status: 1, name: 1 })
+  const rows = await Employee.find(filter).select(PERSONAL.map((k) => `-${k}`).join(' ')).populate('property', 'name').sort({ status: 1, name: 1 })
   const allowed = await payrollProperties(user)
   return rows.map((e) => hideSalary(e, user, allowed))
 }
@@ -102,33 +87,39 @@ export const getEmployee = async ({ user, employeeId }) => {
   const employee = await Employee.findOne({ _id: employeeId, organization: user.organization }).populate('property', 'name')
   if (!employee) throw fail('Employee not found.', 404)
   await assertAccess(user, employee.property._id)
-  return hideSalary(employee, user, await payrollProperties(user))
+  const documents = await listPapers({ user, employee })
+  const seen = hideSalary(employee, user, await payrollProperties(user))
+  const row = seen.toObject ? seen.toObject() : seen
+  if (!documents) for (const key of PERSONAL) delete row[key]
+  return { ...row, documents: documents || [], canEdit: Boolean(documents) }
 }
 
 export const createEmployee = async ({ user, data }) => {
   const property = await assertPayroll(user, data.propertyId)
   const { propertyId, ...rest } = data
-  const employee = await Employee.create({ ...rest, organization: user.organization, property: propertyId })
-  await note(user, propertyId, `Added ${employee.name} (${employee.designation}) at ${property.name}, ${employee.payType === 'DAILY' ? `${rupees(employee.salary)} a day` : `${rupees(employee.salary)} a month`}, from ${day(employee.joinDate)}.`)
+  const employee = await Employee.create({ ...withId(rest), organization: user.organization, property: propertyId })
+  await note(user, propertyId, `Added ${employee.name} (${employee.designation}) at ${property.name}, ${payText(employee)}, from ${day(employee.joinDate)}.`)
   return employee
 }
 
 export const updateEmployee = async ({ user, employeeId, data }) => {
   const employee = await Employee.findOne({ _id: employeeId, organization: user.organization })
   if (!employee) throw fail('Employee not found.', 404)
-  await assertPayroll(user, employee.property)
+  // Personal details can be kept by whoever manages the team; pay and place only by whoever runs salaries.
+  if (PAY.some((key) => data[key] !== undefined)) await assertPayroll(user, employee.property)
+  else await assertAccess(user, employee.property, { write: true })
   const { propertyId, ...rest } = data
   if (propertyId && String(propertyId) !== String(employee.property)) {
     await assertPayroll(user, propertyId)
     employee.property = propertyId
   }
-  const before = { salary: employee.salary, payType: employee.payType }
-  Object.assign(employee, rest)
+  const before = { text: payText(employee), idType: employee.idType }
+  Object.assign(employee, withId(rest))
+  // The old number belongs to the old kind of ID.
+  if (rest.idType !== undefined && rest.idType !== before.idType && !rest.idNumber) employee.idLast4 = null
   await employee.save()
-  if (before.salary !== employee.salary || before.payType !== employee.payType) {
-    await note(user, employee.property, `${employee.name}'s salary changed from ${rupees(before.salary)} to ${rupees(employee.salary)}${employee.payType === 'DAILY' ? ' a day' : ' a month'}.`)
-  }
-  return employee
+  if (before.text !== payText(employee)) await note(user, employee.property, `${employee.name}'s salary changed from ${before.text} to ${payText(employee)}.`)
+  return hideSalary(employee, user, await payrollProperties(user))
 }
 
 export const setEmployeeStatus = async ({ user, employeeId, status, leftDate }) => {
@@ -213,12 +204,13 @@ export const getAttendanceRegister = async ({ user, propertyId, month }) => {
 
 // -------------------------------------------------------------- adjustments
 
-export const listAdjustments = async ({ user, employeeId, month }) => {
-  const scope = await payrollScope(user)
+export const listAdjustments = async ({ user, employeeId, month, type, propertyId }) => {
+  const scope = await payrollScope(user, propertyId)
   const filter = { organization: user.organization, ...(scope ? { property: { $in: scope } } : {}) }
   if (employeeId) filter.employee = employeeId
   if (month) filter.month = month
-  return PayrollAdjustment.find(filter).populate('employee', 'name').sort({ date: -1 })
+  if (type) filter.type = type
+  return PayrollAdjustment.find(filter).populate('employee', 'name designation').populate('property', 'name').sort({ date: -1 })
 }
 
 export const createAdjustment = async ({ user, data }) => {
@@ -229,6 +221,10 @@ export const createAdjustment = async ({ user, data }) => {
   const { employeeId, paymentMethod, paidBy, ...rest } = data
   const month = data.month || data.date.slice(0, 7)
   const paid = await Payroll.exists({ employee: employeeId, month, status: 'PAID' })
+  if (data.type === 'ADVANCE' && data.month) {
+    if (paid) throw fail(`${employee.name}'s salary for ${monthName(month)} is already paid. Choose a later month.`, 409)
+    if (month < monthsFrom(data.date, -2) || month > monthsFrom(data.date, 6)) throw fail('Choose a month from two months before the date to six months after it.')
+  }
   if (paid && data.type !== 'ADVANCE') throw fail(`${employee.name}'s salary for ${month} is already paid. Put this in a later month.`, 409)
   if (data.type === 'ADVANCE') await assertOpenDays(employee.property, [data.date])
   const payer = data.type === 'ADVANCE' ? await resolvePayer({ user, propertyId: employee.property, method: paymentMethod || 'CASH', paidBy }) : null
@@ -239,15 +235,16 @@ export const createAdjustment = async ({ user, data }) => {
   // An advance is money leaving the cash today, so it is a Salary expense now; the salary later pays only the rest.
   if (data.type === 'ADVANCE') {
     const expense = await Expense.create({
-      organization: user.organization, property: employee.property, category: 'SALARY', source: 'PAYROLL', paidTo: employee.name, amount: data.amount,
+      organization: user.organization, property: employee.property, category: 'SALARY', source: 'PAYROLL', paidTo: employee.name, paidToEmployee: employee._id, amount: data.amount,
       paymentMethod: adjustment.paymentMethod, expenseDate: new Date(`${data.date}T00:00:00+05:30`),
-      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`, recordedBy: user._id, ...payer,
+      salaryMonth: month,
+      description: `Advance for ${monthName(month)} - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`, recordedBy: user._id, ...payer,
     })
     adjustment.expense = expense._id
     await adjustment.save()
   }
   const WORD = { ADVANCE: 'Advance given to', BONUS: 'Bonus for', DEDUCTION: 'Deduction from' }
-  await note(user, employee.property, `${WORD[data.type]} ${employee.name}: ${rupees(data.amount)}${data.reason ? ` (${data.reason})` : ''}.`)
+  await note(user, employee.property, `${WORD[data.type]} ${employee.name}${data.type === 'ADVANCE' ? ` for ${monthName(month)}` : ''}: ${rupees(data.amount)}${data.reason ? ` (${data.reason})` : ''}.`)
   return adjustment
 }
 
@@ -280,7 +277,9 @@ export const generatePayroll = async ({ user, month, propertyId }) => {
   let created = 0
   let updated = 0
   let locked = 0
+  const noSalary = []
   for (const employee of employees) {
+    if (employee.salary == null) { noSalary.push(employee.name); continue }
     const existing = await Payroll.findOne({ employee: employee._id, month })
     if (existing?.status === 'PAID') { locked++; continue }
 
@@ -294,7 +293,7 @@ export const generatePayroll = async ({ user, month, propertyId }) => {
     if (existing) { Object.assign(existing, figures); await existing.save(); updated++ }
     else { await Payroll.create({ ...figures, organization: user.organization, property: employee.property, employee: employee._id, month }); created++ }
   }
-  return { month, created, updated, locked }
+  return { month, created, updated, locked, noSalary }
 }
 
 export const listPayroll = async ({ user, month, propertyId }) => {
@@ -302,9 +301,13 @@ export const listPayroll = async ({ user, month, propertyId }) => {
   const filter = { organization: user.organization, month }
   if (properties) filter.property = { $in: properties }
   const rows = await Payroll.find(filter).populate('employee', 'name designation phone').populate('property', 'name').sort({ status: 1 })
+  // Salary of this month written straight into Expenses, so an unpaid salary is not paid a second time.
+  const unpaid = rows.filter((r) => r.status === 'DRAFT' && r.employee).map((r) => r.employee._id)
+  const direct = unpaid.length ? await Expense.find({ organization: user.organization, category: 'SALARY', status: 'ACTIVE', source: null, paidToEmployee: { $in: unpaid }, $or: [{ salaryMonth: month }, { salaryMonth: null, expenseDate: { $gte: new Date(`${month}-01T00:00:00+05:30`) } }] }).select('paidToEmployee amount expenseDate').sort({ expenseDate: 1 }).lean() : []
+  const directOf = (r) => (r.status === 'DRAFT' ? direct.filter((e) => String(e.paidToEmployee) === String(r.employee?._id)).map((e) => ({ day: todayInIndia(e.expenseDate), amount: e.amount })) : [])
   const sum = (list, key = 'netPay') => list.reduce((t, r) => t + r[key], 0)
   return {
-    payrolls: rows,
+    payrolls: rows.map((r) => ({ ...r.toObject(), direct: directOf(r) })),
     summary: {
       count: rows.length, totalNet: sum(rows), paid: sum(rows.filter((r) => r.status === 'PAID')),
       pending: sum(rows.filter((r) => r.status === 'DRAFT')), advanceRecovered: sum(rows, 'advanceRecovered'),
@@ -380,8 +383,9 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn, p
 
   const expense = payroll.netPay > 0
     ? await Expense.create({
-        organization: payroll.organization, property: payroll.property, category: 'SALARY', source: 'PAYROLL', paidTo: payroll.employee.name, amount: Math.round(payroll.netPay),
+        organization: payroll.organization, property: payroll.property, category: 'SALARY', source: 'PAYROLL', paidTo: payroll.employee.name, paidToEmployee: payroll.employee._id, amount: Math.round(payroll.netPay),
         paymentMethod: method === 'OTHER' ? 'OTHER' : method, expenseDate: new Date(`${date}T00:00:00+05:30`),
+        salaryMonth: payroll.month,
         description: `Salary - ${payroll.employee.name} - ${payroll.month}`, recordedBy: user._id, ...payer,
       })
     : null

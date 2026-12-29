@@ -59,7 +59,7 @@ const load = async (organization, properties, day) => {
       .select('property tenant guest room receipts refund status amount monthlyRent expectedMoveInDate createdAt updatedAt confirmedAt cancelledAt cancellationReason checkedInAt createdBy')
       .sort({ createdAt: 1 }).populate('tenant', 'name').populate('room', 'roomNumber').populate('createdBy', 'name').lean(),
     Expense.find({ ...where, status: 'ACTIVE', expenseDate: dates })
-      .select('property category otherType amount paymentMethod expenseDate paidTo paidByName reference description hasBill').sort({ createdAt: 1 }).lean(),
+      .select('property category otherType salaryMonth amount paymentMethod expenseDate paidTo paidByName reference description hasBill').sort({ createdAt: 1 }).lean(),
     Enquiry.find({ ...where, deletedAt: null, $or: [{ createdAt: dates }, { 'visits.on': dates }] }).select('property name source status visits createdAt').sort({ createdAt: 1 }).lean(),
   ])
   return { day, range, payments, deposits, advances, bookings, expenses, enquiries }

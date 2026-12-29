@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Modal } from '../modals/Modal'
 import { ErrorState, TableSkeleton } from '../ui'
 import { cx, formatDate, formatINR, nameOf } from '../../utils/format'
-import { todayIndia } from '../../utils/dates'
+import { monthLabel, todayIndia } from '../../utils/dates'
 import { expenseWords, isOnlineMethod } from '../../utils/expenses'
 import { groupExpenses, nameGroups } from '../../utils/expenseGroups'
 
@@ -13,7 +13,7 @@ const add = (rows) => rows.reduce((sum, r) => sum + r.amount, 0)
 const entries = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`
 // The lists of expenses come from different screens, each with its own field names.
 const asRow = (e) => ({
-  _id: e._id, category: e.category, type: e.type || e.otherType || '', paidTo: e.paidTo || '', description: e.description || '',
+  _id: e._id, category: e.category, type: e.type || e.otherType || '', paidTo: e.paidTo || '', salaryMonth: e.salaryMonth || '', description: e.description || '',
   method: e.method || e.paymentMethod, paidBy: e.paidBy || e.paidByName || '', amount: e.amount,
   day: e.date || e.day || (e.expenseDate ? todayIndia(new Date(e.expenseDate)) : ''),
   property: typeof e.property === 'string' ? e.property : e.property ? nameOf(e.property) : '',
@@ -27,7 +27,7 @@ export const OpenTotal = ({ className, children, ...rest }) => (
 )
 
 function Entry({ row }) {
-  const about = [formatDate(row.day), expenseWords(row.method), row.property, row.paidBy && row.paidBy !== 'Not written' ? `paid by ${row.paidBy}` : ''].filter(Boolean).join(' · ')
+  const about = [row.salaryMonth && `For ${monthLabel(row.salaryMonth)}`, formatDate(row.day), expenseWords(row.method), row.property, row.paidBy && row.paidBy !== 'Not written' ? `paid by ${row.paidBy}` : ''].filter(Boolean).join(' · ')
   const body = <><span className="min-w-0"><span className="block break-words">{about}</span>{row.description ? <span className="block break-words text-xs text-ink-500">{row.description}</span> : null}</span><span className="tabular shrink-0">{formatINR(row.amount)}</span></>
   const look = 'flex min-h-11 items-center justify-between gap-3 py-2 text-sm text-ink-700'
   return <li>{row._id ? <Link to={`/expenses/${row._id}`} className={cx(look, 'hover:text-brand')}>{body}</Link> : <p className={look}>{body}</p>}</li>
@@ -80,7 +80,7 @@ function Breakdown({ expenses }) {
           </section>
         ))}
       </div>
-      {names.some((n) => !n.label) && type.rows.some((r) => r._id) ? <p className="mt-3 text-xs text-ink-600">To put a name on a payment, open it and fill "Paid to".</p> : null}
+      {names.some((n) => !n.label) && type.rows.some((r) => r._id) ? <p className="mt-3 text-xs text-ink-600">{type.label === 'SALARY' ? 'To put a name on a payment, open it, press Edit and choose the employee.' : 'To put a name on a payment, open it, press Edit and fill "Paid to".'}</p> : null}
     </>
   )
 }

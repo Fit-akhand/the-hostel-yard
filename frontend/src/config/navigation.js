@@ -64,6 +64,7 @@ export const NAV_GROUPS = [
       { to: '/accountants', label: 'Accountants', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/employees', label: 'Employees', permission: PERMISSIONS.VIEW_STAFF },
       { to: '/attendance', label: 'Attendance', permission: PERMISSIONS.VIEW_STAFF },
+      { to: '/advances', label: 'Advances', permission: PERMISSIONS.MANAGE_PAYROLL },
     ],
   },
   {

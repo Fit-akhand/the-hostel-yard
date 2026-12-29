@@ -21,7 +21,7 @@ const rentRow = (p) => ({
   way: group(wayOf(p)), method: p.method, reference: p.transactionReference || '', by: p.recordedBy?.name || '', amount: p.amount,
 })
 const expenseRow = (e) => ({
-  _id: e._id, category: e.category, type: e.otherType || '', paidTo: e.paidTo || '', description: e.description || '', way: group(e.paymentMethod === 'CASH' ? 'CASH' : e.paymentMethod === 'OTHER' ? 'OTHER' : 'BANK'),
+  _id: e._id, category: e.category, type: e.otherType || '', salaryMonth: e.salaryMonth || '', paidTo: e.paidTo || '', description: e.description || '', way: group(e.paymentMethod === 'CASH' ? 'CASH' : e.paymentMethod === 'OTHER' ? 'OTHER' : 'BANK'),
   method: e.paymentMethod, reference: e.reference || '', paidBy: e.paidByName || '', bill: Boolean(e.hasBill), amount: e.amount,
 })
 

@@ -5,8 +5,9 @@ import { attendanceApi, employeeApi, payrollApi, propertyApi } from '../../servi
 import { Badge, Button, Card, Field, Input, PageHeader, SaveBar, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
-import { PaidByField } from '../../components/money/PaidByField'
-import { isOnlineMethod } from '../../utils/expenses'
+import { ID_TYPES } from '../../components/docs/KycFields'
+import { EntryModal, entryState } from './AdvancePages'
+import { EmployeeDetails, EmployeePapers, EmployeePhoto, IdFields } from './EmployeePapers'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -16,12 +17,12 @@ import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
 import { downloadCsv } from '../../utils/csv'
 import { registerColumns, registerRows } from '../../utils/attendanceRegister'
+import { DESIGNATIONS } from '../../utils/employees'
 import { PERMISSIONS } from '../../config/permissions'
 
-const DESIGNATIONS = ['Cook', 'Cleaner', 'Security guard', 'Warden', 'Manager', 'Electrician', 'Plumber', 'Driver', 'Helper']
 // Adding employees and anything about salary needs the salary permission (the owner always has it).
 const runsSalaries = (user) => can(user, PERMISSIONS.MANAGE_PAYROLL)
-const payLabel = (e) => (e.payType === 'DAILY' ? `${formatINR(e.salary)} / day` : `${formatINR(e.salary)} / month`)
+const payLabel = (e) => (e.salary == null ? 'Not confirmed' : e.payType === 'DAILY' ? `${formatINR(e.salary)} / day` : `${formatINR(e.salary)} / month`)
 
 function usePropertyChoice() {
   const current = usePropertyStore((s) => s.currentPropertyId)
@@ -80,74 +81,111 @@ export function EmployeeListPage() {
 
 // ------------------------------------------------------------------ form
 
+const EMPTY = { name: '', phone: '', designation: '', payType: 'MONTHLY', salary: '', weeklyOff: '0', joinDate: todayText(), address: '', dateOfBirth: '', emergencyName: '', emergencyPhone: '', idType: '', idNumber: '', notes: '' }
+const Group = ({ title, note, children }) => <fieldset className="grid gap-4"><legend className="mb-3 font-display text-lg text-ink-950">{title}</legend>{note ? <p className="-mt-2 text-xs text-ink-600">{note}</p> : null}{children}</fieldset>
+
 export function EmployeeFormPage({ mode }) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const qc = useQueryClient()
+  const edit = mode === 'edit'
+  // Whoever manages the team keeps the details and documents. Pay needs the salary permission.
+  const pay = runsSalaries(useAuthStore((s) => s.user))
   const { properties, propertyId, setPropertyId } = usePropertyChoice()
-  const existing = useQuery({ queryKey: ['employee', id], queryFn: () => employeeApi.get(id), enabled: mode === 'edit' })
-  const [form, setForm] = useState({ name: '', phone: '', designation: '', payType: 'MONTHLY', salary: '', weeklyOff: '0', joinDate: todayText() })
+  const existing = useQuery({ queryKey: ['employee', id], queryFn: () => employeeApi.get(id), enabled: edit })
+  const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState('')
+  const saved = existing.data
 
+  // Filled once: adding a photo reloads the person, which must not wipe what is being typed.
   useEffect(() => {
     const e = existing.data
     if (!e) return
     setPropertyId(e.property?._id || e.property)
-    setForm({ name: e.name, phone: e.phone || '', designation: e.designation, payType: e.payType, salary: String(e.salary), weeklyOff: e.weeklyOff == null ? '' : String(e.weeklyOff), joinDate: e.joinDate })
-  }, [existing.data]) // eslint-disable-line react-hooks/exhaustive-deps
+    setForm({ ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, e[k] == null ? '' : String(e[k])])), idNumber: '', payType: e.payType || 'MONTHLY' })
+  }, [existing.data?._id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k) => (ev) => setForm({ ...form, [k]: ev.target.value })
   const save = useMutation({
     mutationFn: () => {
+      const text = (k) => form[k].trim() || null
       const body = {
-        propertyId, name: form.name, phone: form.phone || null, designation: form.designation, payType: form.payType,
-        salary: Number(form.salary), weeklyOff: form.weeklyOff === '' ? null : Number(form.weeklyOff), joinDate: form.joinDate,
+        name: form.name, phone: text('phone'), designation: form.designation, address: text('address'), dateOfBirth: form.dateOfBirth || null,
+        emergencyName: text('emergencyName'), emergencyPhone: text('emergencyPhone'), idType: form.idType || null, notes: text('notes'),
+        ...(form.idType && form.idNumber.trim() ? { idNumber: form.idNumber.trim() } : {}),
+        ...(pay ? { propertyId, payType: form.payType, salary: form.salary === '' ? null : Number(form.salary), weeklyOff: form.weeklyOff === '' ? null : Number(form.weeklyOff), joinDate: form.joinDate } : {}),
       }
-      return mode === 'edit' ? employeeApi.update(id, body) : employeeApi.create(body)
+      return edit ? employeeApi.update(id, body) : employeeApi.create(body)
     },
-    onSuccess: (e) => { toast.success(mode === 'edit' ? 'Employee updated.' : 'Employee added.'); navigate(`/employees/${e._id || id}`) },
-    onError: (e) => setError(e.message),
+    onSuccess: (e) => {
+      for (const key of ['employee', 'employees', 'expense-employees']) qc.invalidateQueries({ queryKey: [key] })
+      toast.success(edit ? 'Employee updated.' : 'Employee added. Now add the photo and documents.')
+      navigate(edit ? `/employees/${id}` : `/employees/${e._id}/edit`, { replace: !edit })
+    },
+    onError: (e) => setError(e.errors?.[0]?.message || e.message),
   })
 
+  if (edit && existing.isLoading) return <p className="text-sm text-ink-600">Loading…</p>
+  if (edit && existing.error) return <p className="text-sm text-danger">{existing.error.message}</p>
+  if (edit && !saved?.canEdit) return <p className="text-sm text-ink-600">You are not allowed to change employees here. Ask the owner.</p>
+
   return (
-    <div className="mx-auto max-w-xl">
-      <PageHeader title={mode === 'edit' ? 'Edit employee' : 'Add employee'} />
-      <Card className="p-6">
-        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setError(''); save.mutate() }}>
-          <Field label="Property" required>
-            <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
-              {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Full name" required><Input value={form.name} onChange={set('name')} /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Phone"><Input value={form.phone} onChange={set('phone')} inputMode="tel" /></Field>
-            <Field label="Role" required>
-              <Input list="designations" value={form.designation} onChange={set('designation')} />
-              <datalist id="designations">{DESIGNATIONS.map((d) => <option key={d} value={d} />)}</datalist>
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Paid">
-              <Select value={form.payType} onChange={set('payType')}>
-                <option value="MONTHLY">Fixed monthly salary</option>
-                <option value="DAILY">Per day worked</option>
-              </Select>
-            </Field>
-            <Field label={form.payType === 'DAILY' ? 'Rate per day (₹)' : 'Monthly salary (₹)'} required>
-              <Input type="number" min="0" value={form.salary} onChange={set('salary')} />
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Weekly off">
-              <Select value={form.weeklyOff} onChange={set('weeklyOff')}>
-                <option value="">None</option>
-                {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-              </Select>
-            </Field>
-            <Field label="Joining date" required><Input type="date" value={form.joinDate} onChange={set('joinDate')} /></Field>
-          </div>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" loading={save.isPending} disabled={!form.name || !form.designation || form.salary === '' || !propertyId}>Save</Button>
+    <div className="mx-auto grid max-w-xl gap-4">
+      <PageHeader title={edit ? 'Edit employee' : 'Add employee'} />
+      {edit ? <EmployeePapers employee={saved} /> : null}
+      <Card className="p-5 sm:p-6">
+        <form className="grid gap-6" onSubmit={(e) => { e.preventDefault(); setError(''); if (!save.isPending) save.mutate() }}>
+          <Group title="Work">
+            {pay ? (
+              <Field label="Property" required>
+                <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} required>
+                  {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+                </Select>
+              </Field>
+            ) : null}
+            <Field label="Full name" required><Input value={form.name} onChange={set('name')} minLength={2} maxLength={100} required /></Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Mobile number"><Input value={form.phone} onChange={set('phone')} inputMode="tel" maxLength={20} /></Field>
+              <Field label="Work" required>
+                <Input list="designations" value={form.designation} onChange={set('designation')} minLength={2} maxLength={60} required />
+                <datalist id="designations">{DESIGNATIONS.map((d) => <option key={d} value={d} />)}</datalist>
+              </Field>
+            </div>
+          </Group>
+          {pay ? (
+            <Group title="Salary">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Paid">
+                  <Select value={form.payType} onChange={set('payType')}>
+                    <option value="MONTHLY">Fixed monthly salary</option>
+                    <option value="DAILY">Per day worked</option>
+                  </Select>
+                </Field>
+                <Field label={form.payType === 'DAILY' ? 'Rate per day (₹)' : 'Monthly salary (₹)'} hint="Leave empty if it is not confirmed yet.">
+                  <Input type="number" inputMode="numeric" min="0" step="any" value={form.salary} onChange={set('salary')} />
+                </Field>
+                <Field label="Weekly off">
+                  <Select value={form.weeklyOff} onChange={set('weeklyOff')}>
+                    <option value="">None</option>
+                    {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Joining date" required><Input type="date" value={form.joinDate} onChange={set('joinDate')} required /></Field>
+              </div>
+            </Group>
+          ) : null}
+          <Group title="Personal details" note="Only the owner and managers who manage the team see these.">
+            <IdFields form={form} set={set} last4={saved && saved.idType === form.idType ? saved.idLast4 : null} idTypes={ID_TYPES} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Date of birth"><Input type="date" value={form.dateOfBirth} max={todayText()} onChange={set('dateOfBirth')} /></Field>
+              <Field label="Address"><Input value={form.address} onChange={set('address')} maxLength={300} /></Field>
+              <Field label="Family contact name"><Input value={form.emergencyName} onChange={set('emergencyName')} maxLength={100} /></Field>
+              <Field label="Family contact number"><Input value={form.emergencyPhone} onChange={set('emergencyPhone')} inputMode="tel" maxLength={20} /></Field>
+            </div>
+            <Field label="Notes"><Input value={form.notes} onChange={set('notes')} maxLength={500} /></Field>
+          </Group>
+          {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+          <Button type="submit" loading={save.isPending} disabled={pay && !propertyId}>Save</Button>
         </form>
       </Card>
     </div>
@@ -169,14 +207,8 @@ export function EmployeeDetailPage() {
   const records = useQuery({ queryKey: ['attendance-month', id, month], queryFn: () => attendanceApi.month({ employeeId: id, month }) })
   const adjustments = useQuery({ queryKey: ['adjustments', id], queryFn: () => payrollApi.adjustments({ employeeId: id }), enabled: owner })
   const [adjOpen, setAdjOpen] = useState(false)
-  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), paymentMethod: 'CASH', paidBy: '' })
   const [leftOpen, setLeftOpen] = useState(false)
 
-  const addAdj = useMutation({
-    mutationFn: () => payrollApi.addAdjustment({ employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date, ...(adj.type === 'ADVANCE' ? { paymentMethod: adj.paymentMethod, ...(isOnlineMethod(adj.paymentMethod) ? {} : { paidBy: adj.paidBy }) } : {}) }),
-    onSuccess: () => { toast.success('Entry added.'); setAdjOpen(false); setAdj({ ...adj, amount: '', reason: '' }); qc.invalidateQueries({ queryKey: ['adjustments', id] }) },
-    onError: (e) => toast.error(e.message),
-  })
   const removeAdj = useMutation({
     mutationFn: (adjId) => payrollApi.removeAdjustment(adjId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['adjustments', id] }),
@@ -201,20 +233,26 @@ export function EmployeeDetailPage() {
       <PageHeader
         title={e.name}
         description={`${e.designation} · ${e.property?.name}`}
-        actions={owner ? (
-          <div className="flex gap-2">
-            <Link to={`/employees/${id}/edit`}><Button variant="secondary">Edit</Button></Link>
-            <Button variant="secondary" onClick={() => (e.status === 'ACTIVE' ? setLeftOpen(true) : setStatus.mutate('ACTIVE'))}>
-              {e.status === 'ACTIVE' ? 'Mark as left' : 'Rejoin'}
-            </Button>
+        actions={e.canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/employees/${id}/edit`}><Button>Edit</Button></Link>
+            {owner && can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new" state={{ expense: { category: 'SALARY', propertyId: e.property?._id, employeeId: id } }}><Button variant="secondary">Add salary</Button></Link> : null}
+            {owner ? (
+              <Button variant="secondary" onClick={() => (e.status === 'ACTIVE' ? setLeftOpen(true) : setStatus.mutate('ACTIVE'))}>
+                {e.status === 'ACTIVE' ? 'Mark as left' : 'Rejoin'}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       />
+      <EmployeePhoto employee={e} className="h-24 w-24" />
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Pay</p><p className="mt-1 font-display text-2xl">{owner ? payLabel(e) : '—'}</p></Card>
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Joined</p><p className="mt-1 font-display text-2xl">{formatDate(e.joinDate)}</p><p className="text-xs text-ink-600">{e.phone || 'No phone saved'}</p></Card>
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Weekly off</p><p className="mt-1 font-display text-2xl">{e.weeklyOff == null ? 'None' : WEEKDAYS[e.weeklyOff]}</p><Badge tone={e.status === 'ACTIVE' ? 'success' : 'neutral'}>{e.status === 'ACTIVE' ? 'Working' : `Left ${e.leftDate ? formatDate(e.leftDate) : ''}`}</Badge></Card>
       </div>
+
+      {e.canEdit ? <EmployeeDetails employee={e} idTypes={ID_TYPES} /> : null}
 
       <Card className="p-5">
         <div className="mb-3 flex items-center justify-between">
@@ -252,43 +290,16 @@ export function EmployeeDetailPage() {
               { key: 'date', header: 'Date', render: (a) => formatDate(a.date) },
               { key: 'type', header: 'Type', phone: 'badge', render: (a) => <Badge tone={a.type === 'BONUS' ? 'success' : a.type === 'ADVANCE' ? 'warning' : 'danger'}>{a.type}</Badge> },
               { key: 'amount', header: 'Amount', phone: 'value', render: (a) => formatINR(a.amount) },
+              { key: 'month', header: 'Of month', phone: 'fact', render: (a) => monthLabel(a.month) },
               { key: 'reason', header: 'Reason', phone: 'line', render: (a) => a.reason || '—' },
-              { key: 'status', header: 'Status', phone: 'line', render: (a) => (a.status === 'APPLIED' ? 'Settled' : a.type === 'ADVANCE' && a.recoveredAmount ? `${formatINR(a.recoveredAmount)} recovered` : 'Pending') },
+              { key: 'status', header: 'Status', phone: 'line', render: entryState },
               { key: 'x', header: '', render: (a) => (a.status === 'OPEN' && !a.recoveredAmount ? <button type="button" className="min-h-9 text-sm font-medium text-danger hover:underline" onClick={() => removeAdj.mutate(a._id)}>Remove</button> : null) },
             ]}
           />
         </Card>
       ) : null}
 
-      <Modal open={adjOpen} onClose={() => setAdjOpen(false)} title="Add entry">
-        <div className="grid gap-4">
-          <Field label="Type">
-            <Select value={adj.type} onChange={(ev) => setAdj({ ...adj, type: ev.target.value })}>
-              <option value="ADVANCE">Advance (taken back from salary)</option>
-              <option value="DEDUCTION">Deduction (fine, damage)</option>
-              <option value="BONUS">Bonus / incentive</option>
-            </Select>
-          </Field>
-          <Field label="Amount (₹)" required><Input type="number" min="1" value={adj.amount} onChange={(ev) => setAdj({ ...adj, amount: ev.target.value })} /></Field>
-          <Field label="Date"><Input type="date" value={adj.date} max={todayText()} onChange={(ev) => setAdj({ ...adj, date: ev.target.value })} /></Field>
-          {adj.type === 'ADVANCE' ? (
-            <>
-              <Field label="Given by">
-                <Select value={adj.paymentMethod} onChange={(ev) => setAdj({ ...adj, paymentMethod: ev.target.value })}>
-                  <option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="OTHER">Other</option>
-                </Select>
-              </Field>
-              <PaidByField propertyId={e.property?._id || e.property} method={adj.paymentMethod} value={adj.paidBy} onChange={(paidBy) => setAdj((a) => ({ ...a, paidBy }))} />
-              <p className="rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-600">The advance is saved as a Salary expense today. It is taken back from the next salaries, so the salary paid later is only the rest.</p>
-            </>
-          ) : null}
-          <Field label="Reason"><Input value={adj.reason} onChange={(ev) => setAdj({ ...adj, reason: ev.target.value })} /></Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setAdjOpen(false)}>Cancel</Button>
-            <Button loading={addAdj.isPending} disabled={!adj.amount || (adj.type === 'ADVANCE' && !isOnlineMethod(adj.paymentMethod) && !adj.paidBy)} onClick={() => addAdj.mutate()}>Add</Button>
-          </div>
-        </div>
-      </Modal>
+      {adjOpen ? <EntryModal employee={e} onClose={() => setAdjOpen(false)} /> : null}
 
       <Modal open={leftOpen} onClose={() => setLeftOpen(false)} title="Mark as left">
         <p className="text-sm text-ink-600">{e.name} will stop appearing on the attendance sheet. Salary is paid up to today.</p>
