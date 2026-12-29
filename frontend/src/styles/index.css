@@ -216,7 +216,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 }
 
 /* Scrollbars */
-* { scrollbar-width: thin; scrollbar-color: var(--thy-scroll) transparent; }
+/* In the base layer, so a row of chips or tabs can hide its bar. */
+@layer base { * { scrollbar-width: thin; scrollbar-color: var(--thy-scroll) transparent; } }
 *::-webkit-scrollbar { width: 7px; height: 7px; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: var(--thy-scroll); border-radius: 999px; }

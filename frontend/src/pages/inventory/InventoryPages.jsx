@@ -1,92 +1,35 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { bedApi, propertyApi, roomApi, tenantApi, allocationApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs } from '../../components/ui'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { bedApi, propertyApi, roomApi, allocationApi } from '../../services/apis'
+import { Button, Card, ErrorState, Field, Input, PageHeader, Select, StatusBadge, TableSkeleton, Tabs } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { RoomMap } from './RoomMap'
+import { countStates, ROOM_STATUS, ROOM_TYPE, RoomBeds, useRoomForms } from './RoomBeds'
 import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
-import { formatDate, nameOf } from '../../utils/format'
+import { cx, formatDate, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
-import { useRefreshRooms } from './RoomMapForms'
+import { floorName, useRefreshRooms } from './RoomMapForms'
 
-const ROOM_TYPES = ['SINGLE', 'DOUBLE', 'TRIPLE', 'DORMITORY']
-const ROOM_STATUS = ['ACTIVE', 'MAINTENANCE', 'INACTIVE']
+const BED_STATUS = { AVAILABLE: 'Free to use', MAINTENANCE: 'Under repair', INACTIVE: 'Not in use' }
 
 export function RoomListPage() {
-  const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('ACTIVE')
-  const [search, setSearch] = useState('')
-  const [floor, setFloor] = useState('')
-  const [view, setView] = useState('MAP')
-  const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
-  const rooms = useQuery({
-    enabled: view === 'LIST',
-    queryKey: ['rooms', { propertyId, status }],
-    queryFn: () => roomApi.list({ ...(propertyId ? { propertyId } : {}), status }),
-  })
-  const rows = asArray(rooms.data).filter((r) => {
-    if (floor !== '' && String(r.floor) !== String(floor)) return false
-    const q = search.trim().toLowerCase()
-    if (!q) return true
-    return String(r.roomNumber).toLowerCase().includes(q)
-  })
+  // The chosen view stays when you open a room and come back.
+  const [params, setParams] = useSearchParams()
+  const list = params.get('view') === 'list'
+  const show = (id) => setParams((now) => { if (id === 'LIST') now.set('view', 'list'); else now.delete('view'); return now }, { replace: true })
   return (
     <div>
-      <PageHeader
-        title="Rooms & Beds"
-        actions={
-          view === 'LIST' && can(user, PERMISSIONS.ADD_ROOMS) ? (
-            <Link to="/rooms/new">
-              <Button>Add room</Button>
-            </Link>
-          ) : null
-        }
-      />
-      <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'MAP', label: 'Floor map' }, { id: 'LIST', label: 'Room list' }]} /></div>
-      {view === 'MAP' ? <RoomMap propertyId={propertyId} /> : <>
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Input placeholder="Search room number…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-          {['ACTIVE', 'MAINTENANCE', 'INACTIVE', 'ALL'].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </Select>
-        <Input placeholder="Floor" value={floor} onChange={(e) => setFloor(e.target.value)} />
-        <Button variant="secondary" onClick={() => { setSearch(''); setFloor(''); setStatus('ACTIVE') }}>
-          Clear
-        </Button>
-      </div>
-      <DataTable
-        loading={rooms.isLoading}
-        error={rooms.error}
-        onRetry={() => rooms.refetch()}
-        rows={rows}
-        rowTo={(r) => `/rooms/${r._id}`}
-        emptyTitle="No rooms yet"
-        emptyDescription="Add rooms to a property so beds can be allocated."
-        emptyAction={
-          <Link to="/rooms/new">
-            <Button>Add room</Button>
-          </Link>
-        }
-        columns={[
-          { key: 'roomNumber', header: 'Room', render: (r) => `Room ${r.roomNumber}` },
-          { key: 'property', header: 'Property', phone: 'sub', render: (r) => nameOf(r.property) },
-          { key: 'floor', header: 'Floor' },
-          { key: 'type', header: 'Type' },
-          { key: 'capacity', header: 'Capacity' },
-          { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-        ]}
-      />
-      </>}
+      <PageHeader title="Rooms & Beds" />
+      <div className="mb-4 max-sm:[&_[role=tab]]:flex-1"><Tabs value={list ? 'LIST' : 'MAP'} onChange={show} tabs={[{ id: 'MAP', label: 'Floor map' }, { id: 'LIST', label: 'Room list' }]} /></div>
+      <RoomMap propertyId={propertyId} list={list} />
     </div>
   )
 }
@@ -151,8 +94,8 @@ export function RoomFormPage({ mode }) {
 
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title={mode === 'edit' ? 'Edit room' : 'Create room'} />
-      <Card className="p-6">
+      <PageHeader title={mode === 'edit' ? 'Edit room' : 'Add room'} />
+      <Card className="p-4 sm:p-6">
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -175,24 +118,24 @@ export function RoomFormPage({ mode }) {
           <Field label="Room number" required error={errors.roomNumber}>
             <Input value={form.roomNumber} onChange={(e) => setForm({ ...form, roomNumber: e.target.value })} />
           </Field>
-          <Field label="Floor" required error={errors.floor}>
-            <Input type="number" value={form.floor} onChange={(e) => setForm({ ...form, floor: e.target.value })} />
+          <Field label="Floor" required hint="0 is the ground floor" error={errors.floor}>
+            <Input type="number" min="0" value={form.floor} onChange={(e) => setForm({ ...form, floor: e.target.value })} />
           </Field>
           <Field label="Type">
             <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-              {ROOM_TYPES.map((t) => (
-                <option key={t}>{t}</option>
+              {Object.entries(ROOM_TYPE).map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Capacity" required>
+          <Field label="Number of beds" required>
             <Input type="number" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} />
           </Field>
           {mode === 'edit' ? (
             <Field label="Status">
               <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                {ROOM_STATUS.map((s) => (
-                  <option key={s}>{s}</option>
+                {Object.entries(ROOM_STATUS).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
                 ))}
               </Select>
             </Field>
@@ -227,106 +170,89 @@ function DeleteButton({ what, label, run }) {
   )
 }
 
+// One row in the Actions sheet of a room.
+const ACTION = 'flex min-h-12 w-full items-center rounded-xl border border-line bg-card px-4 text-left text-sm font-semibold text-ink-950 transition hover:border-brand/40'
+
 export function RoomDetailPage() {
   const { roomId } = useParams()
   const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
+  const refresh = useRefreshRooms()
   const [confirm, setConfirm] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const { open: openForm, forms } = useRoomForms()
   const room = useQuery({ queryKey: ['room', roomId], queryFn: () => roomApi.get(roomId) })
-  const beds = useQuery({ queryKey: ['beds', roomId], queryFn: () => bedApi.listByRoom(roomId) })
-  const allocations = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list() })
+  const propertyId = room.data?.property?._id || room.data?.property
+  // The same beds as on the map, so both always say the same.
+  const map = useQuery({ queryKey: ['room-map', propertyId], queryFn: () => roomApi.map({ propertyId }), enabled: Boolean(propertyId), refetchOnMount: 'always' })
+  const allocations = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list(), enabled: can(user, PERMISSIONS.VIEW_ALLOCATIONS) })
   const deactivate = useMutation({
     mutationFn: () => roomApi.deactivate(roomId),
     onSuccess: () => {
-      toast.success('Room deactivated.')
+      toast.success('Room is no longer in use.')
+      refresh()
       navigate('/rooms')
     },
     onError: (e) => toast.error(e.message),
   })
-  if (room.isError) return <p className="text-danger">{room.error.message}</p>
-  const r = room.data
-  const occupied = asArray(beds.data).filter((b) => b.status === 'OCCUPIED').length
-  const available = asArray(beds.data).filter((b) => b.status === 'AVAILABLE').length
-  const roomAllocations = asArray(allocations.data).filter((a) => (a.room?._id || a.room) === roomId)
-  const [actionsOpen, setActionsOpen] = useState(false)
+  if (room.isError) return <ErrorState message={room.error.message} onRetry={room.refetch} />
+  if (map.isError) return <ErrorState message={map.error.message} onRetry={map.refetch} />
+  const property = map.data?.properties?.[0]
+  const r = asArray(property?.floors).flatMap((f) => f.rooms).find((x) => x._id === roomId)
+  if (room.isLoading || map.isLoading) return <TableSkeleton rows={4} />
+  if (!r) return <ErrorState title="Room not found." message="It may have been deleted." />
+  const n = countStates(r.beds)
+  const past = asArray(allocations.data).filter((a) => (a.room?._id || a.room) === roomId && a.status !== 'ACTIVE')
 
   return (
     <div>
       <PageHeader
-        title={r ? `Room ${r.roomNumber}` : 'Room'}
-        description={r ? `${nameOf(r.property)} · Floor ${r.floor} · ${r.type}` : ''}
-        actions={
-          <div className="flex items-center gap-2">
-            {can(user, PERMISSIONS.ADD_ROOMS) ? (
-              <Link to={`/beds/new?roomId=${roomId}`}>
-                <Button size="sm">Add bed</Button>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.EDIT_ROOMS) || can(user, PERMISSIONS.REMOVE_ROOMS) ? (
-              <Button variant="secondary" size="sm" onClick={() => setActionsOpen(true)}>Actions</Button>
-            ) : null}
-          </div>
-        }
+        title={`Room ${r.roomNumber}`}
+        description={`${property.name} · ${floorName(r.floor)} · ${ROOM_TYPE[r.type] || r.type}`}
+        actions={property.canEditRooms || property.canRemoveRooms ? <Button variant="secondary" size="sm" onClick={() => setActionsOpen(true)}>Actions</Button> : null}
       />
       {actionsOpen ? (
-        <Modal open title={`Actions · Room ${r?.roomNumber || ''}`} onClose={() => setActionsOpen(false)}>
+        <Modal open title={`Room ${r.roomNumber}`} onClose={() => setActionsOpen(false)}>
           <div className="grid gap-2.5">
-            {can(user, PERMISSIONS.EDIT_ROOMS) ? (
-              <Link to={`/rooms/${roomId}/edit`} onClick={() => setActionsOpen(false)} className="flex items-center justify-between rounded-xl border border-line bg-card p-3.5 text-sm font-semibold text-ink-950 transition hover:border-brand/40">
-                <span>Edit room details</span>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
+            {property.canEditRooms ? <button type="button" className={ACTION} onClick={() => { setActionsOpen(false); openForm({ type: 'EDIT', room: r }) }}>Edit room</button> : null}
+            {property.canRemoveRooms ? (
               <>
-                <button type="button" onClick={() => { setActionsOpen(false); setConfirm(true) }} className="flex w-full items-center justify-between rounded-xl border border-line bg-card p-3.5 text-left text-sm font-semibold text-ink-950 transition hover:border-brand/40">
-                  <span>Deactivate room</span>
-                </button>
-                <div className="pt-1">
-                  <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
-                </div>
+                {r.status !== 'INACTIVE' ? <button type="button" className={ACTION} onClick={() => { setActionsOpen(false); setConfirm(true) }}>Stop using this room</button> : null}
+                <DeleteButton what={`room ${r.roomNumber} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
               </>
             ) : null}
           </div>
         </Modal>
       ) : null}
-      {r ? <StatusBadge status={r.status} /> : null}
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <Card className="p-4"><p className="text-xs text-ink-400">Capacity</p><p className="text-2xl">{r?.capacity}</p></Card>
-        <Card className="p-4"><p className="text-xs text-ink-400">Occupied beds</p><p className="text-2xl">{occupied}</p></Card>
-        <Card className="p-4"><p className="text-xs text-ink-400">Available beds</p><p className="text-2xl">{available}</p></Card>
-      </div>
-      <h2 className="mt-8 font-display text-2xl">Beds</h2>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {asArray(beds.data).map((bed) => (
-          <Link
-            key={bed._id}
-            to={`/beds/${bed._id}`}
-            className={`min-w-28 rounded-lg border px-4 py-3 ${
-              bed.status === 'OCCUPIED' ? 'bg-navy-900 text-white' : bed.status === 'AVAILABLE' ? 'bg-success-bg' : 'bg-warning-bg'
-            }`}
-          >
-            <p className="font-medium">{bed.bedNumber}</p>
-            <p className="text-xs opacity-80">{bed.status}</p>
-          </Link>
+      {r.status !== 'ACTIVE' ? <p className="mb-3 rounded-xl border border-warning/50 px-3.5 py-2.5 text-sm font-medium text-warning">{ROOM_STATUS[r.status] || r.status}</p> : null}
+      <Card className="grid grid-cols-3 divide-x divide-line py-3 text-center">
+        {[['Beds', r.beds.length], ['Living here', (n.OCCUPIED || 0) + (n.VACATING || 0)], ['Vacant', n.VACANT || 0]].map(([label, value]) => (
+          <div key={label}><p className={cx('font-display text-2xl font-semibold tabular', label === 'Vacant' && value ? 'text-brand' : 'text-ink-950')}>{value}</p><p className="text-xs text-ink-600">{label}</p></div>
         ))}
-      </div>
-      <h2 className="mt-8 font-display text-2xl">Residents</h2>
-      <p className="mb-2 text-sm text-ink-600">Open a name to see the resident’s details.</p>
-      <DataTable
-        rows={roomAllocations}
-        rowTo={(a) => `/tenants/${a.tenant?._id || a.tenant}`}
-        emptyTitle="Nobody has stayed in this room"
-        columns={[
-          { key: 'tenant', header: 'Tenant', render: (a) => nameOf(a.tenant) },
-          { key: 'bed', header: 'Bed', render: (a) => a.bed?.bedNumber },
-          { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
-          { key: 'startDate', header: 'Start', render: (a) => formatDate(a.startDate) },
-        ]}
-      />
+      </Card>
+      <h2 className="mb-3 mt-6 font-display text-xl font-semibold text-ink-950">Beds</h2>
+      <RoomBeds room={r} property={property} onForm={openForm} />
+      {forms}
+      {past.length ? (
+        <>
+          <h2 className="mb-3 mt-6 font-display text-xl font-semibold text-ink-950">Stayed here before</h2>
+          <DataTable
+            rows={past}
+            rowTo={(a) => `/tenants/${a.tenant?._id || a.tenant}`}
+            columns={[
+              { key: 'tenant', header: 'Resident', render: (a) => nameOf(a.tenant) },
+              { key: 'bed', header: 'Bed', render: (a) => a.bed?.bedNumber },
+              { key: 'startDate', header: 'From', render: (a) => formatDate(a.startDate) },
+              { key: 'endDate', header: 'To', render: (a) => (a.endDate ? formatDate(a.endDate) : '—') },
+            ]}
+          />
+        </>
+      ) : null}
       <ConfirmDialog
         open={confirm}
-        title="Deactivate this room?"
-        description="The room will be marked inactive if the backend accepts the request."
+        title="Stop using this room?"
+        description="Nobody can be booked into it until you make it active again under Edit room. Its records stay."
+        confirmLabel="Stop using"
         danger
         onClose={() => setConfirm(false)}
         onConfirm={() => deactivate.mutate()}
@@ -353,7 +279,7 @@ export function BedFormPage() {
   return (
     <div className="mx-auto max-w-md">
       <PageHeader title="Add bed" />
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -381,6 +307,7 @@ export function BedDetailPage() {
   const [confirm, setConfirm] = useState(false)
   const [bedNumber, setBedNumber] = useState('')
   const [status, setStatus] = useState('AVAILABLE')
+  const refresh = useRefreshRooms()
   const bed = useQuery({ queryKey: ['bed', bedId], queryFn: () => bedApi.get(bedId) })
   const allocations = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list() })
   useEffect(() => {
@@ -390,63 +317,64 @@ export function BedDetailPage() {
     }
   }, [bed.data])
   const update = useMutation({
-    mutationFn: () => bedApi.update(bedId, { bedNumber, status }),
-    onSuccess: () => toast.success('Bed updated successfully.'),
+    // The status of a bed someone lives on follows the stay, so only what changed is sent.
+    mutationFn: () => bedApi.update(bedId, { bedNumber: bedNumber.trim(), ...(status !== bed.data.status ? { status } : {}) }),
+    onSuccess: () => { toast.success('Bed saved.'); refresh(); bed.refetch() },
     onError: (e) => toast.error(e.message),
   })
   const deactivate = useMutation({
     mutationFn: () => bedApi.deactivate(bedId),
     onSuccess: () => {
-      toast.success('Bed deactivated.')
+      toast.success('Bed is no longer in use.')
+      refresh()
       navigate('/rooms')
     },
     onError: (e) => toast.error(e.message),
   })
+  if (bed.isError) return <ErrorState message={bed.error.message} onRetry={bed.refetch} />
   const b = bed.data
+  const occupied = b?.status === 'OCCUPIED'
   const related = asArray(allocations.data).filter((a) => (a.bed?._id || a.bed) === bedId)
   return (
     <div className="max-w-2xl">
-      <PageHeader title={b ? `Bed ${b.bedNumber}` : 'Bed'} description={b ? nameOf(b.room, 'Room') : ''} />
-      <Card className="grid gap-4 p-6">
-        <Field label="Bed number">
-          <Input value={bedNumber} onChange={(e) => setBedNumber(e.target.value)} />
-        </Field>
-        <Field label="Status">
-          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-            {['AVAILABLE', 'OCCUPIED', 'MAINTENANCE', 'INACTIVE'].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </Field>
-        <div className="flex gap-2">
-          <Button onClick={() => update.mutate()} loading={update.isPending}>
-            Save
-          </Button>
-          {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
-            <>
-              <Button variant="secondary" onClick={() => setConfirm(true)}>
-                Deactivate
-              </Button>
-              <DeleteButton what={`bed ${b?.bedNumber || ''}`} label="Delete bed" run={() => bedApi.remove(bedId)} />
-            </>
-          ) : null}
-        </div>
+      <PageHeader title={b ? `Bed ${b.bedNumber}` : 'Bed'} description={b ? `Room ${nameOf(b.room, '')}` : ''} />
+      <Card className="p-4 sm:p-6">
+        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); update.mutate() }}>
+          <Field label="Bed name" required>
+            <Input value={bedNumber} onChange={(e) => setBedNumber(e.target.value)} required maxLength={50} />
+          </Field>
+          {occupied ? <p className="text-sm text-ink-600">Someone is staying on this bed, so its status changes by itself when they leave or shift.</p> : (
+            <Field label="Status">
+              <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+                {Object.entries(BED_STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </Select>
+            </Field>
+          )}
+          <Button type="submit" className="w-full sm:w-auto sm:justify-self-start" disabled={!b} loading={update.isPending}>Save</Button>
+        </form>
+        {b && !occupied && can(user, PERMISSIONS.REMOVE_ROOMS) ? (
+          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4 [&>:last-child:nth-child(odd)]:col-span-2 sm:flex">
+            {b.status !== 'INACTIVE' ? <Button variant="secondary" onClick={() => setConfirm(true)}>Stop using</Button> : null}
+            <DeleteButton what={`bed ${b.bedNumber}`} label="Delete bed" run={() => bedApi.remove(bedId)} />
+          </div>
+        ) : null}
       </Card>
-      <h2 className="mt-8 font-display text-2xl">Allocations</h2>
+      <h2 className="mb-3 mt-6 font-display text-xl font-semibold text-ink-950">Who stayed here</h2>
       <DataTable
         rows={related}
         rowTo={(a) => `/tenants/${a.tenant?._id || a.tenant}`}
-        emptyTitle="No allocation history"
+        emptyTitle="Nobody has stayed on this bed"
         columns={[
-          { key: 'tenant', header: 'Tenant', render: (a) => nameOf(a.tenant) },
+          { key: 'tenant', header: 'Resident', render: (a) => nameOf(a.tenant) },
           { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
-          { key: 'startDate', header: 'Start', render: (a) => formatDate(a.startDate) },
+          { key: 'startDate', header: 'From', render: (a) => formatDate(a.startDate) },
         ]}
       />
       <ConfirmDialog
         open={confirm}
-        title="Deactivate this bed?"
-        description="Inactive beds should not receive new allocations."
+        title="Stop using this bed?"
+        description="Nobody can be booked on it until you set it to “Free to use” again."
+        confirmLabel="Stop using"
         danger
         onClose={() => setConfirm(false)}
         onConfirm={() => deactivate.mutate()}

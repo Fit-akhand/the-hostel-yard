@@ -33,7 +33,7 @@ const nextRoomNumber = (floor, taken) => {
 // Everything the map, the room list and bed choices show.
 export const useRefreshRooms = () => {
   const qc = useQueryClient()
-  return () => ['room-map', 'rooms', 'beds', 'bed-options', 'properties'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
+  return () => ['room-map', 'rooms', 'beds', 'bed-options', 'properties', 'room', 'bed'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
 }
 
 function FormModal({ title, onClose, onSubmit, saving, action, children }) {
@@ -150,7 +150,7 @@ export function EditRoomModal({ room, onClose }) {
         <Field label="Room number" required><Input value={form.roomNumber} onChange={set('roomNumber')} required maxLength={20} /></Field>
         <Field label="Floor number" required hint="0 is the ground floor"><Input type="number" min="0" max="100" value={form.floor} onChange={set('floor')} required /></Field>
         <Field label="Room type"><Select value={form.type} onChange={set('type')}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-        <Field label="Capacity (beds)" required><Input type="number" min="1" max="100" value={form.capacity} onChange={set('capacity')} required /></Field>
+        <Field label="Number of beds" required><Input type="number" min="1" max="100" value={form.capacity} onChange={set('capacity')} required /></Field>
       </div>
       <Field label="Status"><Select value={form.status} onChange={set('status')}>{Object.entries(ROOM_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
     </FormModal>
