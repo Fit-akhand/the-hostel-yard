@@ -26,6 +26,7 @@ import {
   BedDouble,
   Building2,
   CalendarCheck,
+  Moon,
   CalendarDays,
   ChevronDown,
   CircleDollarSign,
@@ -188,6 +189,7 @@ function NavIcon({ item }) {
   if (label === 'admin') return <ShieldCheck {...props} />
   if (label.includes('dashboard')) return <LayoutDashboard {...props} />
   if (label === 'cash') return <Banknote {...props} />
+  if (label === 'end of day') return <Moon {...props} />
   if (label === 'month end') return <CalendarCheck {...props} />
   if (label.includes('question')) return <MessageSquareWarning {...props} />
   if (label.includes('accountant')) return <UserCog {...props} />
@@ -557,6 +559,7 @@ function QuickSheet({ user, counts, onClose, onCollect }) {
     may(PERMISSIONS.MANAGE_BOOKINGS) && { label: 'New booking', Icon: CalendarDays, to: '/bookings/new' },
     may(PERMISSIONS.MANAGE_BOOKINGS) && { label: 'Add enquiry', Icon: PhoneCall, to: '/enquiries?add=1' },
     may(PERMISSIONS.VIEW_ROOMS) && { label: 'Rooms & beds', Icon: BedDouble, to: '/rooms' },
+    user?.role === ROLES.PROPERTY_MANAGER && { label: 'End of day', Icon: Moon, to: '/end-of-day' },
     may(PERMISSIONS.MANAGE_COMPLAINTS) && { label: 'New complaint', Icon: MessageSquareWarning, to: '/complaints/new' },
     may(PERMISSIONS.VIEW_STAFF) && { label: 'Attendance', Icon: CalendarCheck, to: '/attendance' },
     may(PERMISSIONS.SEND_ANNOUNCEMENT) && { label: 'Announce', Icon: Megaphone, to: '/announcements/new' },

@@ -48,6 +48,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js'
 import deletionRequestRoutes from './routes/deletionRequestRoutes.js'
 import { databaseAnswers } from './services/healthService.js'
 import checklistRoutes from './routes/checklistRoutes.js'
+import dayRoutes from './routes/dayRoutes.js'
 import cashRoutes from './routes/cashRoutes.js'
 import accountantRoutes from './routes/accountantRoutes.js'
 import accountsRoutes from './routes/accountsRoutes.js'
@@ -283,6 +284,7 @@ app.use('/api/maintenance', maintenanceRoutes)
 app.use('/api/change-log', changeLogRoutes)
 app.use('/api/checklists', checklistRoutes)
 app.use('/api/cash', cashRoutes)
+app.use('/api/days', dayRoutes)
 app.use('/api/accountants', accountantRoutes)
 app.use('/api/accounts', accountsRoutes)
 app.use('/api/platform', platformRoutes)

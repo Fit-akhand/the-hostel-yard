@@ -32,6 +32,7 @@ export const NAV_GROUPS = [
     id: 'money',
     label: 'Daily accounts',
     items: [
+      { to: '/end-of-day', label: 'End of day', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/rent', label: 'Rent', permission: PERMISSIONS.VIEW_DUES },
       { to: '/payments', label: 'Payments', permission: PERMISSIONS.VIEW_PAYMENTS },
       { to: '/expenses', label: 'Expenses', permission: PERMISSIONS.VIEW_EXPENSES },

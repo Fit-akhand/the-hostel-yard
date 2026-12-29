@@ -96,6 +96,8 @@ const PayslipPage = page(() => import('../pages/employees/PayrollPages'), 'Paysl
 const ReconcilePage = page(() => import('../pages/finance/ReconcilePage'), 'ReconcilePage')
 const ReceiptPage = page(() => import('../pages/finance/ReceiptPage'), 'ReceiptPage')
 const RentRulesPage = page(() => import('../pages/settings/RentRulesPage'), 'RentRulesPage')
+const DayListPage = page(() => import('../pages/day/DayPages'), 'DayListPage')
+const DayPropertyPage = page(() => import('../pages/day/DayPages'), 'DayPropertyPage')
 const CashPage = page(() => import('../pages/finance/CashPage'), 'CashPage')
 const DepositListPage = page(() => import('../pages/people/DepositPages'), 'DepositListPage')
 const SettlementPage = page(() => import('../pages/people/DepositPages'), 'SettlementPage')
@@ -215,6 +217,8 @@ export function AppRoutes() {
                 <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
               </Route>
               <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} />}>
+                <Route path="/end-of-day" element={<DayListPage />} />
+                <Route path="/end-of-day/:propertyId" element={<DayPropertyPage />} />
                 <Route path="/cash" element={<CashPage />} />
                 <Route path="/cash/:userId" element={<CashPage />} />
               </Route>

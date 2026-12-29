@@ -460,6 +460,13 @@ export const accountsApi = {
   closeQuestion: (id) => mutate('post', `/accounts/questions/${id}/close`, {}),
 }
 
+// The end of a day at each property.
+export const dayApi = {
+  list: (params) => get('/days', params),
+  one: (day, propertyId) => get(`/days/${day}/${propertyId}`),
+  close: (day, propertyId, body) => mutate('post', `/days/${day}/${propertyId}/close`, body),
+}
+
 export const cashApi = {
   list: () => get('/cash'),
   book: (userId) => get(`/cash/${userId}`),
