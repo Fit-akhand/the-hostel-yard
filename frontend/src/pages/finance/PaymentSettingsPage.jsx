@@ -129,7 +129,7 @@ export function PaymentSettingsPage() {
               <Field label="Account number again" required={hasBank} error={mismatch ? 'This does not match.' : undefined}><Input value={form.repeat} onChange={set('repeat')} required={hasBank} inputMode="numeric" maxLength={22} autoComplete="off" /></Field>
               <Field label="IFSC" required={hasBank} hint="11 characters"><Input value={form.bank.ifsc} onChange={(e) => setForm({ ...form, bank: { ...form.bank, ifsc: e.target.value.toUpperCase() } })} required={hasBank} maxLength={11} autoComplete="off" /></Field>
             </div>
-            {hasBank ? <div><button type="button" className="text-sm text-brand underline" onClick={() => setForm({ ...form, bank: BANK, repeat: '' })}>Remove the bank account</button></div> : null}
+            {hasBank ? <div><button type="button" className="min-h-11 text-sm text-brand underline" onClick={() => setForm({ ...form, bank: BANK, repeat: '' })}>Remove the bank account</button></div> : null}
           </Card>
           <Card className="grid gap-4 p-5">
             <Field label="Instructions for residents"><Textarea value={form.paymentInstructions} onChange={set('paymentInstructions')} maxLength={500} /></Field>

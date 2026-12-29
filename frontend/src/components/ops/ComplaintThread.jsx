@@ -18,7 +18,7 @@ export function DueText({ complaint: c }) {
   if (!c?.dueBy || !isOpen(c)) return c?.late ? <Badge tone="warning">Fixed late</Badge> : null
   const hours = Math.round(Math.abs(new Date(c.dueBy) - Date.now()) / 3600000)
   const span = hours < 1 ? 'less than an hour' : hours < 48 ? `${hours} hour${hours === 1 ? '' : 's'}` : `${Math.round(hours / 24)} days`
-  return <Badge tone={c.late ? 'danger' : 'neutral'}>{c.late ? `Late by ${span}` : `${span} left`}</Badge>
+  return <Badge tone={c.late ? 'danger' : 'neutral'}><span className="whitespace-nowrap">{c.late ? `Late by ${span}` : `${span} left`}</span></Badge>
 }
 
 const lineOf = (e) => ({

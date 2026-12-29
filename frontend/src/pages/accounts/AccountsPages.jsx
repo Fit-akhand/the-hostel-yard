@@ -34,7 +34,7 @@ const months = () => {
   return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7))
 }
 export const MonthSelect = ({ value, onChange }) => (
-  <Select aria-label="Month" className="!w-auto" value={value} onChange={(e) => onChange(e.target.value)}>
+  <Select aria-label="Month" className="sm:!w-auto" value={value} onChange={(e) => onChange(e.target.value)}>
     {months().map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
   </Select>
 )

@@ -29,7 +29,7 @@ import { attachBill, attachPaymentPhoto, PhotoAttach, PhotoPicker } from '../../
 import { PrivateFileLink } from '../../components/docs/PrivateFile'
 import { ExpenseSummary } from './ExpenseSummary'
 import { ExpenseBreakdown, OpenTotal } from '../../components/money/ExpenseBreakdown'
-import { ChevronDown, MoreHorizontal } from 'lucide-react'
+import { ChevronDown, MoreHorizontal, Plus } from 'lucide-react'
 import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isOnlineMethod, expenseWords as words } from '../../utils/expenses'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
@@ -505,7 +505,7 @@ function DailyExpenses({ propertyId, category, paidBy }) {
 
   return (
     <div className="grid gap-4">
-      <div className="max-w-xs"><Field label="Month"><Input type="month" value={month} max={todayIndia().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field></div>
+      <div className="sm:max-w-xs"><Field label="Month"><Input type="month" value={month} max={todayIndia().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field></div>
       {query.isLoading ? <TableSkeleton rows={4} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
       {data ? (
@@ -563,7 +563,7 @@ export function ExpenseListPage() {
     <div>
       <PageHeader
         title="Expenses"
-        actions={can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new"><Button>Record expense</Button></Link> : null}
+        actions={can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new"><Button><Plus size={16} aria-hidden="true" /> Record expense</Button></Link> : null}
       />
       <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'DAILY', label: 'Day by day' }, { id: 'SUMMARY', label: 'Summary' }, { id: 'ALL', label: 'All entries' }]} /></div>
       {view !== 'SUMMARY' ? (

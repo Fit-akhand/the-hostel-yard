@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { employeeApi, payrollApi } from '../../services/apis'
 import { Badge, Button, Field, Input, PageHeader, Select, StatCard } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -99,12 +100,12 @@ export function AdvancesPage() {
   })
   return (
     <div>
-      <PageHeader title="Advances" description="Money given to employees before their salary, and what is still to be taken back." actions={<Button onClick={() => setOpen(true)}>Give advance</Button>} />
+      <PageHeader title="Advances" description="Money given to employees before their salary, and what is still to be taken back." actions={<Button onClick={() => setOpen(true)}><Plus size={16} aria-hidden="true" /> Give advance</Button>} />
       <div className="mb-4 grid grid-cols-2 gap-2.5 sm:gap-3">
         <StatCard label="Given" value={formatINR(rows.reduce((t, a) => t + a.amount, 0))} hint={month ? `For ${monthLabel(month)}` : 'All months'} />
         <StatCard label="Still to take back" value={formatINR(rows.reduce((t, a) => t + leftOf(a), 0))} hint="From the next salaries" />
       </div>
-      <div className="mb-4 max-w-xs"><Field label="Advance of which month"><Select aria-label="Month shown" value={month} onChange={(e) => setMonth(e.target.value)}><option value="">All months</option>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select></Field></div>
+      <div className="mb-4 sm:max-w-xs"><Field label="Advance of which month"><Select aria-label="Month shown" value={month} onChange={(e) => setMonth(e.target.value)}><option value="">All months</option>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select></Field></div>
       <DataTable
         loading={query.isLoading}
         error={query.error}

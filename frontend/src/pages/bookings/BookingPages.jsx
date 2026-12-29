@@ -104,7 +104,7 @@ export function BookingListPage() {
       />
       {showIncomplete ? <div className="mt-4 grid gap-3"><IncompleteList query={incomplete} /></div> : null}
       <div className={showIncomplete ? 'hidden' : 'contents'}>
-      <div className="mt-4 max-w-sm"><Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="Search name or phone" aria-label="Search bookings" /></div>
+      <div className="mt-4 sm:max-w-sm"><Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="Search name or phone" aria-label="Search bookings" /></div>
       <div className="mt-4 grid gap-3">
         {query.isLoading ? <TableSkeleton rows={3} /> : null}
         {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
@@ -115,7 +115,7 @@ export function BookingListPage() {
               <p className="text-sm text-ink-600">{nameOf(b.property)} · {place(b)}</p>
               <p className="text-sm text-ink-600">Move in <When booking={b} /> · Token {formatINR(b.tokenPaid)}{b.amount ? ` of ${formatINR(b.amount)}` : ''}</p>
             </Link>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
               <BookingBadge status={b.status} />
               {isOpen(b) && b.can.moveIn ? <Link to={`/bookings/${b._id}/move-in`}><Button size="sm"><BedDouble size={15} /> Allocate bed</Button></Link> : null}
               {b.status === 'COMPLETED' && b.tenant ? <Link to={`/tenants/${b.tenant._id}/onboarding`}><Button size="sm" variant="secondary">Checklist</Button></Link> : null}

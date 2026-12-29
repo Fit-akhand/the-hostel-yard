@@ -35,7 +35,7 @@ export function MoneyChart({ series }) {
     <div className="flex flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-4">{lines.map(([key, label]) => <Key key={key} color={colors[key]} label={label} />)}</div>
-        <button type="button" className="py-1 text-xs font-semibold text-ink-600 underline-offset-2 hover:underline" aria-pressed={table} onClick={() => setTable(!table)}>{table ? 'Show chart' : 'Show as table'}</button>
+        <button type="button" className="min-h-9 text-xs font-semibold text-ink-600 underline-offset-2 hover:underline" aria-pressed={table} onClick={() => setTable(!table)}>{table ? 'Show chart' : 'Show as table'}</button>
       </div>
       {table ? (
         <div className="max-h-64 overflow-auto">

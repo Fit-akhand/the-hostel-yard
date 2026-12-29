@@ -265,7 +265,7 @@ export function EnquiryPage() {
       />
       {tab === 'REFERRALS' ? <div className="mt-4 grid gap-3"><ReferralList propertyId={currentPropertyId} /></div> : null}
       <div className={tab === 'REFERRALS' ? 'hidden' : 'contents'}>
-      <div className="mt-4 max-w-sm"><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone" aria-label="Search enquiries" /></div>
+      <div className="mt-4 sm:max-w-sm"><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone" aria-label="Search enquiries" /></div>
       <div className="mt-4 grid gap-3">
         {query.isLoading ? <TableSkeleton rows={3} /> : null}
         {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}

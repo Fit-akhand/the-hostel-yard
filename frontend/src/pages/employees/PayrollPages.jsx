@@ -99,7 +99,7 @@ export function PayrollPage() {
           </div>
         )}
       />
-      <div className="mb-4 max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+      <div className="mb-4 sm:max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <div className="mb-4 grid grid-cols-3 gap-2 sm:mb-5 sm:gap-4">
         <Stat label="Total salaries" value={formatINR(summary.totalNet || 0)} />
         <Stat label="Paid" value={formatINR(summary.paid || 0)} tone="text-success" />

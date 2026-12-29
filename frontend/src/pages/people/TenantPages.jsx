@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CollectRent } from '../../components/money/CollectRent'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, CalendarClock, ClipboardCheck, IndianRupee, LogOut, MessageCircle, MoreHorizontal, Pencil, Phone, Share2, Undo2 } from 'lucide-react'
+import { ArrowRightLeft, CalendarClock, ClipboardCheck, IndianRupee, LogOut, MessageCircle, MoreHorizontal, Pencil, Phone, Share2, Undo2, Plus } from 'lucide-react'
 import { allocationApi, bedApi, complaintApi, paymentApi, propertyApi, rentApi, roomApi, tenantApi, enquiryApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -33,10 +33,10 @@ function AddResidentButton({ user }) {
     ...(user?.role === ROLES.BUSINESS_OWNER ? [{ to: '/rooms', title: 'Someone who already lives here', hint: 'Open Rooms, tap a vacant bed and press “Add resident”.' }, { to: '/import', title: 'Many people from Excel', hint: 'Fill in one sheet with everyone who already lives here.' }] : []),
   ]
   if (!options.length) return null
-  if (options.length === 1) return <Link to={options[0].to}><Button>Add resident</Button></Link>
+  if (options.length === 1) return <Link to={options[0].to}><Button><Plus size={16} aria-hidden="true" /> Add resident</Button></Link>
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Add resident</Button>
+      <Button onClick={() => setOpen(true)}><Plus size={16} aria-hidden="true" /> Add resident</Button>
       <Modal open={open} title="Who are you adding?" onClose={() => setOpen(false)}>
         <div className="grid gap-3">
           {options.map((o) => (
@@ -74,7 +74,7 @@ export function TenantListPage() {
         actions={<AddResidentButton user={user} />}
       />
       <div className="mb-4 grid grid-cols-[1fr_8.5rem] gap-2.5 sm:grid-cols-3 sm:gap-3">
-        <Input type="search" placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input type="search" placeholder="Name or room" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select value={status} aria-label="Show tenants by status" onChange={(e) => setStatus(e.target.value)}>
           {Object.entries({ ACTIVE: 'Active', NOTICE_PERIOD: 'On notice', LEFT: 'Left', ALL: 'All' }).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>

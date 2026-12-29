@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, CircleHelp, SearchX, Upload } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, CircleHelp, SearchX, Upload, Plus } from 'lucide-react'
 import { accountsApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, TableSkeleton } from '../../components/ui'
 import { Stat } from '../../components/dashboard/parts'
@@ -148,7 +148,7 @@ export function AccountBankPage() {
   const old = d && d.month < d.startsOn.slice(0, 7)
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Bank" description="Every line of the bank statement, matched with the app." actions={active.length ? <Button onClick={() => setOpen('statement')}>Add statement</Button> : null} />
+      <PageHeader title="Bank" description="Every line of the bank statement, matched with the app." actions={active.length ? <Button onClick={() => setOpen('statement')}><Plus size={16} aria-hidden="true" /> Add statement</Button> : null} />
       <div className="mb-4 flex flex-wrap gap-2">
         <MonthSelect value={month} onChange={(m) => put({ month: m })} />
         <Select aria-label="Show" className="!w-auto max-w-full" value={show} onChange={(e) => put({ show: e.target.value })}>{SHOW.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select>

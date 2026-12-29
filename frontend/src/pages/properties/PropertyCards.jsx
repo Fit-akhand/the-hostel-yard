@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, BedDouble, Building2, DoorOpen, IndianRupee, MapPin, MessageSquareWarning, Pencil, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, BedDouble, Building2, DoorOpen, IndianRupee, MapPin, MessageSquareWarning, Pencil, Users, Wallet, Plus } from 'lucide-react'
 import { employeeApi, propertyApi, tenantApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Input, PageHeader, StatusBadge, TableSkeleton, Tabs } from '../../components/ui'
 import { Avatar, Bar, CardGrid, ContactButtons, Figure, ProfileCard } from '../../components/cards/ProfileCard'
@@ -31,8 +31,8 @@ export function PropertyListPage() {
 
   return (
     <div>
-      <PageHeader title="Properties" description="Your hostels and PGs. Open one to see its rooms, residents and team." actions={isOwner(user) ? <Link to="/properties/new"><Button>Add property</Button></Link> : null} />
-      <div className="mb-4 max-w-sm"><Input type="search" placeholder="Search name or city…" aria-label="Search properties" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      <PageHeader title="Properties" description="Your hostels and PGs. Open one to see its rooms, residents and team." actions={isOwner(user) ? <Link to="/properties/new"><Button><Plus size={16} aria-hidden="true" /> Add property</Button></Link> : null} />
+      <div className="mb-4 sm:max-w-sm"><Input type="search" placeholder="Search name or city…" aria-label="Search properties" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       {query.isLoading ? <TableSkeleton rows={4} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
       {query.data && !rows.length ? <EmptyState title="No properties found" /> : null}

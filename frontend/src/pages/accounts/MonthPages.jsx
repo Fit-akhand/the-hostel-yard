@@ -115,7 +115,7 @@ export function AccountMonthPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Month end" description="What came in, what went out and what is left." />
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 grid gap-2.5 sm:flex sm:flex-wrap sm:gap-2">
         {d ? <MonthSelect value={d.month} onChange={(m) => setParams({ month: m }, { replace: true })} /> : null}
         {rows.length ? <ExcelButton month={d.month} propertyId={propertyId} /> : null}
       </div>

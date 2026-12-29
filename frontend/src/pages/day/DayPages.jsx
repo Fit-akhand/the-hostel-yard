@@ -23,7 +23,7 @@ function DayPicker({ day, onChange }) {
   return (
     <div className="flex items-center gap-2">
       <Button variant="secondary" aria-label="Day before" onClick={() => onChange(plusDays(day, -1))}><ChevronLeft size={18} /></Button>
-      <div className="w-40"><Input type="date" aria-label="Day" value={day} max={today} onChange={(e) => e.target.value && onChange(e.target.value)} /></div>
+      <div className="flex-1 sm:w-40 sm:flex-none"><Input type="date" aria-label="Day" value={day} max={today} onChange={(e) => e.target.value && onChange(e.target.value)} /></div>
       <Button variant="secondary" aria-label="Day after" disabled={day >= today} onClick={() => onChange(plusDays(day, 1))}><ChevronRight size={18} /></Button>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { attendanceApi, employeeApi, payrollApi, propertyApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, SaveBar, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -51,9 +52,9 @@ export function EmployeeListPage() {
       <PageHeader
         title="Employees"
         description="Cooks, guards, cleaners and everyone else on your payroll. Managers come here by themselves. To let someone use the app, invite them under Managers."
-        actions={showPay ? <Link to="/employees/new"><Button>Add employee</Button></Link> : null}
+        actions={showPay ? <Link to="/employees/new"><Button><Plus size={16} aria-hidden="true" /> Add employee</Button></Link> : null}
       />
-      <div className="mb-4 max-w-xs">
+      <div className="mb-4 sm:max-w-xs">
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="ACTIVE">Working</option>
           <option value="LEFT">Left</option>
@@ -378,12 +379,12 @@ export function AttendancePage() {
         </div>
       )} />
       <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
-        <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
+        <Select aria-label="Property" className="max-sm:col-span-2" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
           <option value="">All properties</option>
           {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </Select>
-        <Input type="date" value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
-        <Button variant="secondary" className="col-span-2 sm:col-span-1" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, marks[r.employeeId] === 'WEEKLY_OFF' ? 'WEEKLY_OFF' : 'PRESENT'])))}>Mark everyone present</Button>
+        <Input type="date" aria-label="Day" value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
+        <Button variant="secondary" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, marks[r.employeeId] === 'WEEKLY_OFF' ? 'WEEKLY_OFF' : 'PRESENT'])))}><span>Mark <span className="max-sm:hidden">everyone</span><span className="sm:hidden">all</span> present</span></Button>
       </div>
       {rows.length ? (
         <p className="mb-3 text-sm text-ink-600">

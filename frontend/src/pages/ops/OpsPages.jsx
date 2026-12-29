@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { announcementApi, notificationApi, propertyApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
 import { wordOf } from '../../components/ops/ComplaintThread'
@@ -25,7 +26,7 @@ export function AnnouncementListPage() {
     <div>
       <PageHeader
         title="Announcements"
-        actions={can(user, PERMISSIONS.SEND_ANNOUNCEMENT) ? <Link to="/announcements/new"><Button>New announcement</Button></Link> : null}
+        actions={can(user, PERMISSIONS.SEND_ANNOUNCEMENT) ? <Link to="/announcements/new"><Button><Plus size={16} aria-hidden="true" /> New announcement</Button></Link> : null}
       />
       <DataTable
         loading={query.isLoading}
@@ -168,7 +169,7 @@ export function NotificationPage() {
         title="Notifications"
         actions={<Button variant="secondary" onClick={() => notificationApi.markAll().then(() => { toast.success('All marked read.'); query.refetch() })}>Mark all read</Button>}
       />
-      <Select className="mb-4 max-w-xs" value={filter} onChange={(e) => setFilter(e.target.value)}>
+      <Select className="mb-4 sm:max-w-xs" value={filter} onChange={(e) => setFilter(e.target.value)}>
         <option value="">All</option>
         <option value="false">Unread</option>
         <option value="true">Read</option>

@@ -564,15 +564,15 @@ function QuickSheet({ user, counts, onClose, onCollect }) {
     may(PERMISSIONS.VIEW_STAFF) && { label: 'Attendance', Icon: CalendarCheck, to: '/attendance' },
     may(PERMISSIONS.SEND_ANNOUNCEMENT) && { label: 'Announce', Icon: Megaphone, to: '/announcements/new' },
   ].filter(Boolean)
-  const shape = 'relative flex min-h-[88px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-card p-2 text-center transition active:scale-95'
+  const shape = 'relative flex h-[104px] w-full flex-col items-center justify-start gap-1.5 rounded-2xl border border-line bg-card px-1.5 pt-3.5 text-center transition active:scale-95'
   return (
     <Modal open title="Quick actions" onClose={onClose}>
       <ul className="grid grid-cols-3 gap-2.5">
         {items.map(({ label, Icon, to, onClick, count }) => {
           const body = (
             <>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon size={20} aria-hidden="true" /></span>
-              <span className="text-[13px] font-semibold leading-tight text-ink-950">{label}</span>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Icon size={20} aria-hidden="true" /></span>
+              <span className="flex h-8 items-center justify-center text-[13px] font-semibold leading-4 text-ink-950">{label}</span>
               {count ? <span className="absolute right-2 top-2 rounded-full bg-brand px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{count}</span> : null}
             </>
           )

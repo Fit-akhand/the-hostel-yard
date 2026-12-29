@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { accountantApi, propertyApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, TableSkeleton } from '../../components/ui'
 import { InviteShare } from '../../components/ui/InviteShare'
@@ -74,7 +75,7 @@ export function AccountantsPage() {
   const people = asArray(query.data)
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Accountants" description="They check expenses and cash and ask questions. They cannot change an amount, and do not see residents’ IDs, agreements or settings." actions={<Button onClick={() => setOpen({ kind: 'add' })}>Add accountant</Button>} />
+      <PageHeader title="Accountants" description="They check expenses and cash and ask questions. They cannot change an amount, and do not see residents’ IDs, agreements or settings." actions={<Button onClick={() => setOpen({ kind: 'add' })}><Plus size={16} aria-hidden="true" /> Add accountant</Button>} />
       {query.isLoading ? <TableSkeleton rows={2} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
       {query.data && !people.length ? <EmptyState title="No accountant yet" description="Add one with their name, mobile number and the properties they should check." /> : null}

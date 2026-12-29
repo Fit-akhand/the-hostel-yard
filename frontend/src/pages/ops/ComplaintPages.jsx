@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { complaintApi, propertyApi, tenantApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { ConfirmDialog } from '../../components/modals/Modal'
 import { COMPLAINT_CATS, ComplaintThread, DueText, isOpen, wordOf } from '../../components/ops/ComplaintThread'
@@ -36,11 +37,9 @@ export function ComplaintListPage() {
   const rows = asArray(query.data)
   return (
     <div>
-      <PageHeader title="Complaints" actions={can(user, PERMISSIONS.MANAGE_COMPLAINTS) ? <Link to="/complaints/new"><Button>New complaint</Button></Link> : null} />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {Object.entries(VIEWS).map(([key, [label, match]]) => (
-          <Button key={key} size="sm" variant={show === key ? 'primary' : 'secondary'} aria-pressed={show === key} onClick={() => setShow(key)}>{label} ({rows.filter(match).length})</Button>
-        ))}
+      <PageHeader title="Complaints" actions={can(user, PERMISSIONS.MANAGE_COMPLAINTS) ? <Link to="/complaints/new"><Button><Plus size={16} aria-hidden="true" /> New complaint</Button></Link> : null} />
+      <div className="mb-4">
+        <Tabs value={show} onChange={setShow} tabs={Object.entries(VIEWS).map(([id, [label, match]]) => ({ id, label: `${label} (${rows.filter(match).length})` }))} />
       </div>
       <DataTable
         loading={query.isLoading}
